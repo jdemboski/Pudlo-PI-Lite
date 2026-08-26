@@ -1,0 +1,627 @@
+"""test_hr_data.py — Unit tests for Reporting/health_report/scripts/hr_data.py
+
+Covers:
+  - _derive_rag: all status/date branches
+  - _rollup_rag: empty, single, mixed, all-C
+  - _compute_delta: new/completed/slipped/rag_changes
+  - gather_section_data: filters, flags, RAIDs, meeting notes
+  - save_milestone_snapshot + get_prior_milestone_snapshot: round-trip
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Import path bootstrap
+# ---------------------------------------------------------------------------
+sys.path.insert(0, str(Path(__file__).parent.parent / "health_report" / "scripts"))
+from hr_data import (
+    _compute_delta,
+    _derive_rag,
+    _get_planned,
+    _rollup_rag,
+    gather_section_data,
+    get_prior_milestone_snapshot,
+    save_milestone_snapshot,
+)
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+_SNAPSHOT_DDL = """
+CREATE TABLE IF NOT EXISTS health_report_milestone_snapshot (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  cycle_id        TEXT NOT NULL,
+  section_id      TEXT NOT NULL,
+  milestone_label TEXT NOT NULL,
+  planned_start   TEXT,
+  planned_end     TEXT,
+  actual_end      TEXT,
+  rag_flag        TEXT,
+  ipp_status      TEXT,
+  UNIQUE(cycle_id, section_id, milestone_label)
+);
+"""
+
+_IPP_CURRENT_DDL = """
+CREATE TABLE IF NOT EXISTS ss_ipp_row_current (
+  row_id              TEXT PRIMARY KEY,
+  client              TEXT,
+  account             TEXT,
+  activity            TEXT,
+  release             TEXT,
+  team_responsible    TEXT,
+  depth_level         INTEGER,
+  status              TEXT,
+  start_date          TEXT,
+  end_date            TEXT,
+  project_milestone   TEXT,
+  percent_complete    REAL,
+  archive             TEXT,
+  activity_owner      TEXT
+);
+"""
+
+_IPP_CHANGE_DDL = """
+CREATE TABLE IF NOT EXISTS ss_ipp_row_change (
+  change_id       INTEGER PRIMARY KEY,
+  row_id          TEXT,
+  client          TEXT,
+  account         TEXT,
+  batch_id        INTEGER,
+  changed_at_utc  TEXT,
+  change_type     TEXT,
+  field_name      TEXT,
+  old_value       TEXT,
+  new_value       TEXT
+);
+"""
+
+_ISSUE_CURRENT_DDL = """
+CREATE TABLE IF NOT EXISTS issue_current (
+  issue_key   TEXT PRIMARY KEY,
+  issue_type  TEXT,
+  summary     TEXT,
+  priority    TEXT,
+  status      TEXT,
+  assignee    TEXT,
+  updated_at  TEXT,
+  resolved_at TEXT,
+  due_date    TEXT
+);
+"""
+
+_ISSUE_FIX_VERSION_DDL = """
+CREATE TABLE IF NOT EXISTS issue_fix_version (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  issue_key        TEXT,
+  fix_version_name TEXT
+);
+"""
+
+
+def _make_db() -> sqlite3.Connection:
+    """Return an in-memory SQLite connection with all required tables."""
+    conn = sqlite3.connect(":memory:")
+    for ddl in [
+        _SNAPSHOT_DDL,
+        _IPP_CURRENT_DDL,
+        _IPP_CHANGE_DDL,
+        _ISSUE_CURRENT_DDL,
+        _ISSUE_FIX_VERSION_DDL,
+    ]:
+        conn.execute(ddl)
+    conn.commit()
+    return conn
+
+
+def _today_plus(days: int) -> str:
+    return (date.today() + timedelta(days=days)).isoformat()
+
+
+def _today_minus(days: int) -> str:
+    return (date.today() - timedelta(days=days)).isoformat()
+
+
+# ===========================================================================
+# _derive_rag
+# ===========================================================================
+
+class TestDeriveRag:
+    def test_complete(self):
+        assert _derive_rag("Complete", None) == "C"
+
+    def test_not_applicable(self):
+        assert _derive_rag("Not Applicable", None) == "C"
+
+    def test_at_risk(self):
+        assert _derive_rag("At Risk", None) == "Y"
+
+    def test_in_progress_no_end_date(self):
+        assert _derive_rag("In Progress", None) == "G"
+
+    def test_in_progress_future_end_date(self):
+        assert _derive_rag("In Progress", _today_plus(10)) == "G"
+
+    def test_in_progress_slip_2_days(self):
+        # 2 days ago: slip ≤ 3 → Y
+        assert _derive_rag("In Progress", _today_minus(2)) == "Y"
+
+    def test_in_progress_slip_5_days(self):
+        # 5 days ago: slip > 3 → R
+        assert _derive_rag("In Progress", _today_minus(5)) == "R"
+
+    def test_not_started_future_end(self):
+        assert _derive_rag("Not Started", _today_plus(7)) == "NS"
+
+    def test_not_started_past_end(self):
+        assert _derive_rag("Not Started", _today_minus(1)) == "R"
+
+    def test_not_started_no_end(self):
+        assert _derive_rag("Not Started", None) == "NS"
+
+    def test_unknown_status(self):
+        assert _derive_rag("Some Random Status", None) == "NS"
+
+    def test_in_progress_exactly_3_days_slip(self):
+        # Exactly 3 days ago: slip_days == 3, which is NOT > 3, so Y
+        assert _derive_rag("In Progress", _today_minus(3)) == "Y"
+
+    def test_in_progress_exactly_4_days_slip(self):
+        # 4 days ago: slip_days == 4 > 3 → R
+        assert _derive_rag("In Progress", _today_minus(4)) == "R"
+
+    def test_invalid_date_string(self):
+        # Bad date string is silently ignored; In Progress with no parsed date → G
+        assert _derive_rag("In Progress", "not-a-date") == "G"
+
+
+# ===========================================================================
+# _rollup_rag
+# ===========================================================================
+
+class TestRollupRag:
+    def _ms(self, rag: str) -> dict:
+        return {"label": "x", "rag_flag": rag, "ipp_status": ""}
+
+    def test_empty_returns_ns(self):
+        assert _rollup_rag([]) == "NS"
+
+    def test_single_milestone(self):
+        assert _rollup_rag([self._ms("G")]) == "G"
+
+    def test_mixed_r_wins(self):
+        milestones = [self._ms("G"), self._ms("Y"), self._ms("R")]
+        assert _rollup_rag(milestones) == "R"
+
+    def test_mixed_y_wins_over_g(self):
+        milestones = [self._ms("G"), self._ms("Y")]
+        assert _rollup_rag(milestones) == "Y"
+
+    def test_all_c(self):
+        milestones = [self._ms("C"), self._ms("C"), self._ms("C")]
+        assert _rollup_rag(milestones) == "C"
+
+    def test_ns_beats_c(self):
+        milestones = [self._ms("C"), self._ms("NS")]
+        assert _rollup_rag(milestones) == "NS"
+
+    def test_r_beats_y_g_ns_c(self):
+        milestones = [self._ms(r) for r in ["C", "NS", "G", "Y", "R"]]
+        assert _rollup_rag(milestones) == "R"
+
+
+# ===========================================================================
+# _compute_delta
+# ===========================================================================
+
+class TestComputeDelta:
+    def _ms(self, label: str, rag: str, status: str = "In Progress") -> dict:
+        return {"label": label, "rag_flag": rag, "ipp_status": status}
+
+    def test_new_milestone(self):
+        current = [self._ms("Alpha", "G")]
+        prior = {}
+        delta = _compute_delta(current, prior)
+        assert "Alpha" in delta["new_milestones"]
+        assert delta["completed_milestones"] == []
+        assert delta["slipped_milestones"] == []
+        assert delta["rag_changes"] == []
+
+    def test_completed(self):
+        current = [self._ms("Alpha", "C", "Complete")]
+        prior = {"Alpha": {"rag_flag": "Y", "ipp_status": "At Risk"}}
+        delta = _compute_delta(current, prior)
+        assert "Alpha" in delta["completed_milestones"]
+        assert len(delta["rag_changes"]) == 1
+        assert delta["rag_changes"][0] == {"label": "Alpha", "from": "Y", "to": "C"}
+
+    def test_slipped_g_to_r(self):
+        current = [self._ms("Beta", "R")]
+        prior = {"Beta": {"rag_flag": "G", "ipp_status": "In Progress"}}
+        delta = _compute_delta(current, prior)
+        assert "Beta" in delta["slipped_milestones"]
+        assert delta["completed_milestones"] == []
+        assert len(delta["rag_changes"]) == 1
+
+    def test_rag_change_tracked(self):
+        current = [self._ms("Gamma", "Y")]
+        prior = {"Gamma": {"rag_flag": "G", "ipp_status": "In Progress"}}
+        delta = _compute_delta(current, prior)
+        assert {"label": "Gamma", "from": "G", "to": "Y"} in delta["rag_changes"]
+        # Y is worse than G → slipped
+        assert "Gamma" in delta["slipped_milestones"]
+
+    def test_no_change(self):
+        current = [self._ms("Delta", "G")]
+        prior = {"Delta": {"rag_flag": "G", "ipp_status": "In Progress"}}
+        delta = _compute_delta(current, prior)
+        assert delta["completed_milestones"] == []
+        assert delta["slipped_milestones"] == []
+        assert delta["new_milestones"] == []
+        assert delta["rag_changes"] == []
+
+    def test_improvement_not_slipped(self):
+        # R → Y is an improvement; not in slipped_milestones
+        current = [self._ms("Epsilon", "Y")]
+        prior = {"Epsilon": {"rag_flag": "R", "ipp_status": "In Progress"}}
+        delta = _compute_delta(current, prior)
+        assert "Epsilon" not in delta["slipped_milestones"]
+        assert "Epsilon" not in delta["completed_milestones"]
+        assert len(delta["rag_changes"]) == 1
+
+
+# ===========================================================================
+# gather_section_data
+# ===========================================================================
+
+class TestGatherSectionData:
+    """Integration-style tests using in-memory SQLite."""
+
+    WINDOW_START = "2026-08-11"
+    WINDOW_END = "2026-08-25"
+
+    def _base_section(self, **kwargs) -> dict:
+        base = {
+            "id": "test_section",
+            "label": "Test Section",
+            "ipp_release_filter": [],
+            "ipp_team_filter": [],
+            "jira_fix_versions": [],
+            "min_priority": "High",
+            "max_raids": 5,
+        }
+        base.update(kwargs)
+        return base
+
+    def _insert_ipp_row(self, conn, row_id, release, team, status, end_date=None, depth=2):
+        conn.execute(
+            "INSERT OR REPLACE INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, end_date) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [row_id, f"Activity {row_id}", release, team, depth, status, end_date],
+        )
+        conn.commit()
+
+    # --- Milestone filtering ---
+
+    def test_release_filter(self):
+        conn = _make_db()
+        self._insert_ipp_row(conn, "r1", "2026.Oct", "TeamA", "In Progress")
+        self._insert_ipp_row(conn, "r2", "2026.Nov", "TeamA", "In Progress")
+        section = self._base_section(ipp_release_filter=["2026.Oct"])
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        labels = [m["label"] for m in result["milestones"]]
+        assert "Activity r1" in labels
+        assert "Activity r2" not in labels
+
+    def test_team_filter(self):
+        conn = _make_db()
+        self._insert_ipp_row(conn, "t1", "2026.Oct", "TeamA", "In Progress")
+        self._insert_ipp_row(conn, "t2", "2026.Oct", "TeamB", "In Progress")
+        section = self._base_section(ipp_team_filter=["TeamA"])
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        labels = [m["label"] for m in result["milestones"]]
+        assert "Activity t1" in labels
+        assert "Activity t2" not in labels
+
+    def test_no_filters_returns_empty_milestones_and_flag(self):
+        conn = _make_db()
+        self._insert_ipp_row(conn, "x1", "2026.Oct", "TeamA", "In Progress")
+        section = self._base_section()  # both filters empty
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert result["milestones"] == []
+        assert "ipp_detail_insufficient" in result["data_flags"]
+
+    def test_archived_rows_excluded(self):
+        conn = _make_db()
+        conn.execute(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, archive) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["arch1", "Archived Activity", "2026.Oct", "TeamA", 2, "In Progress", "Y"],
+        )
+        conn.commit()
+        section = self._base_section(ipp_release_filter=["2026.Oct"])
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        labels = [m["label"] for m in result["milestones"]]
+        assert "Archived Activity" not in labels
+
+    # --- track_rag ---
+
+    def test_track_rag_computed_from_milestones(self):
+        conn = _make_db()
+        future = _today_plus(10)
+        past = _today_minus(10)
+        # One In Progress future (G), one Not Started past (R)
+        self._insert_ipp_row(conn, "m1", "2026.Oct", "TeamA", "In Progress", future)
+        self._insert_ipp_row(conn, "m2", "2026.Oct", "TeamA", "Not Started", past)
+        section = self._base_section(ipp_release_filter=["2026.Oct"])
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        # Worst of G and R is R
+        assert result["track_rag"] == "R"
+
+    # --- RAIDs ---
+
+    def test_raids_returned_with_jira_scope(self):
+        conn = _make_db()
+        conn.execute(
+            "INSERT INTO issue_current (issue_key, issue_type, summary, priority, status, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ["RAID-1", "RAID Item", "Critical blocker", "High", "Open", "2026-08-20"],
+        )
+        conn.execute(
+            "INSERT INTO issue_fix_version (issue_key, fix_version_name) VALUES (?, ?)",
+            ["RAID-1", "2026.Oct"],
+        )
+        conn.commit()
+        section = self._base_section(jira_fix_versions=["2026.Oct"])
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert len(result["raids"]) == 1
+        assert result["raids"][0]["issue_key"] == "RAID-1"
+
+    def test_no_raids_when_no_jira_scope(self):
+        conn = _make_db()
+        section = self._base_section()  # jira_fix_versions empty
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert result["raids"] == []
+        assert "no_jira_scope" in result["data_flags"]
+
+    def test_raids_filtered_by_priority(self):
+        conn = _make_db()
+        for key, priority in [("RAID-H", "High"), ("RAID-L", "Low"), ("RAID-C", "Critical")]:
+            conn.execute(
+                "INSERT INTO issue_current (issue_key, issue_type, summary, priority, status, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [key, "RAID Item", f"Summary {key}", priority, "Open", "2026-08-20"],
+            )
+            conn.execute(
+                "INSERT INTO issue_fix_version (issue_key, fix_version_name) VALUES (?, ?)",
+                [key, "2026.Oct"],
+            )
+        conn.commit()
+        section = self._base_section(jira_fix_versions=["2026.Oct"], min_priority="High")
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        returned_keys = {r["issue_key"] for r in result["raids"]}
+        assert "RAID-H" in returned_keys
+        assert "RAID-C" in returned_keys
+        assert "RAID-L" not in returned_keys
+
+    # --- Meeting notes flag ---
+
+    def test_no_meeting_notes_flag_when_table_missing(self):
+        conn = _make_db()
+        section = self._base_section()
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert "no_meeting_notes_in_window" in result["data_flags"]
+
+    def test_no_meeting_notes_flag_when_table_exists_but_no_rows_in_window(self):
+        conn = _make_db()
+        conn.execute(
+            "CREATE TABLE meeting_session "
+            "(id INTEGER PRIMARY KEY, session_title TEXT, meeting_type TEXT, "
+            " session_date TEXT, brief_text TEXT)"
+        )
+        conn.commit()
+        section = self._base_section()
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert "no_meeting_notes_in_window" in result["data_flags"]
+
+    def test_meeting_notes_included_when_in_window(self):
+        conn = _make_db()
+        conn.execute(
+            "CREATE TABLE meeting_session "
+            "(id INTEGER PRIMARY KEY, session_title TEXT, meeting_type TEXT, "
+            " session_date TEXT, brief_text TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO meeting_session (session_title, meeting_type, session_date, brief_text) "
+            "VALUES (?, ?, ?, ?)",
+            ["Sprint Review", "Standup", "2026-08-20", "Good progress."],
+        )
+        conn.commit()
+        section = self._base_section()
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        assert "no_meeting_notes_in_window" not in result["data_flags"]
+        sources = [a["source"] for a in result["accomplished"]]
+        assert "meeting_notes" in sources
+
+    # --- Result structure ---
+
+    def test_result_keys_present(self):
+        conn = _make_db()
+        section = self._base_section()
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        for key in ("section_id", "section_label", "milestones", "track_rag",
+                    "raids", "accomplished", "planned", "prior_delta", "data_flags"):
+            assert key in result, f"Missing key: {key}"
+
+    def test_prior_delta_keys_present(self):
+        conn = _make_db()
+        section = self._base_section()
+        result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
+        for key in ("completed_milestones", "slipped_milestones",
+                    "new_milestones", "rag_changes"):
+            assert key in result["prior_delta"], f"Missing delta key: {key}"
+
+
+# ===========================================================================
+# save_milestone_snapshot + get_prior_milestone_snapshot round-trip
+# ===========================================================================
+
+class TestSnapshotRoundTrip:
+    SECTION_ID = "bios_sw"
+
+    def _milestones(self, labels_rags: list) -> list:
+        return [
+            {
+                "label": label,
+                "rag_flag": rag,
+                "ipp_status": "In Progress",
+                "planned_start": "2026-08-01",
+                "planned_end": "2026-08-31",
+                "actual_end": None,
+            }
+            for label, rag in labels_rags
+        ]
+
+    def test_round_trip(self):
+        conn = _make_db()
+
+        # Save prior cycle snapshot
+        milestones_prior = self._milestones([("Milestone Alpha", "G"), ("Milestone Beta", "Y")])
+        save_milestone_snapshot(conn, "2026-08-11", self.SECTION_ID, milestones_prior)
+
+        # Save current cycle snapshot
+        milestones_current = self._milestones([("Milestone Alpha", "R"), ("Milestone Gamma", "G")])
+        save_milestone_snapshot(conn, "2026-08-25", self.SECTION_ID, milestones_current)
+
+        # get_prior_milestone_snapshot for "2026-08-25" → should return "2026-08-11" data
+        prior = get_prior_milestone_snapshot(conn, self.SECTION_ID, "2026-08-25")
+
+        assert "Milestone Alpha" in prior
+        assert prior["Milestone Alpha"]["rag_flag"] == "G"
+        assert "Milestone Beta" in prior
+        assert prior["Milestone Beta"]["rag_flag"] == "Y"
+        # Current cycle not included
+        assert "Milestone Gamma" not in prior
+
+    def test_no_prior_cycle_returns_empty(self):
+        conn = _make_db()
+        milestones = self._milestones([("Alpha", "G")])
+        save_milestone_snapshot(conn, "2026-08-25", self.SECTION_ID, milestones)
+        prior = get_prior_milestone_snapshot(conn, self.SECTION_ID, "2026-08-25")
+        assert prior == {}
+
+    def test_missing_table_returns_empty(self):
+        conn = sqlite3.connect(":memory:")  # no DDL run
+        prior = get_prior_milestone_snapshot(conn, self.SECTION_ID, "2026-08-25")
+        assert prior == {}
+
+    def test_save_is_idempotent(self):
+        conn = _make_db()
+        milestones = self._milestones([("Alpha", "G")])
+        save_milestone_snapshot(conn, "2026-08-11", self.SECTION_ID, milestones)
+        # Save again with same cycle_id → should not raise, should upsert
+        save_milestone_snapshot(conn, "2026-08-11", self.SECTION_ID, milestones)
+        prior = get_prior_milestone_snapshot(conn, self.SECTION_ID, "2026-08-25")
+        assert len(prior) == 1
+
+    def test_multiple_sections_isolated(self):
+        conn = _make_db()
+        save_milestone_snapshot(conn, "2026-08-11", "section_a",
+                                self._milestones([("M1", "G")]))
+        save_milestone_snapshot(conn, "2026-08-11", "section_b",
+                                self._milestones([("M2", "R")]))
+
+        prior_a = get_prior_milestone_snapshot(conn, "section_a", "2026-08-25")
+        prior_b = get_prior_milestone_snapshot(conn, "section_b", "2026-08-25")
+
+        assert "M1" in prior_a and "M2" not in prior_a
+        assert "M2" in prior_b and "M1" not in prior_b
+
+    def test_two_prior_cycles_returns_only_most_recent(self):
+        """get_prior_milestone_snapshot must return data from the most recent
+        prior cycle only, not a mix of data from two different prior cycles."""
+        conn = _make_db()
+
+        # Oldest cycle: 2026-08-01 — has "Milestone Old"
+        save_milestone_snapshot(conn, "2026-08-01", self.SECTION_ID,
+                                self._milestones([("Milestone Old", "G")]))
+
+        # More recent prior cycle: 2026-08-11 — has "Milestone Recent"
+        save_milestone_snapshot(conn, "2026-08-11", self.SECTION_ID,
+                                self._milestones([("Milestone Recent", "Y")]))
+
+        # Current cycle
+        prior = get_prior_milestone_snapshot(conn, self.SECTION_ID, "2026-08-25")
+
+        # Only 2026-08-11 data should be returned
+        assert "Milestone Recent" in prior
+        assert prior["Milestone Recent"]["rag_flag"] == "Y"
+        # 2026-08-01 data must NOT bleed through
+        assert "Milestone Old" not in prior
+
+
+# ===========================================================================
+# _get_planned — depth_level and archive filters
+# ===========================================================================
+
+class TestGetPlanned:
+    """Unit tests for the fixed _get_planned IPP filters."""
+
+    WINDOW_END = "2026-08-25"
+
+    def _section(self, release="2026.Oct", team=None):
+        s = {
+            "ipp_release_filter": [release],
+            "ipp_team_filter": [team] if team else [],
+            "jira_fix_versions": [],
+        }
+        return s
+
+    def _insert_ipp(self, conn, row_id, depth, status, end_date, archive=None, release="2026.Oct"):
+        conn.execute(
+            "INSERT OR REPLACE INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, end_date, archive) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [row_id, f"Activity {row_id}", release, "TeamA", depth, status, end_date, archive],
+        )
+        conn.commit()
+
+    def test_depth_level_1_rows_excluded(self):
+        """Rows with depth_level=1 must not appear in planned activities."""
+        conn = _make_db()
+        future = _today_plus(7)
+        # depth_level=1 row (header/parent) — should be excluded
+        self._insert_ipp(conn, "d1", depth=1, status="In Progress", end_date=future)
+        # depth_level=2 row — should be included
+        self._insert_ipp(conn, "d2", depth=2, status="In Progress", end_date=future)
+
+        section = self._section()
+        results = _get_planned(conn, section, self.WINDOW_END)
+        labels = [r["label"] for r in results]
+
+        assert "Activity d2" in labels
+        assert "Activity d1" not in labels
+
+    def test_archived_rows_excluded_from_planned(self):
+        """Rows with archive='Y' or archive='Pending' must not appear in planned."""
+        conn = _make_db()
+        future = _today_plus(7)
+        self._insert_ipp(conn, "a1", depth=2, status="In Progress", end_date=future, archive="Y")
+        self._insert_ipp(conn, "a2", depth=2, status="In Progress", end_date=future, archive="Pending")
+        self._insert_ipp(conn, "a3", depth=2, status="In Progress", end_date=future, archive=None)
+
+        section = self._section()
+        results = _get_planned(conn, section, self.WINDOW_END)
+        labels = [r["label"] for r in results]
+
+        assert "Activity a3" in labels
+        assert "Activity a1" not in labels
+        assert "Activity a2" not in labels

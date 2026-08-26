@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "allowed_data_domains": [
+    "issues",
+    "escalations",
+    "decisions",
+    "releases",
+    "intelligence"
+  ],
+  "response_style": "concise, business-focused, and grounded in provided context",
+  "max_context_rows": 25,
+  "max_turns": 4,
+  "system_prompt_template": "When evidence is insufficient, say so explicitly and recommend a concrete next check in the platform.",
+  "freshness": {
+    "enforce": true,
+    "max_age_hours": 24,
+    "block_on_parse_failure": true
+  }
+}

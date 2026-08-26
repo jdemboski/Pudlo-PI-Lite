@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Program Ops — Session View</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --pi-brand-hue: 222;
+  /* Dark surfaces — page is always dark for projector use */
+  --pi-bg:            oklch(0.130 0.030 var(--pi-brand-hue));
+  --pi-surface:       oklch(0.180 0.030 var(--pi-brand-hue));
+  --pi-surface-2:     oklch(0.220 0.030 var(--pi-brand-hue));
+  --pi-border:        oklch(0.280 0.030 var(--pi-brand-hue));
+  --pi-text:          oklch(0.940 0.010 var(--pi-brand-hue));
+  --pi-text-muted:    oklch(0.680 0.020 var(--pi-brand-hue));
+  --pi-text-subtle:   oklch(0.500 0.015 var(--pi-brand-hue));
+  --pi-accent:        oklch(0.620 0.200 var(--pi-brand-hue));
+  --pi-accent-dim:    oklch(0.240 0.060 var(--pi-brand-hue));
+  --pi-accent-text:   oklch(0.900 0.060 var(--pi-brand-hue));
+  /* Signal palette — fixed hues */
+  --pi-danger:        oklch(0.620 0.220 22);
+  --pi-danger-dim:    oklch(0.240 0.060 22);
+  --pi-danger-text:   oklch(0.900 0.060 22);
+  --pi-warning:       oklch(0.720 0.180 68);
+  --pi-warning-dim:   oklch(0.260 0.060 68);
+  --pi-warning-text:  oklch(0.950 0.060 68);
+  --pi-success:       oklch(0.620 0.180 142);
+  --pi-success-dim:   oklch(0.220 0.060 142);
+  --pi-success-text:  oklch(0.900 0.060 142);
+  /* Typography */
+  --pi-font-sans: "DM Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --pi-font-mono: "DM Mono", "Cascadia Code", ui-monospace, monospace;
+  /* Spacing (4-pt grid) */
+  --sp-1:0.25rem; --sp-2:0.5rem; --sp-3:0.75rem; --sp-4:1rem;
+  --sp-5:1.25rem; --sp-6:1.5rem; --sp-8:2rem;
+  /* Radius */
+  --pi-r-sm:6px; --pi-r-md:10px; --pi-r-pill:999px;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--pi-bg);color:var(--pi-text);font-family:var(--pi-font-sans);font-size:15px;line-height:1.5}
+
+/* Top bar */
+.po-topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;padding:var(--sp-3) var(--sp-6);background:var(--pi-surface);border-bottom:1px solid var(--pi-border)}
+.po-topbar-title{font-size:1.1rem;font-weight:700}
+.po-topbar-meta{font-size:0.8rem;color:var(--pi-text-muted)}
+.po-topbar-actions{margin-left:auto;display:flex;gap:var(--sp-2)}
+.po-chip{display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;padding:2px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-pill);cursor:pointer;background:var(--pi-surface-2);color:var(--pi-text);transition:all 0.15s;white-space:nowrap}
+.po-chip:hover{border-color:var(--pi-accent)}
+.po-chip.active{background:var(--pi-accent-dim);border-color:var(--pi-accent);color:var(--pi-accent-text);font-weight:600}
+.po-btn{font-size:0.8rem;padding:var(--sp-1) var(--sp-3);border:1px solid var(--pi-border);border-radius:var(--pi-r-sm);background:var(--pi-surface-2);color:var(--pi-text);cursor:pointer;font-family:var(--pi-font-sans);transition:all 0.15s}
+.po-btn:hover{border-color:var(--pi-accent);background:var(--pi-accent-dim)}
+
+/* Page */
+.po-page{max-width:1400px;margin:0 auto;padding:var(--sp-6);display:flex;flex-direction:column;gap:var(--sp-6)}
+
+/* Section header */
+.po-section-header{font-size:0.72rem;font-weight:700;color:var(--pi-text-subtle);text-transform:uppercase;letter-spacing:.06em;margin-bottom:var(--sp-3)}
+
+/* KPI strip */
+.po-kpi-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:var(--sp-3)}
+.po-kpi-tile{background:var(--pi-surface);border:1px solid var(--pi-border);border-radius:var(--pi-r-md);padding:var(--sp-4);text-align:center}
+.po-kpi-tile.warn{border-color:var(--pi-danger)}
+.po-kpi-value{font-size:2.5rem;font-weight:800;font-family:var(--pi-font-mono);line-height:1}
+.po-kpi-label{font-size:0.72rem;color:var(--pi-text-muted);margin-top:var(--sp-1);font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+
+/* Release health grid */
+.po-release-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--sp-3)}
+.po-release-tile{background:var(--pi-surface);border:1px solid var(--pi-border);border-left-width:4px;border-radius:var(--pi-r-md);padding:var(--sp-4)}
+.po-release-tile.health-red{border-left-color:var(--pi-danger)}
+.po-release-tile.health-amber{border-left-color:var(--pi-warning)}
+.po-release-tile.health-green{border-left-color:var(--pi-success)}
+.po-release-tile.health-grey{border-left-color:var(--pi-text-subtle)}
+.po-release-name{font-weight:700;font-size:0.9rem;margin-bottom:var(--sp-2);color:var(--pi-text-muted)}
+.po-release-pct{font-size:1.8rem;font-weight:700;font-family:var(--pi-font-mono);line-height:1}
+.po-release-arrow{font-size:1.1rem;margin-left:var(--sp-2);color:var(--pi-text-muted)}
+.po-pct-bar{height:6px;border-radius:3px;background:var(--pi-surface-2);margin:var(--sp-2) 0;overflow:hidden}
+.po-pct-fill{height:100%;border-radius:3px;transition:width 0.5s}
+.po-tile-badges{display:flex;gap:var(--sp-1);flex-wrap:wrap;margin-top:var(--sp-2)}
+.po-tile-narration{font-size:0.75rem;color:var(--pi-text-muted);line-height:1.55;margin-top:var(--sp-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.po-badge-sm{font-size:0.7rem;padding:1px 6px;border-radius:var(--pi-r-pill);font-weight:600}
+.po-badge-red{background:var(--pi-danger-dim);color:var(--pi-danger-text)}
+.po-badge-amber{background:var(--pi-warning-dim);color:var(--pi-warning-text)}
+
+/* Viz row */
+.po-viz-row{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4)}
+.po-viz-card{background:var(--pi-surface);border:1px solid var(--pi-border);border-radius:var(--pi-r-md);padding:var(--sp-4)}
+.po-chart-wrap{position:relative;height:280px}
+
+/* Hot topics */
+.po-narration-banner{background:var(--pi-surface-2);border-left:3px solid var(--pi-accent);border-radius:0 var(--pi-r-sm) var(--pi-r-sm) 0;padding:var(--sp-4);font-size:0.9rem;line-height:1.75;margin-bottom:var(--sp-4)}
+.po-narration-banner.high{border-left-color:var(--pi-danger)}
+.po-signal-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.po-signal-row{display:flex;align-items:flex-start;gap:var(--sp-3);padding:var(--sp-3);background:var(--pi-surface-2);border-radius:var(--pi-r-sm);border:1px solid var(--pi-border)}
+.po-signal-row.sev-high{border-left:3px solid var(--pi-danger)}
+.po-signal-row.sev-medium{border-left:3px solid var(--pi-warning)}
+.po-signal-chip{font-size:0.65rem;font-weight:700;padding:1px 6px;border-radius:var(--pi-r-pill);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;flex-shrink:0}
+.po-signal-chip.high{background:var(--pi-danger-dim);color:var(--pi-danger-text)}
+.po-signal-chip.medium{background:var(--pi-warning-dim);color:var(--pi-warning-text)}
+.po-signal-chip.low{background:var(--pi-surface);color:var(--pi-text-muted);border:1px solid var(--pi-border)}
+.po-signal-row--pinned{border-left:3px solid var(--pi-success);background:var(--pi-success-dim)}
+.po-signal-headline{font-size:0.875rem;font-weight:600}
+.po-signal-body-text{font-size:0.8rem;color:var(--pi-text-muted);margin-top:2px}
+
+/* Actions table */
+.po-actions-table{width:100%;border-collapse:collapse;font-size:0.85rem}
+.po-actions-table th{text-align:left;font-size:0.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--pi-text-muted);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--pi-border)}
+.po-actions-table td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--pi-border);vertical-align:top}
+.po-actions-table tr.overdue td{background:var(--pi-danger-dim)}
+.po-status-badge{font-size:0.7rem;padding:1px 6px;border-radius:var(--pi-r-pill);font-weight:600;text-transform:uppercase}
+.status-open{background:var(--pi-warning-dim);color:var(--pi-warning-text)}
+.status-done{background:var(--pi-success-dim);color:var(--pi-success-text)}
+.status-in_progress{background:var(--pi-accent-dim);color:var(--pi-accent-text)}
+</style>
+</head>
+<body>
+<div class="po-topbar">
+  <span class="po-topbar-title" id="prs-meeting-name">Program Operations</span>
+  <span class="po-topbar-meta" id="prs-date"></span>
+  <div id="prs-release-chips" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+  <div class="po-topbar-actions">
+    <button class="po-btn" onclick="toggleFullscreen()">&#x26F6; Fullscreen</button>
+    <button class="po-btn" onclick="location.reload()">&#x21BA; Refresh</button>
+  </div>
+</div>
+
+<div class="po-page">
+
+  <div id="prs-kpi-strip" class="po-kpi-strip"></div>
+
+  <div>
+    <div class="po-section-header">Release Health</div>
+    <div id="prs-release-grid" class="po-release-grid"></div>
+  </div>
+
+  <div class="po-viz-row">
+    <div class="po-viz-card">
+      <div class="po-section-header">Feature Completion by Release</div>
+      <div class="po-chart-wrap"><canvas id="prs-chart-progress"></canvas></div>
+    </div>
+    <div class="po-viz-card">
+      <div class="po-section-header">Overdue Milestones — Days Late</div>
+      <div class="po-chart-wrap"><canvas id="prs-chart-milestones"></canvas></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="po-section-header">Hot Topics</div>
+    <div id="prs-narration" class="po-narration-banner" style="display:none"></div>
+    <div id="prs-signals" class="po-signal-list"></div>
+  </div>
+
+  <div>
+    <div class="po-section-header">Open Actions</div>
+    <table class="po-actions-table">
+      <thead><tr>
+        <th>Owner</th><th>Description</th><th>Due</th><th>Status</th><th>Seen</th>
+      </tr></thead>
+      <tbody id="prs-actions-body"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+/* ── Helpers ── */
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+/* Chart.js cannot use CSS custom properties — use raw oklch values */
+const C = {
+  danger:  'oklch(0.620 0.220 22)',
+  warning: 'oklch(0.720 0.180 68)',
+  success: 'oklch(0.620 0.180 142)',
+  muted:   'oklch(0.500 0.015 222)',
+  tickCol: 'oklch(0.680 0.020 222)',
+  gridCol: 'oklch(0.280 0.030 222)',
+  textCol: 'oklch(0.940 0.010 222)',
+};
+
+function healthColor(h) {
+  return h==='Red' ? C.danger : h==='Amber' ? C.warning : h==='Green' ? C.success : C.muted;
+}
+function healthClass(h) {
+  return h==='Red'?'health-red':h==='Amber'?'health-amber':h==='Green'?'health-green':'health-grey';
+}
+
+/* ── Release filter state ── */
+let allReleases = [];
+let activeFilter = new Set();
+
+/* Parse ?releases=[...] from URL; pre-populates active filter */
+try {
+  const raw = new URLSearchParams(location.search).get('releases');
+  if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr)) activeFilter = new Set(arr); }
+} catch(e) {}
+
+function visibleReleases() {
+  return activeFilter.size === 0 ? allReleases : allReleases.filter(r => activeFilter.has(r.release));
+}
+
+/* ── Data load ── */
+async function loadAll() {
+  document.getElementById('prs-date').textContent =
+    'As of ' + new Date().toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+
+  const [config, summary, hotTopics, releases, actions] = await Promise.all([
+    fetch('/api/program-ops/config').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/program-ops/summary').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/program-ops/hot-topics').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/program-ops/releases').then(r=>r.json()).catch(()=>[]),
+    fetch('/api/program-ops/actions').then(r=>r.json()).catch(()=>[]),
+  ]);
+
+  if (config.meeting_name) document.getElementById('prs-meeting-name').textContent = config.meeting_name;
+
+  allReleases = Array.isArray(releases) ? releases : [];
+
+  /* If no URL filter, default to config scope */
+  if (activeFilter.size === 0 && Array.isArray(config.scope_releases) && config.scope_releases.length) {
+    activeFilter = new Set(config.scope_releases);
+  }
+
+  renderChips();
+  renderKPIs(summary.kpi || {});
+  renderReleaseGrid();
+  renderCharts();
+  renderHotTopics(hotTopics);
+  renderActions(Array.isArray(actions) ? actions : []);
+}
+
+/* ── Chips ── */
+function renderChips() {
+  const container = document.getElementById('prs-release-chips');
+  container.innerHTML = '';
+  allReleases.forEach(r => {
+    const on = activeFilter.has(r.release);
+    const dot = r.health==='Red'?'🔴':r.health==='Amber'?'🟡':r.health==='Green'?'🟢':'⚪';
+    const span = document.createElement('span');
+    span.className = 'po-chip' + (on ? ' active' : '');
+    span.textContent = dot + ' ' + r.release;
+    span.addEventListener('click', () => toggleChip(r.release));
+    container.appendChild(span);
+  });
+}
+
+function toggleChip(name) {
+  if (activeFilter.has(name)) activeFilter.delete(name); else activeFilter.add(name);
+  renderChips();
+  renderReleaseGrid();
+  renderCharts();
+}
+
+/* ── KPI strip ── */
+function renderKPIs(kpi) {
+  const tiles = [
+    {label:'Features In-Flight', value:kpi.features_in_flight??'—', warn:false},
+    {label:'Open Bugs (P1/P2)',  value:kpi.bugs_p1p2_open??'—',    warn:(kpi.bugs_p1p2_open??0)>0},
+    {label:'Open CRs',           value:kpi.cr_open??'—',            warn:false},
+    {label:'Open RAIDs',         value:kpi.raid_open??'—',          warn:(kpi.raid_open??0)>0},
+    {label:'Overdue Milestones', value:kpi.overdue_milestones??'—', warn:(kpi.overdue_milestones??0)>0},
+    {label:'Open Actions',       value:kpi.open_actions??'—',       warn:false},
+  ];
+  document.getElementById('prs-kpi-strip').innerHTML = tiles.map(t => `
+    <div class="po-kpi-tile${t.warn?' warn':''}">
+      <div class="po-kpi-value">${esc(String(t.value))}</div>
+      <div class="po-kpi-label">${esc(t.label)}</div>
+    </div>`).join('');
+}
+
+/* ── Release health grid ── */
+function renderReleaseGrid() {
+  const vis = visibleReleases();
+  document.getElementById('prs-release-grid').innerHTML = vis.length ? vis.map(r => {
+    const pct = r.jira_done_pct ?? 0;
+    return `<div class="po-release-tile ${healthClass(r.health)}">
+      <div class="po-release-name">${esc(r.release)}</div>
+      <div>
+        <span class="po-release-pct">${pct}%</span>
+        <span class="po-release-arrow">${esc(r.velocity_arrow||'→')}</span>
+      </div>
+      <div class="po-pct-bar">
+        <div class="po-pct-fill" style="width:${pct}%;background:${healthColor(r.health)}"></div>
+      </div>
+      <div class="po-tile-badges">
+        ${(r.kpi?.bugs_p1_open??0)>0?`<span class="po-badge-sm po-badge-red">${r.kpi.bugs_p1_open} P1 bug${r.kpi.bugs_p1_open>1?'s':''}</span>`:''}
+        ${(r.kpi?.raid_open??0)>0?`<span class="po-badge-sm po-badge-amber">${r.kpi.raid_open} RAID</span>`:''}
+        ${(r.kpi?.cr_open??0)>0?`<span class="po-badge-sm po-badge-amber">${r.kpi.cr_open} CR</span>`:''}
+      </div>
+      ${r.narration ? `<div class="po-tile-narration">${esc(r.narration)}</div>` : ''}
+    </div>`;
+  }).join('') : '<p style="color:var(--pi-text-muted);font-size:0.875rem">No releases in scope.</p>';
+}
+
+/* ── Charts ── */
+let chartProgress = null, chartMilestones = null;
+
+const CHART_DEFAULTS = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+};
+
+function renderCharts() { renderProgressChart(); renderMilestoneChart(); }
+
+function renderProgressChart() {
+  const vis = visibleReleases();
+  const ctx = document.getElementById('prs-chart-progress').getContext('2d');
+  if (chartProgress) chartProgress.destroy();
+  chartProgress = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: vis.map(r => r.release),
+      datasets: [{
+        label: '% Done',
+        data: vis.map(r => r.jira_done_pct ?? 0),
+        backgroundColor: vis.map(r => healthColor(r.health)),
+        borderRadius: 4,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      ...CHART_DEFAULTS,
+      indexAxis: 'y',
+      scales: {
+        x: {
+          min: 0, max: 100,
+          ticks: { color: C.tickCol, callback: v => v + '%' },
+          grid: { color: C.gridCol },
+        },
+        y: { ticks: { color: C.textCol }, grid: { display: false } },
+      },
+      plugins: {
+        ...CHART_DEFAULTS.plugins,
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.x}% complete` } },
+      },
+    },
+  });
+}
+
+function renderMilestoneChart() {
+  const vis = visibleReleases();
+  const today = new Date();
+  /* Collect overdue milestone signals from all visible releases */
+  const sigs = vis.flatMap(r =>
+    (r.signals || []).filter(s => s.signal_type === 'milestone_overdue' && s.details?.end_date)
+  );
+  const ctx = document.getElementById('prs-chart-milestones').getContext('2d');
+  if (chartMilestones) chartMilestones.destroy();
+  if (!sigs.length) {
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.fillStyle = C.tickCol;
+    ctx.font = '14px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center';
+    ctx.fillText('No overdue milestones', ctx.canvas.width / 2, 140);
+    return;
+  }
+  chartMilestones = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sigs.map(s => (s.details?.project_milestone || s.headline || '').slice(0, 40)),
+      datasets: [{
+        label: 'Days Late',
+        data: sigs.map(s => Math.max(0, Math.round((today - new Date(s.details.end_date)) / 86400000))),
+        backgroundColor: sigs.map(s =>
+          s.severity === 'high' ? C.danger : s.severity === 'medium' ? C.warning : C.muted
+        ),
+        borderRadius: 4,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      ...CHART_DEFAULTS,
+      indexAxis: 'y',
+      scales: {
+        x: {
+          ticks: { color: C.tickCol, callback: v => v + 'd' },
+          grid: { color: C.gridCol },
+        },
+        y: { ticks: { color: C.textCol, font: { size: 11 } }, grid: { display: false } },
+      },
+      plugins: {
+        ...CHART_DEFAULTS.plugins,
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.x} day${ctx.parsed.x !== 1 ? 's' : ''} late` } },
+      },
+    },
+  });
+}
+
+/* ── Hot topics ── */
+const SIG_LABELS = {
+  milestone_overdue:'Overdue Milestone', milestone_near:'Due Soon',
+  decision_overdue:'Overdue Decision', decision_open:'Open Decision',
+  flat_velocity:'No Velocity', stalled:'Stalled',
+  dependency_risk:'Dependency Risk', action_overdue:'Overdue Action',
+};
+
+function renderHotTopics(data) {
+  const narration = data.narration || '';
+  const signals   = Array.isArray(data.signals) ? data.signals : [];
+  const pinned    = Array.isArray(data.pinned)  ? data.pinned  : [];
+  const hasHigh   = signals.some(s => s.severity === 'high');
+
+  const narEl = document.getElementById('prs-narration');
+  if (narration) {
+    narEl.innerHTML   = esc(narration).replace(/\n/g, '<br>');
+    narEl.className   = 'po-narration-banner' + (hasHigh ? ' high' : '');
+    narEl.style.display = '';
+  } else {
+    narEl.style.display = 'none';
+  }
+
+  const pinnedHtml = pinned.map(p => `
+    <div class="po-signal-row po-signal-row--pinned">
+      <span class="po-signal-chip low">📌 Must Discuss</span>
+      <div>
+        <div class="po-signal-headline">${esc(p.label)}</div>
+        ${p.body ? `<div class="po-signal-body-text">${esc(p.body)}</div>` : ''}
+      </div>
+    </div>`).join('');
+
+  const signalHtml = signals.map(s => {
+    const sevCls  = s.severity === 'high' ? 'sev-high' : s.severity === 'medium' ? 'sev-medium' : '';
+    const chipCls = s.severity === 'high' ? 'high'     : s.severity === 'medium' ? 'medium'     : 'low';
+    const label   = SIG_LABELS[s.signal_type] || (s.signal_type||'').replace(/_/g,' ').replace(/\b\w/g,l=>l.toUpperCase());
+    return `<div class="po-signal-row ${sevCls}">
+      <span class="po-signal-chip ${chipCls}">${esc(label)}</span>
+      <div>
+        <div class="po-signal-headline">${esc(s.headline||'')}</div>
+        ${s.body ? `<div class="po-signal-body-text">${esc(s.body)}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('prs-signals').innerHTML =
+    pinnedHtml + signalHtml ||
+    '<p style="color:var(--pi-text-muted);font-size:0.875rem;font-style:italic">No signals — pipeline may need a run.</p>';
+}
+
+/* ── Actions table ── */
+function renderActions(actions) {
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('prs-actions-body').innerHTML = actions.length ? actions.map(a => {
+    const overdue = a.due_date && a.due_date < today && a.status !== 'done';
+    const statusCls = 'status-' + (a.status || 'open').replace(/\s+/g, '_');
+    return `<tr class="${overdue ? 'overdue' : ''}">
+      <td>${esc(a.owner || '—')}</td>
+      <td>${esc(a.description)}</td>
+      <td>${esc(a.due_date || '—')}</td>
+      <td><span class="po-status-badge ${statusCls}">${esc(a.status || 'open')}</span></td>
+      <td>${(a.recurrence_count||1) > 1 ? `${a.recurrence_count}×` : '—'}</td>
+    </tr>`;
+  }).join('') :
+  `<tr><td colspan="5" style="color:var(--pi-text-muted);font-style:italic;padding:1rem">No open action items.</td></tr>`;
+}
+
+/* ── Fullscreen ── */
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+
+loadAll();
+</script>
+</body>
+</html>

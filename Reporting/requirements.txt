@@ -1,0 +1,25 @@
+# Runtime dependencies for the full PI Enablement Lite Reporting platform.
+#
+# Install:
+#   pip install -r requirements.txt
+#
+# All HTTP calls use stdlib urllib.request (no requests package needed).
+# Everything else imported across scripts/*.py (argparse, csv, datetime,
+# hashlib, json, os, re, sqlite3, subprocess, urllib, zipfile, etc.) is
+# Python standard library. Tested against Python 3.12+.
+#
+# Module-level usage:
+#   openpyxl    — JIRA/scripts/ Excel workbooks (dashboard, RAID/CR/Defect, PM handoff)
+#   pdfplumber  — exec_report/scripts/meeting_notes_intake.py  (PDF meeting note extraction)
+#   anthropic   — JIRA/scripts/ccb_api_runner.py, assemble_ccb_brief.py
+#                 exec_report/scripts/release_hub.py, release_report.py
+#                 (all imports are lazy/conditional; claude CLI subprocess is the default path)
+#   fastapi     — platform_server.py API host
+#   uvicorn     — platform_server.py local ASGI server
+
+openpyxl==3.1.5
+pdfplumber==0.11.10
+anthropic==0.109.1
+fastapi==0.141.1
+httpx2==2.12.0
+uvicorn==0.52.3

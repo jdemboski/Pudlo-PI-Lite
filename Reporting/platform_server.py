@@ -1,0 +1,3594 @@
+﻿"""
+PI Enablement Platform — Local Intelligence Server
+===================================================
+FastAPI application that replaces the static platform_hub.html with a live
+SPA interface.  One browser window stays open; no target=_blank sprawl.
+
+Usage
+-----
+    python platform_server.py                     # auto-detects Reporting/ root
+    python platform_server.py --root .            # explicit root
+    python platform_server.py --port 8421 --no-browser
+
+Requirements
+------------
+    pip install fastapi uvicorn
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+# ── Load .env for API keys (ANTHROPIC_API_KEY etc.) ──────────────────────────
+
+def _load_env_file() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            k = k.strip()
+            if k and k not in os.environ:  # don't override existing env vars
+                os.environ[k] = v.strip().strip('"').strip("'")
+
+_load_env_file()
+
+# ── Dependency guard ──────────────────────────────────────────────────────────
+
+try:
+    import uvicorn
+    from fastapi import FastAPI, Request
+    from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+    from fastapi.staticfiles import StaticFiles
+except ImportError:
+    print()
+    print("[platform_server] ERROR: FastAPI or uvicorn is not installed.")
+    print()
+    print("  Install both with:")
+    print("    pip install fastapi uvicorn")
+    print()
+    sys.exit(1)
+
+# ── Shared platform library (release drift/sentinel helpers) ──────────────────
+
+_SCRIPT_DIR  = Path(__file__).parent
+_SHARED_SCRIPTS = _SCRIPT_DIR / "shared" / "scripts"
+if str(_SHARED_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SHARED_SCRIPTS))
+try:
+    from ai_client import AIUnavailableError
+    from ai_client import call as _ai_call
+except ImportError:
+    _ai_call = None  # type: ignore[assignment]
+    class AIUnavailableError(Exception):
+        pass
+
+# Public alias used by routes and patched in tests
+ai_call = _ai_call
+try:
+    from release_context import (
+        load_sentinel_warnings as _load_sentinel_warnings,
+    )
+    from release_context import (
+        sentinel_by_release as _sentinel_by_release,
+    )
+except ImportError:
+    def _load_sentinel_warnings(pages_dir): return []  # type: ignore[misc]
+    def _sentinel_by_release(warnings): return {}  # type: ignore[misc]
+
+# ── Path constants ────────────────────────────────────────────────────────────
+
+_APP_HTML    = _SCRIPT_DIR / "platform_server" / "app.html"
+_PO_PRESENT_HTML = _SCRIPT_DIR / "platform_server" / "program_ops_present.html"
+
+_PAYLOAD_DIR       = "exec_report/outputs/payloads"
+_REPORTS_DIR       = "exec_report/outputs/reports"
+_RELEASE_PAGES_DIR = "exec_report/outputs/release_pages"
+_DASHBOARD_DIR     = "release_dashboard/outputs"
+_CCB_RUNS_DIR      = "JIRA/outputs/insight/runs"
+_ORCH_LOGS_DIR     = "orchestrator/logs"
+_ORCH_UI_REL       = "orch_ui/outputs/orch_ui.html"
+_DB_REL            = "shared/db/reporting.db"
+_INTELLIGENCE_REL  = "exec_report/outputs/payloads/intelligence_latest.json"
+_PROGRAM_OPS_PAYLOAD = "program_ops/outputs/program_ops_payload_latest.json"
+_CCB_RUN_SUFFIXES  = ("_cr_review", "_raid_review")
+_EXEC_CFG_REL      = "exec_report/config/exec_report_config.json"
+_ORCH_CFG_REL      = "orchestrator/config/orchestrator_config.json"
+
+_EXEC_HTML  = "exec_report_sw_bios_bios_ipp_latest.html"
+_HUB_HTML   = "release_hub_sw_bios_bios_ipp_latest.html"
+
+_PORT = 8421
+_HOST = "127.0.0.1"
+
+# Per-request intelligence cache. Key: md5(focus+signals+intel_mtime).
+# Invalidated automatically when intelligence_latest.json is updated.
+_intel_cache: dict = {}
+
+# ── Pipeline command registry ─────────────────────────────────────────────────
+# Commands are built at request-time using the resolved root path.
+
+_CMD_LABELS: dict[str, str] = {
+    "full":      "Full end-to-end run",
+    "refresh":   "Refresh reports  (skip API pulls)",
+    "html-only": "Regenerate HTML outputs only",
+    "ccb":       "CCB CR Brief pipeline",
+    "ccb-raid":  "CCB RAID Brief pipeline",
+    "snapshot":  "Trend snapshot + drift detection",
+    "qualify":   "Qualification engine only",
+}
+
+
+def _make_pipeline_cmd(root: Path, key: str) -> Optional[list[str]]:
+    """Return the PowerShell argv list for a known pipeline command key."""
+    ps_run = str(root / "run_pipeline.ps1")
+    ps_ccb = str(root / "run_ccb.ps1")
+    table: dict[str, list[str]] = {
+        "full":      ["powershell.exe", "-NoProfile", "-File", ps_run],
+        "refresh":   ["powershell.exe", "-NoProfile", "-File", ps_run,
+                      "-Skip", "ss_extract,jira"],
+        "html-only": ["powershell.exe", "-NoProfile", "-File", ps_run,
+                      "-Run", "exec_report,release_report,release_hub,release_dashboard,orch_ui"],
+        "ccb":       ["powershell.exe", "-NoProfile", "-File", ps_ccb, "-Mode", "cr"],
+        "ccb-raid":  ["powershell.exe", "-NoProfile", "-File", ps_ccb, "-Mode", "raid"],
+        "snapshot":  ["powershell.exe", "-NoProfile", "-File", ps_run,
+                      "-Run", "snapshot_history,signal_drift"],
+        "qualify":   ["powershell.exe", "-NoProfile", "-File", ps_run,
+                      "-Run", "qualify"],
+    }
+    return table.get(key)
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _find_root(start: str = ".") -> Path:
+    """Walk up from start looking for run_pipeline.ps1 as the root marker."""
+    p = Path(start).resolve()
+    for candidate in [p, *p.parents]:
+        if (candidate / "run_pipeline.ps1").exists():
+            return candidate
+    return p
+
+
+def _glob_latest(directory: Path, pattern: str) -> Optional[Path]:
+    if not directory.exists():
+        return None
+    hits = sorted(directory.glob(pattern), key=lambda f: f.stat().st_mtime, reverse=True)
+    return hits[0] if hits else None
+
+
+def _href(root: Path, path: Optional[Path]) -> Optional[str]:
+    """Convert an absolute path to a /outputs/ URL the SPA can use in iframes."""
+    if path is None:
+        return None
+    try:
+        return "/outputs/" + path.relative_to(root).as_posix()
+    except ValueError:
+        return None
+
+# ── Data loaders ──────────────────────────────────────────────────────────────
+
+def _load_payload(root: Path) -> dict:
+    payload_dir = root / _PAYLOAD_DIR
+    if not payload_dir.exists():
+        return {}
+    files = sorted(payload_dir.glob("exec_report_payload_*.json"), reverse=True)
+    if not files:
+        return {}
+    try:
+        return json.loads(files[0].read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _load_orch(root: Path) -> dict:
+    out: dict = {"last_run": None, "overall": None, "step_count": 0, "failed": 0}
+    log_dir = root / _ORCH_LOGS_DIR
+    if not log_dir.exists():
+        return out
+    logs = sorted(log_dir.glob("run_*.json"), reverse=True)
+    if not logs:
+        return out
+    try:
+        data = json.loads(logs[0].read_text(encoding="utf-8"))
+        out["last_run"] = data.get("started_at") or data.get("timestamp")
+        steps = data.get("steps", [])
+        out["step_count"] = len(steps)
+        out["failed"] = sum(1 for s in steps if s.get("status") == "FAILED")
+        out["overall"] = "FAILED" if out["failed"] else "OK"
+    except Exception:
+        pass
+    return out
+
+
+def _load_ccb_runs(root: Path) -> list:
+    runs_dir = root / _CCB_RUNS_DIR
+    if not runs_dir.exists():
+        return []
+    result = []
+    for run_dir in sorted(runs_dir.iterdir(), reverse=True)[:12]:
+        if not run_dir.is_dir():
+            continue
+        if not any(run_dir.name.endswith(s) for s in _CCB_RUN_SUFFIXES):
+            continue
+        # Extract date from name: e.g. SW_BIOS_20260813T123919Z_cr_review -> 2026-08-13
+        import re as _re
+        _dm = _re.search(r"(\d{4})(\d{2})(\d{2})T", run_dir.name)
+        display_date = f"{_dm.group(1)}-{_dm.group(2)}-{_dm.group(3)}" if _dm else run_dir.name[:10]
+        entry: dict = {
+            "name":           run_dir.name,
+            "display_date":   display_date,
+            "brief_href":     None,
+            "cr_href":        None,
+            "raid_href":      None,
+            "response_count": 0,
+        }
+        briefs = sorted(run_dir.glob("CCB_Readiness_Briefing_*.html"), reverse=True)
+        if briefs:
+            entry["brief_href"] = _href(root, briefs[0])
+        cr = run_dir / "ccb_readiness_report.html"
+        if cr.exists():
+            entry["cr_href"] = _href(root, cr)
+        raid = run_dir / "raid_readiness_report.html"
+        if raid.exists():
+            entry["raid_href"] = _href(root, raid)
+        resp = run_dir / "responses"
+        if resp.exists():
+            entry["response_count"] = len(list(resp.glob("*_brief.md")))
+        result.append(entry)
+    return result
+
+
+def _load_releases(root: Path, payload: dict) -> list:
+    raw = payload.get("release_health", {}).get("releases", [])
+    pages_dir = root / _RELEASE_PAGES_DIR
+    result = []
+    for r in raw:
+        name = r.get("release", "")
+        slug = name.lower().replace(" ", "_").replace(".", "_")
+        href = None
+        if pages_dir.exists():
+            hits = sorted(pages_dir.glob(f"release_sw_bios_bios_ipp_{slug}*_latest.html"),
+                          reverse=True)
+            if hits:
+                href = _href(root, hits[0])
+        yr = next((int(t) for t in name.split() if t.isdigit() and len(t) == 4), 0)
+        result.append({
+            "release":        name,
+            "health":         r.get("health", "grey"),
+            "completion_pct": round(r.get("completion_pct", 0), 1),
+            "overdue_count":  r.get("overdue_count", 0),
+            "near_term":      r.get("near_term", False),
+            "release_year":   yr,
+            "href":           href,
+        })
+    return result
+
+# ── Config read/write helpers ─────────────────────────────────────────────────
+
+def _read_exec_cfg(root: Path) -> dict:
+    path = root / _EXEC_CFG_REL
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+def _write_exec_cfg(root: Path, cfg: dict) -> None:
+    path = root / _EXEC_CFG_REL
+    tmp  = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+# ── DB helpers ────────────────────────────────────────────────────────────────
+
+def _db_conn(root: Path) -> Optional[sqlite3.Connection]:
+    db = root / _DB_REL
+    if not db.exists():
+        return None
+    conn = sqlite3.connect(str(db))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _load_intelligence(root: Path) -> dict:
+    p = root / _INTELLIGENCE_REL
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _load_qual_data(root: Path) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT ipp_release, jira_fix_version, signal,
+                   ipp_completion_pct, jira_done_pct, delta_pct,
+                   ipp_total_milestones, ipp_at_risk, ipp_in_progress,
+                   ipp_not_started, jira_total_issues, jira_done_issues,
+                   jira_in_progress_issues, jira_backlog_issues
+            FROM cross_source_qualification
+            WHERE run_ts = (SELECT MAX(run_ts) FROM cross_source_qualification)
+            ORDER BY COALESCE(ipp_completion_pct, -1) DESC
+        """).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_pressure_data(root: Path) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT ipp_release, features_total, features_done, features_done_pct,
+                   features_late_stage, features_mid_stage, features_early_stage,
+                   features_backlog, bugs_open, bugs_critical_open,
+                   cr_open, raid_open, raid_escalated, total_open_pressure
+            FROM cs_jira_release_pressure
+            WHERE run_ts = (SELECT MAX(run_ts) FROM cs_jira_release_pressure)
+            ORDER BY total_open_pressure DESC
+        """).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_release_watch(root: Path) -> dict:
+    """Per-release 'what changed / what's drifting' data for the Releases card
+    grid — previously only visible one click deeper on the Dashboard/Hub, or
+    not visible in this app at all.
+
+    Combines three sources, all optional (return {} gracefully when absent):
+      - qualification_trend_*.csv  (TR-01 snapshot_history.py)  -> Δ IPP pts since earliest snapshot
+      - signal_drift_*.csv         (TR-03 signal_drift.py)      -> signal changed since prior run
+      - release_drift_warnings.json (release_sentinel.py)       -> fix-version mapping drift/rename
+    """
+    import csv as _csv
+    import glob as _glob
+
+    def _latest(pattern: str) -> Optional[str]:
+        matches = _glob.glob(str(root / pattern))
+        return max(matches, key=os.path.getmtime) if matches else None
+
+    result: dict[str, dict] = {}
+
+    trend_path = _latest("cross_source/outputs/consumer/qualification_trend_*.csv")
+    if trend_path:
+        with open(trend_path, newline="", encoding="utf-8-sig") as fh:
+            for r in _csv.DictReader(fh):
+                rel = (r.get("ipp_release") or "").strip()
+                if not rel:
+                    continue
+                result.setdefault(rel, {})["trend_pts"] = (r.get("change_pts") or "").strip()
+
+    drift_path = _latest("cross_source/outputs/consumer/signal_drift_*.csv")
+    if drift_path:
+        with open(drift_path, newline="", encoding="utf-8-sig") as fh:
+            for r in _csv.DictReader(fh):
+                rel = (r.get("ipp_release") or "").strip()
+                if not rel or "drift_severity" in result.get(rel, {}):
+                    continue  # CSV is CRITICAL -> WARNING -> INFO ordered; keep most severe
+                result.setdefault(rel, {})["drift_severity"] = (r.get("severity") or "").strip()
+                result[rel]["drift_type"] = (r.get("drift_type") or "").strip()
+
+    sentinel_warnings = _load_sentinel_warnings(root / _RELEASE_PAGES_DIR)
+    for rel, warnings in _sentinel_by_release(sentinel_warnings).items():
+        result.setdefault(rel, {})["sentinel"] = [
+            {"severity": w.get("severity", "warning"), "message": w.get("message", "")}
+            for w in warnings
+        ]
+
+    return result
+
+
+def _load_release_narratives(root: Path) -> dict:
+    """Load per-release narrative bullets and key ask from the exec_report
+    release_narratives JSON (produced by exec_report pipeline).
+
+    Returns a dict keyed by release name:
+      { "August 2026": { "at_risk_bullets": [...], "accomplished_bullets": [...],
+                         "key_ask": "...", "wtm": "..." }, ... }
+    """
+    import glob as _glob
+
+    pattern = str(root / _RELEASE_PAGES_DIR / "release_narratives_*_latest.json")
+    matches = _glob.glob(pattern)
+    if not matches:
+        result = {}
+    else:
+        path = max(matches, key=os.path.getmtime)
+        try:
+            result = json.loads(Path(path).read_text(encoding="utf-8"))
+        except Exception:
+            result = {}
+    if not result:
+        # Fallback: check intelligence_latest.json written by generate_structural_findings.py
+        intel = _load_intelligence(root)
+        fallback = intel.get("release_narratives", {})
+        if fallback:
+            return fallback
+    return result
+
+
+_FUNNEL_STAGE_MAP = {
+    "Backlog": "backlog", "New": "backlog", "To Do": "backlog",
+    "Refinement": "backlog", "Analysis": "backlog", "Plan": "backlog",
+    "In Progress": "in_progress", "Ready for Development": "in_progress",
+    "Assessment": "in_progress", "Review": "in_progress",
+    "Workstream Review": "in_progress", "Endorser Review": "in_progress",
+    "Ready for SIT": "sit", "SIT Testing": "sit",
+    "UAT Testing": "uat", "Test": "uat",
+    "Done": "done", "Done / Change Implemented": "done",
+}
+
+
+def _load_funnel_data(root: Path, releases: Optional[list] = None) -> list:
+    """Real JIRA-status-based pipeline funnel per release, for Feature issues only.
+
+    Unlike cs_jira_release_pressure (which buckets by a generic dev-progress
+    heuristic), this groups by actual JIRA workflow status so the funnel
+    matches what a release manager would see filtering Issues by status.
+    """
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        params: list = []
+        rel_filter = ""
+        if releases:
+            placeholders = ",".join("?" for _ in releases)
+            rel_filter = f"AND rm.ipp_release IN ({placeholders})"
+            params = list(releases)
+        rows = conn.execute(f"""
+            SELECT rm.ipp_release AS release_name, ifv.status, COUNT(*) AS n
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE ifv.issue_type = 'Feature'
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              {rel_filter}
+            GROUP BY rm.ipp_release, ifv.status
+        """, params).fetchall()
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+    by_release: dict = {}
+    for r in rows:
+        rel = r["release_name"]
+        bucket = _FUNNEL_STAGE_MAP.get(r["status"], "other")
+        d = by_release.setdefault(rel, {
+            "release": rel, "backlog": 0, "in_progress": 0,
+            "sit": 0, "uat": 0, "done": 0, "other": 0, "total": 0,
+        })
+        d[bucket] += r["n"]
+        d["total"] += r["n"]
+    return sorted(by_release.values(), key=lambda d: -d["total"])
+
+
+def _load_owner_risk(root: Path, releases: Optional[list] = None, limit: int = 8) -> list:
+    """Top assignees by count of Feature issues currently sitting in SIT/UAT
+    for the given releases — surfaces test-throughput concentration risk
+    (verified against issue_current.assignee, not a derived/heuristic field).
+    """
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        params: list = []
+        rel_filter = ""
+        if releases:
+            placeholders = ",".join("?" for _ in releases)
+            rel_filter = f"AND rm.ipp_release IN ({placeholders})"
+            params = list(releases)
+        rows = conn.execute(f"""
+            SELECT ic.assignee AS assignee, COUNT(*) AS n
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+                AND ic.client = ifv.client AND ic.account = ifv.account
+            WHERE ifv.issue_type = 'Feature'
+              AND ifv.status IN ('SIT Testing', 'Ready for SIT', 'UAT Testing')
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND ic.assignee IS NOT NULL AND ic.assignee != ''
+              {rel_filter}
+            GROUP BY ic.assignee
+            ORDER BY n DESC
+            LIMIT ?
+        """, params + [limit]).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_escalations(root: Path) -> list:
+    """Load ESCALATE_TO_CCB items from the exec payload (pre-computed)."""
+    payload = _load_payload(root)
+    er = payload.get("escalation_radar", {})
+    items = er.get("escalate_to_ccb", []) + er.get("ccb_awareness", [])
+    return items
+
+
+def _load_decisions(root: Path) -> list:
+    payload = _load_payload(root)
+    dn = payload.get("decisions_needed", {})
+    return dn.get("open_decisions", [])
+
+
+def _search_issues(root: Path, q: str, issue_type: str = "", status: str = "",
+                   fix_version: str = "", priority: str = "",
+                   route_bucket: str = "", limit: int = 100) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    q = q.strip()
+    try:
+        conditions = ["ic.client='SW'", "ic.account='BIOS'", "ic.active_flag=1"]
+        params: list = []
+        if q:
+            conditions.append("(ic.issue_key LIKE ? OR ic.summary LIKE ? OR ic.assignee LIKE ?)")
+            pat = f"%{q}%"
+            params += [pat, pat, pat]
+        if issue_type:
+            conditions.append("ic.issue_type = ?")
+            params.append(issue_type)
+        if status:
+            conditions.append("ic.status = ?")
+            params.append(status)
+        if fix_version:
+            conditions.append("""ic.issue_key IN (
+                SELECT issue_key FROM issue_fix_version
+                WHERE fix_version_name LIKE ?
+            )""")
+            params.append(f"%{fix_version}%")
+        if priority:
+            conditions.append("ic.priority = ?")
+            params.append(priority)
+        if route_bucket:
+            conditions.append("ic.route_bucket = ?")
+            params.append(route_bucket)
+        where = " AND ".join(conditions)
+        rows = conn.execute(f"""
+            SELECT ic.issue_key, ic.issue_type, ic.status, ic.priority,
+                   ic.summary, ic.assignee, ic.updated_at, ic.route_bucket
+            FROM issue_current ic
+            WHERE {where}
+            ORDER BY ic.updated_at DESC
+            LIMIT ?
+        """, params + [limit]).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as exc:
+        return [{"error": str(exc)}]
+    finally:
+        conn.close()
+
+
+_CHAT_CFG_REL = "platform_server/config/chat_config.json"
+_CHAT_FALLBACK_MESSAGE = (
+    "AI chat is temporarily unavailable because the model was not reachable. "
+    "Please retry once the configured provider is online."
+)
+_CHAT_SESSION_LOCK = threading.Lock()
+_CHAT_SESSIONS: dict[str, list[dict]] = {}
+_CHAT_DOMAIN_LOADERS = {
+    "issues": _search_issues,
+    "escalations": _load_escalations,
+    "decisions": _load_decisions,
+    "releases": _load_qual_data,
+    "intelligence": _load_intelligence,
+}
+
+
+def _load_issue_types_statuses(root: Path) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {}
+    try:
+        types = [r[0] for r in conn.execute(
+            "SELECT DISTINCT issue_type FROM issue_current WHERE client='SW' ORDER BY issue_type"
+        ).fetchall()]
+        statuses = [r[0] for r in conn.execute(
+            "SELECT DISTINCT status FROM issue_current WHERE client='SW' ORDER BY status"
+        ).fetchall()]
+        return {"types": types, "statuses": statuses,
+                "jira_base_url": "https://shw-agile.atlassian.net/browse"}
+    except Exception:
+        return {}
+    finally:
+        conn.close()
+
+
+def _load_owners(root: Path) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT activity_owner, release, COUNT(*) as active_count
+            FROM ss_ipp_row_current
+            WHERE status NOT IN ('Complete','Cancelled','Done')
+              AND activity_owner IS NOT NULL AND activity_owner != ''
+            GROUP BY activity_owner, release
+            HAVING active_count >= 2
+            ORDER BY active_count DESC
+            LIMIT 60
+        """).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_ccb_candidates(root: Path, run_name: str) -> list:
+    """Load ccb_readiness_report.csv from a run folder as a list of dicts."""
+    import csv
+    run_dir = root / _CCB_RUNS_DIR / run_name
+    csv_path = run_dir / "ccb_readiness_report.csv"
+    if not csv_path.exists():
+        # fall back to cr_review_candidates.csv
+        csv_path = run_dir / "cr_review_candidates.csv"
+    if not csv_path.exists():
+        return []
+    try:
+        rows = []
+        with open(csv_path, encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                rows.append(dict(row))
+        return rows
+    except Exception:
+        return []
+
+
+def _load_ccb_responses(root: Path, run_name: str) -> list:
+    """List individual brief files in the responses/ folder of a run."""
+    run_dir = root / _CCB_RUNS_DIR / run_name
+    resp_dir = run_dir / "responses"
+    if not resp_dir.exists():
+        return []
+    import json as _json
+    result = []
+    for md_file in sorted(resp_dir.glob("*_brief.md")):
+        key = md_file.stem.replace("_brief", "")
+        record = {}
+        json_path = md_file.with_name(md_file.stem.replace("_brief", "_record") + ".json")
+        if json_path.exists():
+            try:
+                rec = _json.loads(json_path.read_text(encoding="utf-8"))
+                if "record" in rec and isinstance(rec["record"], dict):
+                    rec = rec["record"]
+                record = rec
+            except Exception:
+                pass
+        decision = (record.get("recommended_decision")
+                    or record.get("recommended_posture")
+                    or "")
+        intent   = (record.get("change_intent")
+                    or record.get("situation_summary", ""))[:80]
+        raid_type = record.get("raid_type", "")
+        result.append({
+            "key":      key,
+            "decision": decision,
+            "intent":   intent,
+            "raid":     bool(raid_type),
+            "mtime":    md_file.stat().st_mtime,
+        })
+    result.sort(key=lambda x: x["key"])
+    return result
+
+
+_PRECEDENT_STOPWORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "this",
+    "that", "these", "those", "and", "or", "but", "not", "no", "to", "of", "in",
+    "on", "at", "for", "with", "by", "from", "as", "it", "its", "they", "them",
+    "their", "will", "would", "can", "could", "has", "have", "had", "than",
+    "then", "so", "if", "any", "all", "which", "who", "what", "when", "where",
+}
+
+
+def _precedent_tokens(text: str) -> set:
+    words = re.findall(r"[a-zA-Z]{3,}", (text or "").lower())
+    return {w for w in words if w not in _PRECEDENT_STOPWORDS}
+
+
+def _load_all_cr_records(root: Path) -> dict:
+    """Scan every *_cr_review run's responses/*_record.json across all of
+    history, deduped by issue_key (keeping the most recent by file mtime).
+    79 files across 11 runs as of writing — cheap to scan live, no caching
+    needed at this scale."""
+    runs_dir = root / _CCB_RUNS_DIR
+    if not runs_dir.exists():
+        return {}
+    out: dict = {}
+    for run_dir in sorted(runs_dir.iterdir()):
+        if not run_dir.is_dir() or not run_dir.name.endswith("_cr_review"):
+            continue
+        resp_dir = run_dir / "responses"
+        if not resp_dir.exists():
+            continue
+        for f in resp_dir.glob("*_record.json"):
+            key = f.stem.replace("_record", "")
+            try:
+                raw = json.loads(f.read_text(encoding="utf-8"))
+                record = raw.get("record") if isinstance(raw.get("record"), dict) else raw
+            except Exception:
+                continue
+            mtime = f.stat().st_mtime
+            existing = out.get(key)
+            if not existing or mtime > existing["mtime"]:
+                out[key] = {"record": record, "run_stamp": run_dir.name, "mtime": mtime}
+    return out
+
+
+def _find_precedents(root: Path, current_key: str, current_record: dict, limit: int = 5) -> list:
+    """Keyword + type overlap against every other CR/RAID item ever reviewed —
+    NOT semantic/embedding search (nothing like that exists in this codebase).
+    Labeled honestly in the UI as keyword+type matching. Self-improving over
+    time: as ccb_human_decision accumulates real board outcomes, precedent
+    results surface what the board actually decided, not just what the AI
+    recommended."""
+    all_records = _load_all_cr_records(root)
+    current_text = " ".join([
+        current_record.get("change_intent") or current_record.get("situation_summary") or "",
+        current_record.get("blocking_fact") or "",
+    ])
+    current_tokens = _precedent_tokens(current_text)
+    current_type = current_record.get("raid_type") or "CR"
+
+    scored = []
+    for key, entry in all_records.items():
+        if key == current_key or not current_tokens:
+            continue
+        rec = entry["record"]
+        cand_text = " ".join([
+            rec.get("change_intent") or rec.get("situation_summary") or "",
+            rec.get("blocking_fact") or "",
+        ])
+        cand_tokens = _precedent_tokens(cand_text)
+        if not cand_tokens:
+            continue
+        union = current_tokens | cand_tokens
+        overlap = len(current_tokens & cand_tokens) / len(union) if union else 0
+        type_bonus = 0.15 if (rec.get("raid_type") or "CR") == current_type else 0
+        score = overlap + type_bonus
+        if score < 0.08:
+            continue
+        scored.append({
+            "issue_key": key,
+            "score": round(score, 3),
+            "summary": (rec.get("change_intent") or rec.get("situation_summary") or "")[:180],
+            "ai_recommendation": rec.get("recommended_decision") or rec.get("recommended_posture") or "",
+            "run_stamp": entry["run_stamp"],
+            "human_decision": None,
+            "human_rationale": None,
+        })
+    scored.sort(key=lambda x: -x["score"])
+    top = scored[:limit]
+
+    conn = _db_conn(root)
+    if conn:
+        try:
+            _ensure_ccb_decision_table(conn)
+            for item in top:
+                row = conn.execute("""
+                    SELECT decision, rationale FROM ccb_human_decision
+                    WHERE client='SW' AND account='BIOS' AND issue_key=?
+                    ORDER BY decided_at_utc DESC LIMIT 1
+                """, (item["issue_key"],)).fetchone()
+                if row:
+                    item["human_decision"] = row["decision"]
+                    item["human_rationale"] = row["rationale"]
+        except Exception:
+            pass
+        finally:
+            conn.close()
+    return top
+
+
+def _load_cr_detail(root: Path, run_name: str, issue_key: str) -> Optional[dict]:
+    """Full record.json content for one CR — the richer fields (decision_points,
+    linked_issues with relevance flags, blocking_fact, items_in_scope) that
+    exist on disk but aren't exposed by /api/ccb/responses, which only reads
+    a thin summary. Used by the CCB Session facilitation view."""
+    run_dir = root / _CCB_RUNS_DIR / run_name
+    json_path = run_dir / "responses" / f"{issue_key}_record.json"
+    if not json_path.exists():
+        return None
+    try:
+        raw = json.loads(json_path.read_text(encoding="utf-8"))
+        record = raw.get("record") if isinstance(raw.get("record"), dict) else raw
+        return record
+    except Exception:
+        return None
+
+
+_CCB_DECISION_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS ccb_human_decision (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    client             TEXT NOT NULL,
+    account            TEXT NOT NULL,
+    run_stamp          TEXT NOT NULL,
+    issue_key          TEXT NOT NULL,
+    decision           TEXT,
+    rationale          TEXT,
+    action_items_json  TEXT,
+    decided_by         TEXT,
+    decided_at_utc     TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(client, account, run_stamp, issue_key)
+);
+CREATE INDEX IF NOT EXISTS idx_chd_run ON ccb_human_decision (client, account, run_stamp);
+"""
+
+
+def _ensure_ccb_decision_table(conn: sqlite3.Connection) -> None:
+    # Defensive create — platform_server.py runs standalone and isn't
+    # guaranteed to run after migration 0005 has been applied by the pipeline.
+    conn.executescript(_CCB_DECISION_TABLE_SQL)
+    conn.commit()
+
+
+def _load_human_decisions(root: Path, run_name: str) -> dict:
+    """issue_key -> {decision, rationale, action_items, decided_by, decided_at_utc}."""
+    conn = _db_conn(root)
+    if not conn:
+        return {}
+    try:
+        _ensure_ccb_decision_table(conn)
+        rows = conn.execute("""
+            SELECT issue_key, decision, rationale, action_items_json, decided_by, decided_at_utc
+            FROM ccb_human_decision
+            WHERE client='SW' AND account='BIOS' AND run_stamp=?
+        """, (run_name,)).fetchall()
+        out = {}
+        for r in rows:
+            action_items = []
+            if r["action_items_json"]:
+                try:
+                    action_items = json.loads(r["action_items_json"])
+                except Exception:
+                    action_items = []
+            out[r["issue_key"]] = {
+                "decision": r["decision"],
+                "rationale": r["rationale"],
+                "action_items": action_items,
+                "decided_by": r["decided_by"],
+                "decided_at_utc": r["decided_at_utc"],
+            }
+        return out
+    except Exception:
+        return {}
+    finally:
+        conn.close()
+
+
+def _save_human_decision(root: Path, run_name: str, issue_key: str, decision: str,
+                          rationale: str, action_items: list, decided_by: str = "") -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"ok": False, "error": "DB not available"}
+    try:
+        _ensure_ccb_decision_table(conn)
+        conn.execute("""
+            INSERT INTO ccb_human_decision
+                (client, account, run_stamp, issue_key, decision, rationale, action_items_json, decided_by, decided_at_utc)
+            VALUES ('SW', 'BIOS', ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(client, account, run_stamp, issue_key) DO UPDATE SET
+                decision = excluded.decision,
+                rationale = excluded.rationale,
+                action_items_json = excluded.action_items_json,
+                decided_by = excluded.decided_by,
+                decided_at_utc = excluded.decided_at_utc
+        """, (run_name, issue_key, decision, rationale, json.dumps(action_items), decided_by))
+        conn.commit()
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    finally:
+        conn.close()
+
+
+# ── IPP Hygiene (OPS-1) ──────────────────────────────────────────────────────
+# Detection (ipp_hygiene_finding) is objective/batch, written by
+# Smartsheet/scripts/ss_hygiene.py + ss_hygiene_pov.py via migration
+# 0006_ipp_hygiene.sql. Whether a finding is ready to route to its row owner
+# is a PMO judgment call, so it's tracked here exactly like ccb_human_decision
+# above: a small table, a defensive CREATE TABLE IF NOT EXISTS, and load/save
+# helpers wired to REST endpoints. Nothing is ever auto-sent — "approved" only
+# marks an item ready to route; the actual send/copy stays a manual, human
+# action in the SPA.
+
+_IPP_HYGIENE_ROUTING_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS ipp_hygiene_routing_decision (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    client             TEXT NOT NULL,
+    account            TEXT NOT NULL,
+    row_id             TEXT NOT NULL,
+    check_type         TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'pending',
+    reviewed_by        TEXT,
+    reviewed_at_utc    TEXT,
+    notes              TEXT,
+    UNIQUE(client, account, row_id, check_type)
+);
+CREATE INDEX IF NOT EXISTS idx_ihrd_status ON ipp_hygiene_routing_decision (client, account, status);
+"""
+
+
+def _ensure_hygiene_routing_table(conn: sqlite3.Connection) -> None:
+    # Defensive create — platform_server.py runs standalone and isn't
+    # guaranteed to run after migration 0006 has been applied by the pipeline.
+    conn.executescript(_IPP_HYGIENE_ROUTING_TABLE_SQL)
+    conn.commit()
+
+
+def _load_hygiene_findings(root: Path, theme: str = "", owner: str = "", status: str = "") -> list:
+    """Open findings joined with routing status (default 'pending' when no decision recorded yet)."""
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        _ensure_hygiene_routing_table(conn)
+        # NOTE: the Smartsheet/IPP engagement uses client='sw_bios', account='bios_ipp'
+        # (from ss_engagement_config.json) — a DIFFERENT namespace than the JIRA-side
+        # 'SW'/'BIOS' used for ccb_human_decision above. ipp_hygiene_finding is written
+        # by ss_hygiene.py using the Smartsheet tokens, so queries here must match.
+        clauses = ["f.client = 'sw_bios'", "f.account = 'bios_ipp'"]
+        params: list = []
+        if theme:
+            clauses.append("f.theme = ?")
+            params.append(theme)
+        if owner:
+            clauses.append("f.activity_owner = ?")
+            params.append(owner)
+        sql = f"""
+            SELECT f.row_id, f.check_type, f.theme, f.severity, f.release,
+                   f.project_milestone, f.activity, f.activity_owner, f.team_responsible,
+                   f.description, f.first_detected_date, f.last_seen_date,
+                   f.pov_text, f.pov_generated_at,
+                   COALESCE(d.status, 'pending') AS routing_status,
+                   d.reviewed_by, d.reviewed_at_utc, d.notes
+            FROM ipp_hygiene_finding f
+            LEFT JOIN ipp_hygiene_routing_decision d
+                ON d.client = f.client AND d.account = f.account
+               AND d.row_id = f.row_id AND d.check_type = f.check_type
+            WHERE {' AND '.join(clauses)}
+            ORDER BY CASE f.severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,
+                     f.first_detected_date ASC
+        """
+        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        if status:
+            rows = [r for r in rows if r["routing_status"] == status]
+        return rows
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+# ── /api/provenance helpers ────────────────────────────────────────────────
+
+def _load_ss_engagement(root: Path) -> tuple:
+    """Return (client, account) from Smartsheet engagement config."""
+    cfg_path = root / "Smartsheet" / "config" / "ss_engagement_config.json"
+    if not cfg_path.exists():
+        return ("", "")
+    try:
+        with open(cfg_path, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        return cfg.get("client", ""), cfg.get("account", "")
+    except Exception:
+        return ("", "")
+
+
+def _load_provenance_events(root: Path) -> dict:
+    """Load change ledger events for the Data Provenance Panel."""
+    conn = _db_conn(root)
+    if not conn:
+        return {"events": [], "pending_ack": False, "has_data": False}
+    client, account = _load_ss_engagement(root)
+    try:
+        # Verify table exists
+        tables = {
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        if "ss_change_ledger" not in tables:
+            return {"events": [], "pending_ack": False, "has_data": False}
+
+        where = ""
+        params: list = []
+        if client and account:
+            where  = "WHERE client = ? AND account = ?"
+            params = [client, account]
+
+        rows = conn.execute(
+            f"""
+            SELECT ledger_id, batch_id, detected_at, change_type, impact_class,
+                   confidence_score, old_value, new_value, plain_language_text,
+                   affected_reports_json, status, acknowledged_by, acknowledged_at,
+                   resolution_notes, details_json
+            FROM ss_change_ledger
+            {where}
+            ORDER BY detected_at DESC
+            LIMIT 50
+            """,
+            params,
+        ).fetchall()
+
+        cols = [
+            "ledger_id", "batch_id", "detected_at", "change_type", "impact_class",
+            "confidence_score", "old_value", "new_value", "plain_language_text",
+            "affected_reports_json", "status", "acknowledged_by", "acknowledged_at",
+            "resolution_notes", "details_json",
+        ]
+        events = []
+        for r in rows:
+            d = dict(zip(cols, r))
+            d["affected_reports"] = json.loads(d.pop("affected_reports_json") or "[]")
+            d["details"]          = json.loads(d.pop("details_json") or "{}")
+            events.append(d)
+
+        pending_ack = any(
+            e["status"] in ("pending_ack", "escalated") for e in events
+        )
+        return {"events": events, "pending_ack": pending_ack, "has_data": True}
+    except Exception:
+        return {"events": [], "pending_ack": False, "has_data": False}
+    finally:
+        conn.close()
+
+
+def _acknowledge_provenance_event(
+    root: Path,
+    ledger_id: int,
+    action: str,
+    acknowledged_by: str,
+    notes: str,
+) -> dict:
+    """Update a change ledger entry status.
+
+    action: 'acknowledge' | 'escalate' | 'dismiss'
+    """
+    status_map = {
+        "acknowledge": "acknowledged",
+        "escalate":    "escalated",
+        "dismiss":     "dismissed",
+    }
+    new_status = status_map.get(action)
+    if not new_status:
+        return {"error": f"Unknown action: {action}"}
+
+    conn = _db_conn(root)
+    if not conn:
+        return {"error": "DB unavailable"}
+    try:
+        now = datetime.now(timezone.utc).isoformat()
+        client, account = _load_ss_engagement(root)
+        conn.execute(
+            "UPDATE ss_change_ledger "
+            "SET status = ?, acknowledged_by = ?, acknowledged_at = ?, "
+            "    resolution_notes = ? "
+            "WHERE ledger_id = ?"
+            + (" AND client = ? AND account = ?" if client and account else ""),
+            (new_status, acknowledged_by or "unknown", now, notes or "", ledger_id)
+            + ((client, account) if client and account else ()),
+        )
+        conn.commit()
+        return {"success": True, "ledger_id": ledger_id, "new_status": new_status}
+    except Exception as exc:
+        return {"error": str(exc)}
+    finally:
+        conn.close()
+
+
+def _load_hygiene_summary(root: Path) -> dict:
+    """Theme/severity counts + owner/age rollups for the KPI strip and theme cards."""
+    findings = _load_hygiene_findings(root)
+    by_theme: dict = {}
+    owners: set = set()
+    high_count = 0
+    oldest_days = 0
+    today = datetime.now(timezone.utc)
+    for f in findings:
+        if f["severity"] == "HIGH":
+            high_count += 1
+        owner = (f.get("activity_owner") or "").strip()
+        if owner:
+            owners.add(owner)
+        try:
+            d = datetime.strptime(f["first_detected_date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            oldest_days = max(oldest_days, (today - d).days)
+        except (ValueError, TypeError, KeyError):
+            pass
+        t = by_theme.setdefault(f["theme"], {"theme": f["theme"], "count": 0,
+                                              "high_count": 0, "medium_count": 0, "low_count": 0})
+        t["count"] += 1
+        t[f'{f["severity"].lower()}_count'] += 1
+    return {
+        "total_open":      len(findings),
+        "high_count":      high_count,
+        "theme_count":     len(by_theme),
+        "owners_affected": len(owners),
+        "oldest_days_open": oldest_days,
+        "themes":          sorted(by_theme.values(), key=lambda t: -t["high_count"]),
+    }
+
+
+def _save_hygiene_decision(root: Path, row_id: str, check_type: str, status: str,
+                            reviewed_by: str = "", notes: str = "") -> dict:
+    if status not in ("pending", "approved", "rejected", "routed"):
+        return {"ok": False, "error": f"Invalid status: {status}"}
+    conn = _db_conn(root)
+    if not conn:
+        return {"ok": False, "error": "DB not available"}
+    try:
+        _ensure_hygiene_routing_table(conn)
+        conn.execute("""
+            INSERT INTO ipp_hygiene_routing_decision
+                (client, account, row_id, check_type, status, reviewed_by, reviewed_at_utc, notes)
+            VALUES ('sw_bios', 'bios_ipp', ?, ?, ?, ?, datetime('now'), ?)
+            ON CONFLICT(client, account, row_id, check_type) DO UPDATE SET
+                status          = excluded.status,
+                reviewed_by     = excluded.reviewed_by,
+                reviewed_at_utc = excluded.reviewed_at_utc,
+                notes           = excluded.notes
+        """, (row_id, check_type, status, reviewed_by, notes))
+        conn.commit()
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    finally:
+        conn.close()
+
+
+def _build_hygiene_package(root: Path, owner: str) -> dict:
+    """Assemble approved findings for one owner into a copy-ready text block,
+    grouped by theme, each with its cached POV. Pure server-side templating —
+    no AI call here; POV text is already cached on the finding."""
+    findings = [f for f in _load_hygiene_findings(root, owner=owner) if f["routing_status"] == "approved"]
+    by_theme: dict = {}
+    for f in findings:
+        by_theme.setdefault(f["theme"], []).append(f)
+
+    lines = [f"IPP Hygiene — items for {owner or '(unassigned)'}", ""]
+    for theme in sorted(by_theme.keys()):
+        lines.append(f"## {theme}")
+        for f in by_theme[theme]:
+            label = f["project_milestone"] or f["activity"] or f["row_id"]
+            lines.append(f"- [{f['release'] or 'n/a'}] {label}")
+            lines.append(f"  Issue: {f['description']}")
+            if f.get("pov_text"):
+                lines.append(f"  POV (please validate): {f['pov_text']}")
+        lines.append("")
+
+    return {
+        "owner":         owner,
+        "item_count":    len(findings),
+        "theme_count":   len(by_theme),
+        "package_text":  "\n".join(lines).strip(),
+    }
+
+
+def _load_minutes_summary(root: Path) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+    try:
+        session_count = (conn.execute("SELECT COUNT(*) FROM meeting_session").fetchone() or [0])[0]
+        open_actions = (conn.execute(
+            "SELECT COUNT(*) FROM meeting_action_item WHERE status = 'open'"
+        ).fetchone() or [0])[0]
+        high_patterns = (conn.execute(
+            "SELECT COUNT(*) FROM meeting_pattern WHERE severity = 'HIGH'"
+        ).fetchone() or [0])[0]
+        top_row = conn.execute("""
+            SELECT pattern_label FROM meeting_pattern
+            WHERE pattern_type = 'theme_frequency'
+            ORDER BY occurrence_count DESC LIMIT 1
+        """).fetchone()
+        top_theme = top_row[0] if top_row else None
+        return {
+            "session_count": session_count,
+            "open_actions": open_actions,
+            "high_patterns": high_patterns,
+            "top_theme": top_theme,
+        }
+    except sqlite3.OperationalError:
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+    finally:
+        conn.close()
+
+
+def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        sql = """
+            SELECT ms.id, ms.session_date, ms.meeting_type, ms.session_title,
+                   ms.brief_text,
+                   (SELECT COUNT(*) FROM meeting_action_item ai WHERE ai.session_id = ms.id) AS action_count,
+                   ms.attendees_normalized, ms.ai_themes, ms.ingested_at
+            FROM meeting_session ms
+        """
+        params = []
+        if meeting_type:
+            sql += " WHERE ms.meeting_type = ?"
+            params.append(meeting_type)
+        sql += " ORDER BY ms.session_date DESC, ms.ingested_at DESC"
+        rows = conn.execute(sql, params).fetchall()
+        result = []
+        for r in rows:
+            brief = r["brief_text"] or ""
+            # First sentence as excerpt
+            excerpt = brief.split(".")[0].strip() + "." if "." in brief else brief[:120]
+            try:
+                attendee_count = len(json.loads(r["attendees_normalized"] or "[]"))
+            except (json.JSONDecodeError, TypeError):
+                attendee_count = 0
+            result.append({
+                "id": r["id"],
+                "session_date": r["session_date"],
+                "meeting_type": r["meeting_type"],
+                "session_title": r["session_title"],
+                "brief_excerpt": excerpt,
+                "attendee_count": attendee_count,
+                "action_count": r["action_count"],
+                "ai_themes": json.loads(r["ai_themes"]) if r["ai_themes"] else [],
+            })
+        return result
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+
+def _safe_json(value):
+    if not value:
+        return []
+    try:
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return []
+
+
+def _load_minutes_session(root: Path, session_id: str) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {}
+    try:
+        row = conn.execute(
+            "SELECT * FROM meeting_session WHERE id = ?", (session_id,)
+        ).fetchone()
+        if not row:
+            return {}
+        actions = conn.execute(
+            """SELECT id, owner, description, due_date, status, inferred_priority,
+                      confidence, recurrence_count, first_seen_date, last_seen_date,
+                      linked_jira_key, linked_ss_row_id
+               FROM meeting_action_item WHERE session_id = ?
+               ORDER BY recurrence_count DESC, inferred_priority""",
+            (session_id,)
+        ).fetchall()
+        return {
+            "id": row["id"],
+            "source_ref": row["source_ref"],
+            "session_title": row["session_title"],
+            "session_date": row["session_date"],
+            "meeting_type": row["meeting_type"],
+            "recurring_cadence": row["recurring_cadence"],
+            "attendees_normalized": _safe_json(row["attendees_normalized"]),
+            "takeaways": _safe_json(row["takeaways"]),
+            "decisions": _safe_json(row["decisions"]),
+            "risks": _safe_json(row["risks"]),
+            "ai_themes": _safe_json(row["ai_themes"]),
+            "brief_text": row["brief_text"],
+            "ingested_at": row["ingested_at"],
+            "extracted_at": row["extracted_at"],
+            "action_items": [dict(a) for a in actions],
+        }
+    except sqlite3.OperationalError:
+        return {}
+    finally:
+        conn.close()
+
+
+def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        sql = """
+            SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status,
+                   ai.inferred_priority, ai.recurrence_count,
+                   ai.first_seen_date, ai.last_seen_date,
+                   ai.linked_jira_key, ai.linked_ss_row_id,
+                   ms.session_title, ms.session_date
+            FROM meeting_action_item ai
+            JOIN meeting_session ms ON ai.session_id = ms.id
+            WHERE 1=1
+        """
+        params = []
+        if owner:
+            sql += " AND ai.owner = ?"
+            params.append(owner)
+        if status:
+            sql += " AND ai.status = ?"
+            params.append(status)
+        sql += " ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC"
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_minutes_patterns(root: Path) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT id, pattern_type, pattern_label, occurrence_count,
+                   affected_sessions, affected_owners, severity,
+                   detected_at, summary_text
+            FROM meeting_pattern
+            ORDER BY
+                CASE severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,
+                occurrence_count DESC
+        """).fetchall()
+        result = []
+        for r in rows:
+            result.append({
+                "id": r["id"],
+                "pattern_type": r["pattern_type"],
+                "pattern_label": r["pattern_label"],
+                "occurrence_count": r["occurrence_count"],
+                "affected_sessions": _safe_json(r["affected_sessions"]),
+                "affected_owners": _safe_json(r["affected_owners"]),
+                "severity": r["severity"],
+                "detected_at": r["detected_at"],
+                "summary_text": r["summary_text"],
+            })
+        return result
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_brief_md(root: Path, run_name: str) -> Optional[str]:
+    """Return the markdown source of the assembled CCB brief for a run."""
+    run_dir = root / _CCB_RUNS_DIR / run_name
+    mds = sorted(run_dir.glob("CCB_Readiness_Briefing_*.md"),
+                 key=lambda f: f.stat().st_mtime, reverse=True)
+    if not mds:
+        return None
+    try:
+        return mds[0].read_text(encoding="utf-8")
+    except Exception:
+        return None
+
+
+def _save_brief_and_render(root: Path, run_name: str, markdown_text: str) -> dict:
+    """Write edited markdown to the run folder and re-render to HTML via build_ccb_pdf.py."""
+    import subprocess as _sp
+    run_dir = root / _CCB_RUNS_DIR / run_name
+
+    # Determine the target .md path (reuse existing filename or create new)
+    mds = sorted(run_dir.glob("CCB_Readiness_Briefing_*.md"),
+                 key=lambda f: f.stat().st_mtime, reverse=True)
+    if mds:
+        md_path = mds[0]
+    else:
+        from datetime import date
+        md_path = run_dir / f"CCB_Readiness_Briefing_{date.today().strftime('%Y%m%d')}.md"
+
+    # Write updated markdown
+    md_path.write_text(markdown_text, encoding="utf-8")
+
+    # Run build_ccb_pdf.py --html-only to regenerate the HTML
+    build_script = root / "JIRA" / "scripts" / "build_ccb_pdf.py"
+    if not build_script.exists():
+        return {"ok": False, "error": "build_ccb_pdf.py not found", "brief_href": None}
+
+    # HTML is always written to {stem}.html next to the .md file
+    out_html = md_path.with_suffix(".html")
+    try:
+        result = _sp.run(
+            ["python", str(build_script), "--input", str(md_path), "--html-only"],
+            capture_output=True, text=True, timeout=30,
+            cwd=str(root), env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        )
+        if result.returncode != 0:
+            return {"ok": False, "error": result.stderr or result.stdout, "brief_href": None}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "brief_href": None}
+
+    href = _href(root, out_html)
+    return {"ok": True, "error": None, "brief_href": href}
+
+
+def _load_agenda(root: Path, run_name: str) -> dict:
+    """Unified CCB session agenda: merges candidates CSV + responses/ into one structure."""
+    import csv as _csv
+    import re as _re
+
+    run_dir  = root / _CCB_RUNS_DIR / run_name
+    resp_dir = run_dir / "responses"
+
+    # ── Load candidates from readiness CSV ───────────────────────────────────
+    cand_map: dict = {}
+    for csv_name in ("ccb_readiness_report.csv", "cr_review_candidates.csv"):
+        csv_path = run_dir / csv_name
+        if csv_path.exists():
+            try:
+                with open(csv_path, encoding="utf-8") as f:
+                    for row in _csv.DictReader(f):
+                        key = (row.get("issue_key") or row.get("key") or "").strip()
+                        if key:
+                            cand_map[key] = dict(row)
+            except Exception:
+                pass
+            break
+
+    # ── Load responses from responses/ folder ─────────────────────────────
+    resp_map: dict = {}
+    if resp_dir.exists():
+        for md_file in sorted(resp_dir.glob("*_brief.md")):
+            key = md_file.stem.replace("_brief", "")
+            record: dict = {}
+            json_path = resp_dir / f"{key}_record.json"
+            if json_path.exists():
+                try:
+                    rec = json.loads(json_path.read_text(encoding="utf-8"))
+                    if "record" in rec and isinstance(rec["record"], dict):
+                        rec = rec["record"]
+                    record = rec
+                except Exception:
+                    pass
+            decision = (record.get("recommended_decision")
+                        or record.get("recommended_posture") or "")
+            intent   = (record.get("change_intent")
+                        or record.get("situation_summary", ""))[:120]
+            resp_map[key] = {
+                "decision": decision,
+                "intent":   intent,
+                "raid":     bool(record.get("raid_type")),
+            }
+
+    # ── Brief status ──────────────────────────────────────────────────────
+    html_briefs = sorted(run_dir.glob("CCB_Readiness_Briefing_*.html"),
+                         key=lambda f: f.stat().st_mtime, reverse=True)
+    brief_href  = _href(root, html_briefs[0]) if html_briefs else None
+
+    md_briefs = sorted(run_dir.glob("CCB_Readiness_Briefing_*.md"),
+                       key=lambda f: f.stat().st_mtime, reverse=True)
+    brief_date: Optional[str] = None
+    for src in (md_briefs, html_briefs):
+        if src:
+            m2 = _re.search(r"(\d{8})", src[0].stem)
+            brief_date = m2.group(1) if m2 else None
+            break
+
+    # ── Hold reason lookup ────────────────────────────────────────────────
+    _hold_reasons: dict = {
+        "HOLD_NOT_READY_FOR_CCB": "Not yet at Ready for CCB status",
+        "HOLD_APPROVED":          "Previously approved — no board action needed",
+        "HOLD_STALE":             "No recent activity — update required",
+        "HOLD":                   "Did not meet data quality threshold",
+    }
+
+    # ── Build unified item list ───────────────────────────────────────────
+    all_keys = sorted(set(cand_map) | set(resp_map))
+    in_scope: list  = []
+    out_scope: list = []
+
+    for key in all_keys:
+        cand = cand_map.get(key, {})
+        resp = resp_map.get(key, {})
+        ai_elig_raw = (cand.get("ai_eligible") or "").strip().lower()
+        # An item is in scope if it passed pre-validation OR has a generated brief
+        eligible = (ai_elig_raw in ("true", "1", "yes")) or (key in resp_map and not cand)
+        verdict  = cand.get("verdict", "")
+        item = {
+            "key":        key,
+            "summary":    (cand.get("summary") or resp.get("intent") or "")[:120],
+            "priority":   cand.get("priority", ""),
+            "status":     cand.get("status", ""),
+            "verdict":    verdict,
+            "warn_count": int(cand.get("warn_count", 0) or 0),
+            "fail_count": int(cand.get("fail_count", 0) or 0),
+            "eligible":   eligible,
+            "has_brief":  key in resp_map,
+            "decision":   resp.get("decision", ""),
+            "intent":     resp.get("intent", ""),
+            "raid":       resp.get("raid", False),
+            "hold_reason": _hold_reasons.get(verdict, "Not included in this session"),
+        }
+        (in_scope if eligible else out_scope).append(item)
+
+    # ── Session date ──────────────────────────────────────────────────────
+    dm = _re.search(r"(\d{4})(\d{2})(\d{2})T", run_name)
+    session_date = (f"{dm.group(1)}-{dm.group(2)}-{dm.group(3)}"
+                    if dm else run_name[:10])
+
+    cr_count   = sum(1 for i in in_scope if not i["raid"])
+    raid_count = sum(1 for i in in_scope if i["raid"])
+    missing    = sum(1 for i in in_scope if not i["has_brief"])
+
+    return {
+        "session": {
+            "run_name":     run_name,
+            "session_date": session_date,
+            "assembled":    brief_href is not None,
+            "brief_href":   brief_href,
+            "brief_date":   brief_date,
+        },
+        "document": {
+            "assembled":  brief_href is not None,
+            "brief_href": brief_href,
+            "brief_date": brief_date,
+            "cr_count":   cr_count,
+            "raid_count": raid_count,
+        },
+        "in_scope":       in_scope,
+        "out_of_scope":   out_scope,
+        "missing_briefs": missing,
+        "total_in_scope": len(in_scope),
+    }
+
+
+# ── Program Ops helpers ────────────────────────────────────────────────────────
+
+def _po_load_payload(root: Path) -> dict:
+    """Load cached program ops payload JSON. Returns {} on any error."""
+    try:
+        p = root / _PROGRAM_OPS_PAYLOAD
+        if p.exists():
+            return json.loads(p.read_text())
+    except Exception:
+        pass
+    return {}
+
+
+def _po_get_config(root: Path) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"status": "no_config"}
+    try:
+        row = conn.execute(
+            "SELECT * FROM program_ops_config ORDER BY id LIMIT 1"
+        ).fetchone()
+        if not row:
+            return {"status": "no_config"}
+        d = dict(row)
+        d["scope_releases"] = json.loads(d.get("scope_releases") or "[]")
+        return d
+    except Exception:
+        return {"status": "no_config"}
+    finally:
+        conn.close()
+
+
+def _po_summary(root: Path) -> dict:
+    config = _po_get_config(root)
+    if config.get("status") == "no_config":
+        return {"status": "no_config"}
+    scope = config.get("scope_releases", [])
+    payload = _po_load_payload(root)
+    program_narration = (payload.get("program") or {}).get("narration")
+
+    conn = _db_conn(root)
+    kpi = {
+        "features_in_flight": 0, "bugs_p1p2_open": 0,
+        "cr_open": 0, "raid_open": 0,
+        "overdue_milestones": 0, "open_actions": 0,
+    }
+    if conn:
+        try:
+            if scope:
+                ph = ",".join("?" * len(scope))
+                # features use ipp_release naming (cs_jira_release_pressure)
+                r = conn.execute(
+                    f"SELECT COALESCE(SUM(features_total - features_done),0) FROM cs_jira_release_pressure "
+                    f"WHERE ipp_release IN ({ph}) AND run_ts IN "
+                    f"(SELECT MAX(run_ts) FROM cs_jira_release_pressure WHERE ipp_release IN ({ph}))",
+                    scope + scope,
+                ).fetchone()
+                kpi["features_in_flight"] = int(r[0] or 0)
+                # bugs/CRs/RAIDs use JIRA fix_version_name — translate via release_mapping
+                jv_rows = conn.execute(
+                    f"SELECT jira_fix_version FROM release_mapping "
+                    f"WHERE ipp_release IN ({ph}) AND jira_fix_version IS NOT NULL",
+                    scope,
+                ).fetchall()
+                jira_versions = [r[0] for r in jv_rows if r[0]]
+                if jira_versions:
+                    jph = ",".join("?" * len(jira_versions))
+                    r = conn.execute(
+                        f"SELECT COUNT(DISTINCT ic.issue_key) FROM issue_current ic "
+                        f"JOIN issue_fix_version ifv ON ic.issue_key=ifv.issue_key "
+                        f"WHERE ifv.fix_version_name IN ({jph}) AND ic.issue_type='Bug' "
+                        f"AND ic.priority IN ('P1 Critical','P2 High') "
+                        f"AND ic.status NOT IN ('Done','Closed','Resolved')",
+                        jira_versions,
+                    ).fetchone()
+                    kpi["bugs_p1p2_open"] = int(r[0] or 0)
+                    r = conn.execute(
+                        f"SELECT COUNT(DISTINCT ic.issue_key) FROM issue_current ic "
+                        f"JOIN issue_fix_version ifv ON ic.issue_key=ifv.issue_key "
+                        f"WHERE ifv.fix_version_name IN ({jph}) AND ic.issue_type='Change Request' "
+                        f"AND ic.status NOT IN ('Done','Closed','Resolved')",
+                        jira_versions,
+                    ).fetchone()
+                    kpi["cr_open"] = int(r[0] or 0)
+                    r = conn.execute(
+                        f"SELECT COUNT(DISTINCT ic.issue_key) FROM issue_current ic "
+                        f"JOIN issue_fix_version ifv ON ic.issue_key=ifv.issue_key "
+                        f"WHERE ifv.fix_version_name IN ({jph}) AND ic.issue_type LIKE 'RAID:%' "
+                        f"AND ic.status NOT IN ('Done','Closed','Resolved')",
+                        jira_versions,
+                    ).fetchone()
+                    kpi["raid_open"] = int(r[0] or 0)
+                r = conn.execute(
+                    "SELECT COUNT(*) FROM meeting_action_item mai "
+                    "JOIN meeting_session ms ON mai.session_id=ms.id "
+                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done'"
+                ).fetchone()
+                kpi["open_actions"] = int(r[0] or 0)
+                # overdue milestones — count milestone_overdue signals from payload
+                prog_signals = (payload.get("program") or {}).get("signals", [])
+                kpi["overdue_milestones"] = sum(
+                    1 for s in prog_signals
+                    if s.get("signal_type") == "milestone_overdue"
+                )
+        except Exception:
+            pass
+        finally:
+            conn.close()
+    return {"kpi": kpi, "narration": program_narration, "config": config}
+
+
+def _po_releases(root: Path) -> list:
+    payload = _po_load_payload(root)
+    if payload.get("releases"):
+        return payload["releases"]
+    # Payload not yet generated — build minimal cards live from DB
+    config = _po_get_config(root)
+    if config.get("status") == "no_config":
+        return []
+    scope = config.get("scope_releases", [])
+    if not scope:
+        return []
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        ph = ",".join("?" * len(scope))
+        # IPP → JIRA fix version mapping
+        mapping = {
+            r[0]: r[1] for r in conn.execute(
+                f"SELECT ipp_release, jira_fix_version FROM release_mapping "
+                f"WHERE ipp_release IN ({ph}) AND jira_fix_version IS NOT NULL",
+                scope,
+            ).fetchall()
+        }
+        results = []
+        for ipp_release in scope:
+            jira_fv = mapping.get(ipp_release)
+            done_pct = 0.0
+            if jira_fv:
+                q = conn.execute(
+                    "SELECT jira_done_pct FROM cross_source_qualification "
+                    "WHERE jira_fix_version=? ORDER BY run_ts DESC LIMIT 1",
+                    (jira_fv,),
+                ).fetchone()
+                if q:
+                    done_pct = float(q[0] or 0)
+            p = conn.execute(
+                "SELECT bugs_open, cr_open, raid_open, features_total, features_done "
+                "FROM cs_jira_release_pressure WHERE ipp_release=? ORDER BY run_ts DESC LIMIT 1",
+                (ipp_release,),
+            ).fetchone()
+            bugs = int(p[0] or 0) if p else 0
+            crs  = int(p[1] or 0) if p else 0
+            raids= int(p[2] or 0) if p else 0
+            ft   = int(p[3] or 0) if p else 0
+            fd   = int(p[4] or 0) if p else 0
+            health = "Green" if done_pct >= 90 and bugs == 0 else \
+                     "Red"   if done_pct < 50 or bugs > 5 else "Amber"
+            results.append({
+                "release": ipp_release,
+                "jira_done_pct": round(done_pct, 1),
+                "velocity_arrow": "→",
+                "health": health,
+                "kpi": {"bugs_p1_open": bugs, "raid_open": raids, "cr_open": crs,
+                        "features_total": ft, "features_done": fd},
+                "narration": None,
+                "signals": [],
+            })
+        return results
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _po_hot_topics(root: Path) -> dict:
+    payload = _po_load_payload(root)
+    program = payload.get("program") or {}
+    signals = program.get("signals") or []
+    narration = program.get("narration") or ""
+    conn = _db_conn(root)
+    pinned = []
+    if conn:
+        try:
+            rows = conn.execute(
+                "SELECT * FROM program_ops_pinned_topic ORDER BY display_order, id"
+            ).fetchall()
+            pinned = [dict(r) for r in rows]
+        except Exception:
+            pass
+        finally:
+            conn.close()
+    return {"narration": narration, "signals": signals, "pinned": pinned}
+
+
+def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: bool = False) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        query = (
+            "SELECT mai.id, mai.owner, mai.description, mai.due_date, mai.status, "
+            "mai.recurrence_count, ms.session_date, ms.session_title "
+            "FROM meeting_action_item mai "
+            "JOIN meeting_session ms ON mai.session_id=ms.id "
+            "WHERE ms.meeting_type='Program Operations'"
+        )
+        params = []
+        if owner:
+            query += " AND mai.owner=?"
+            params.append(owner)
+        if status:
+            query += " AND mai.status=?"
+            params.append(status)
+        if overdue_only:
+            query += " AND mai.due_date < date('now') AND mai.status!='done'"
+        query += " ORDER BY mai.due_date ASC NULLS LAST, mai.owner"
+        rows = conn.execute(query, params).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _po_update_config(root: Path, data: dict) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"status": "error", "message": "DB unavailable"}
+    try:
+        scope = data.get("scope_releases", [])
+        conn.execute(
+            "UPDATE program_ops_config SET meeting_name=?, cadence=?, active=?, "
+            "scope_releases=?, facilitator=?, next_session_date=?, "
+            "hot_topic_window_days=?, stale_p1_days=?, stale_defect_days=?, "
+            "updated_at=datetime('now') WHERE id=(SELECT id FROM program_ops_config LIMIT 1)",
+            (
+                data.get("meeting_name", "Program Operations"),
+                data.get("cadence", "weekly"),
+                int(data.get("active", 1)),
+                json.dumps(scope),
+                data.get("facilitator"),
+                data.get("next_session_date"),
+                int(data.get("hot_topic_window_days", 10)),
+                int(data.get("stale_p1_days", 7)),
+                int(data.get("stale_defect_days", 14)),
+            ),
+        )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+    finally:
+        conn.close()
+
+
+def _po_pin_topic(root: Path, data: dict) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"status": "error"}
+    try:
+        conn.execute(
+            "INSERT INTO program_ops_pinned_topic "
+            "(label, body, source_signal_key, must_discuss, display_order, created_at) "
+            "VALUES (?,?,?,?,?,datetime('now'))",
+            (
+                data.get("label", ""),
+                data.get("body"),
+                data.get("source_signal_key"),
+                int(data.get("must_discuss", 1)),
+                int(data.get("display_order", 0)),
+            ),
+        )
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+    finally:
+        conn.close()
+
+
+def _po_delete_pin(root: Path, pin_id: int) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"status": "error"}
+    try:
+        conn.execute("DELETE FROM program_ops_pinned_topic WHERE id=?", (pin_id,))
+        conn.commit()
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+    finally:
+        conn.close()
+
+
+# ── Health Report helpers ─────────────────────────────────────────────────────
+
+def _hr_get_config(root: Path) -> dict:
+    """Read health_report_config.json. Returns {} if not found."""
+    cfg_path = root / "health_report" / "config" / "health_report_config.json"
+    if not cfg_path.exists():
+        return {}
+    try:
+        return json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _hr_update_config(root: Path, updates: dict) -> dict:
+    """Merge updates into health_report_config.json.
+
+    Only allows updating these top-level keys: cadence, sections, raid_filter, generation.
+    Ignores unknown keys. Returns updated config.
+    """
+    cfg_path = root / "health_report" / "config" / "health_report_config.json"
+    if not cfg_path.exists():
+        return {"error": "config not found"}
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        allowed_keys = {"cadence", "sections", "raid_filter", "generation"}
+        for key in allowed_keys:
+            if key in updates:
+                cfg[key] = updates[key]
+        cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return cfg
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+def _hr_list_cycles(root: Path) -> list:
+    """Return list of past health report cycles from DB, newest first."""
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute(
+            "SELECT cycle_id, generated_utc, window_start, window_end, status FROM health_report_cycle "
+            "ORDER BY cycle_id DESC LIMIT 50"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _hr_get_cycle_payload(root: Path, cycle_id: str) -> dict:
+    """Return the JSON payload for a specific cycle from the file system."""
+    payload_path = root / "health_report" / "outputs" / "cycles" / cycle_id / f"health_report_{cycle_id}_payload.json"
+    if not payload_path.exists():
+        return {}
+    try:
+        return json.loads(payload_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _hr_get_latest(root: Path) -> dict:
+    """Return the JSON payload for the most recent cycle."""
+    latest_path = root / "health_report" / "outputs" / "latest" / "health_report_latest.json"
+    if not latest_path.exists():
+        return {}
+    try:
+        return json.loads(latest_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _hr_save_review(root: Path, cycle_id: str, section_id: str, decision: dict) -> dict:
+    """Save a human review decision for a section."""
+    conn = _db_conn(root)
+    if not conn:
+        return {"error": "db unavailable"}
+    try:
+        approved = bool(decision.get("approved"))
+        notes = str(decision.get("notes") or "")
+        status = "approved" if approved else "revised"
+        conn.execute(
+            """UPDATE health_report_section
+               SET review_status = ?, review_notes = ?
+               WHERE cycle_id = ? AND section_id = ?""",
+            [status, notes, cycle_id, section_id]
+        )
+        conn.commit()
+        return {"status": status, "cycle_id": cycle_id, "section_id": section_id}
+    except Exception as exc:
+        return {"error": str(exc)}
+    finally:
+        conn.close()
+
+
+def _hr_nl_interpret(root: Path, payload: dict) -> dict:
+    """
+    Interpret a plain-English scope description into filter parameters.
+
+    Reads available fix_versions and teams from DB to ground the AI.
+    Calls hr_author.interpret_nl_scope().
+    Returns the resolved filter dict.
+    """
+    nl_text = str(payload.get("nl_description") or "")
+    if not nl_text.strip():
+        return {"error": "nl_description is required"}
+
+    # Gather available filters from DB
+    conn = _db_conn(root)
+    available = {"fix_versions": [], "teams": [], "issue_types": []}
+    if conn:
+        try:
+            rows = conn.execute("SELECT DISTINCT jira_fix_version FROM release_mapping WHERE jira_fix_version IS NOT NULL").fetchall()
+            available["fix_versions"] = [r[0] for r in rows]
+            rows = conn.execute("SELECT DISTINCT team_responsible FROM ss_ipp_row_current WHERE team_responsible IS NOT NULL AND team_responsible != ''").fetchall()
+            available["teams"] = [r[0] for r in rows]
+            available["issue_types"] = ["Feature", "Bug", "Change Request", "RAID: Risk", "RAID: Issue", "RAID: Decision", "RAID: Action Item"]
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+    # Call hr_author (import lazily to avoid hard dependency at server start)
+    try:
+        sys.path.insert(0, str(root / "health_report" / "scripts"))
+        import importlib
+        hr_author = importlib.import_module("hr_author")
+        return hr_author.interpret_nl_scope(nl_text, available)
+    except Exception as exc:
+        return {"error": str(exc), "nl_description": nl_text}
+
+
+# ── Releases intelligence helpers ────────────────────────────────────────────
+
+_ACTION_SYSTEM = (
+    "You are a program intelligence assistant for a technology program executive. "
+    "Return ONLY valid JSON in this exact shape:\n"
+    "{\n"
+    '  "action_items": [{"severity": "critical|high|medium", "text": "...", "owner": "...", "deadline": "..."}],\n'
+    '  "notable_changes": [{"text": "...", "impact": "high|medium|low"}],\n'
+    '  "visualizations": {\n'
+    '    "Release Name": {"type": "...", "caption": "...", "data": {...}}\n'
+    "  }\n"
+    "}\n\n"
+    "Rules for action_items (max 3): each must name a specific person or decision with a "
+    "consequence if unaddressed; if nothing requires executive action return empty array — "
+    "do not invent urgency.\n\n"
+    "Rules for notable_changes (max 4): plain business language only — no tool names, "
+    "signal codes, or batch numbers; each answers what changed and why it matters.\n\n"
+    "Rules for visualizations — for EACH release in the context, choose ONE type "
+    "(infer health from presence of 'Risks:' lines — many risks = AT RISK, none = ON TRACK):\n"
+    "- 'milestone_strip': AT RISK or many risk signals with near-term deadline. "
+    "data: {days_to_go:int, milestones:[{label:str(max 10 chars), days_remaining:int, status:'red'|'amber'|'green'|'grey'}]} max 4 milestones.\n"
+    "- 'risk_heat_bar': CAUTION release with multiple signal categories. "
+    "data: {segments:[{label:str(max 8 chars), weight:int, severity:'red'|'amber'|'green'}]} weights sum to 100, max 4 segments.\n"
+    "- 'velocity_trend': ON TRACK release or positive velocity. "
+    "data: {points:[float x5], current_pct:float} use the velocity history from context if available.\n"
+    "- 'dependency_flow': release with CCB escalation or hard blocker. "
+    "data: {nodes:[{id:str, label:str(max 12 chars), status:'red'|'amber'|'green'|'blocked'|'grey'}], "
+    "edges:[[fromId,toId]]} max 5 nodes.\n"
+    "caption: one plain-English sentence answering 'what does this show?'"
+)
+
+
+def _intel_cache_key(focus: list, signals: list, root: Path) -> str:
+    intel_path = root / _INTELLIGENCE_REL
+    mtime = intel_path.stat().st_mtime if intel_path.exists() else 0.0
+    raw = json.dumps({"f": sorted(focus), "s": sorted(signals), "m": mtime})
+    return hashlib.md5(raw.encode()).hexdigest()
+
+
+def _read_velocity_history(root, release_name: str, n: int = 5) -> list[float]:
+    """Return last n IPP completion percentages for a release from history CSVs.
+
+    Aggregates across all qualification_history_*.csv files to build a trend.
+    Returns empty list if no files found or release has insufficient data.
+    """
+    import csv as _csv
+    import glob as _glob
+    pattern = str(root / "cross_source" / "outputs" / "consumer" / "qualification_history_*.csv")
+    files = sorted(_glob.glob(pattern))
+    if not files:
+        return []
+    try:
+        seen_dates = set()
+        rows = []
+        for filepath in files:
+            with open(filepath, encoding="utf-8", newline="") as f:
+                for row in _csv.DictReader(f):
+                    if (row.get("ipp_release") == release_name
+                            and row.get("ipp_completion_pct", "").strip()
+                            and row.get("run_date") not in seen_dates):
+                        seen_dates.add(row["run_date"])
+                        rows.append(row)
+        rows.sort(key=lambda r: r.get("run_date", ""))
+        return [float(r["ipp_completion_pct"]) for r in rows[-n:]]
+    except Exception:
+        return []
+
+
+def _build_intel_context(root: Path, focus: list, signals: list) -> str:
+    """Assembles Sonnet context from hub cache + intelligence files."""
+    cache_path = root / "exec_report" / "outputs" / "release_pages" / ".hub_cache.json"
+    if not cache_path.exists():
+        return "No release data currently available."
+    try:
+        hub: dict = json.loads(cache_path.read_text(encoding="utf-8"))
+    except Exception:
+        return "Release data temporarily unavailable."
+
+    today = datetime.now().date().isoformat()
+    focus_norm = {f.lower().replace(" ", "_").replace("-", "_") for f in focus} if focus else set()
+    signal_set = set(signals) if signals else set()
+
+    lines = [f"Today: {today}", ""]
+    included = 0
+
+    for rd in hub.values():
+        release = rd.get("release", "")
+        if not release:
+            continue
+        if focus_norm:
+            rel_norm = release.lower().replace(" ", "_").replace("-", "_")
+            if rel_norm not in focus_norm:
+                continue
+
+        health_code = rd.get("health_code", "NS")
+        # Flat-first: current cache stores fields directly on rd (no "update" nesting)
+        _upd = rd.get("update", rd)
+        at_risk: list = _upd.get("at_risk", [])
+        raid_esc: int = rd.get("raid_esc", 0)
+        key_ask: str | None = _upd.get("key_ask")
+
+        if signal_set:
+            keep = False
+            if "at_risk" in signal_set and health_code in ("R", "Y"):
+                keep = True
+            if "overdue" in signal_set and rd.get("overdue_count", 0):
+                keep = True
+            if "scope_change" in signal_set and any("scope" in b.lower() for b in at_risk):
+                keep = True
+            if not keep:
+                continue
+
+        entry = [f"{release}: {rd.get('health_label', 'Unknown')}"]
+        if at_risk:
+            entry.append("  Risks: " + "; ".join(at_risk[:2]))
+        if raid_esc:
+            entry.append(f"  CCB escalations open: {raid_esc}")
+        if key_ask:
+            entry.append(f"  Key ask: {key_ask}")
+        # Velocity history for velocity_trend viz selection
+        vel = _read_velocity_history(root, release)
+        if vel:
+            entry.append("  Velocity (last %d runs): %s → %s" % (
+                len(vel),
+                ", ".join(f"{v:.0f}%" for v in vel),
+                ("rising" if vel[-1] > vel[0] else "falling" if vel[-1] < vel[0] else "flat")
+            ))
+        lines.append("\n".join(entry))
+        included += 1
+
+    if included == 0:
+        lines.append("No releases match current filters.")
+
+    # Append sentinel warnings count (no internal codes)
+    drift_path = root / "exec_report" / "outputs" / "release_pages" / "release_drift_warnings.json"
+    if drift_path.exists():
+        try:
+            drift = json.loads(drift_path.read_text(encoding="utf-8"))
+            w = drift.get("warnings", [])
+            if w:
+                lines.append(f"\nData mapping: {len(w)} release mapping issue(s) pending ops resolution.")
+        except Exception:
+            pass
+
+    return "\n".join(lines)
+
+
+def _chat_default_config() -> dict:
+    return {
+        "enabled": False,
+        "allowed_data_domains": ["issues", "escalations", "decisions", "releases"],
+        "response_style": "concise",
+        "max_context_rows": 25,
+        "max_turns": 4,
+        "system_prompt_template": "",
+        "freshness": {
+            "enforce": True,
+            "max_age_hours": 24,
+            "block_on_parse_failure": True,
+        },
+    }
+
+
+def _chat_validate_config(raw: dict) -> Optional[str]:
+    if not isinstance(raw.get("enabled"), bool):
+        return "enabled must be a boolean"
+    domains = raw.get("allowed_data_domains")
+    if (
+        not isinstance(domains, list)
+        or not domains
+        or not all(isinstance(d, str) and d.strip() for d in domains)
+    ):
+        return "allowed_data_domains must be a non-empty array of strings"
+    if not isinstance(raw.get("response_style"), str) or not raw.get("response_style", "").strip():
+        return "response_style must be a non-empty string"
+    for key in ("max_context_rows", "max_turns"):
+        val = raw.get(key)
+        if not isinstance(val, int) or val <= 0:
+            return f"{key} must be a positive integer"
+    if "system_prompt_template" in raw and raw.get("system_prompt_template") is not None:
+        if not isinstance(raw.get("system_prompt_template"), str):
+            return "system_prompt_template must be a string when present"
+    freshness = raw.get("freshness")
+    if freshness is not None:
+        if not isinstance(freshness, dict):
+            return "freshness must be an object"
+        if "enforce" in freshness and not isinstance(freshness.get("enforce"), bool):
+            return "freshness.enforce must be a boolean"
+        if "max_age_hours" in freshness:
+            age = freshness.get("max_age_hours")
+            if not isinstance(age, (int, float)) or age <= 0:
+                return "freshness.max_age_hours must be a positive number"
+        if "block_on_parse_failure" in freshness and not isinstance(
+            freshness.get("block_on_parse_failure"), bool
+        ):
+            return "freshness.block_on_parse_failure must be a boolean"
+    return None
+
+
+def _chat_read_config(root: Path) -> tuple[dict, bool, Optional[str]]:
+    cfg = _chat_default_config()
+    path = root / _CHAT_CFG_REL
+    if not path.exists():
+        return cfg, False, f"{_CHAT_CFG_REL} not found"
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return cfg, False, f"Invalid chat config JSON: {exc}"
+    err = _chat_validate_config(loaded)
+    if err:
+        return cfg, False, err
+    cfg.update(loaded)
+    cfg["allowed_data_domains"] = [d for d in cfg["allowed_data_domains"] if d in _CHAT_DOMAIN_LOADERS]
+    return cfg, True, None
+
+
+def _chat_collect_context(
+    root: Path,
+    prompt: str,
+    domains: list[str],
+    release_filters: list[str],
+    max_context_rows: int,
+) -> tuple[dict, dict]:
+    remaining = max(max_context_rows, 1)
+    context: dict = {}
+    source_counts: dict[str, int] = {}
+    consulted: list[str] = []
+    source_timestamps: dict[str, str] = {}
+    payload_generated_at = str(_load_payload(root).get("_meta", {}).get("generated_at") or "")
+    if not payload_generated_at:
+        latest_payload = _glob_latest(root / _PAYLOAD_DIR, "exec_report_payload_*.json")
+        if latest_payload is not None:
+            payload_generated_at = datetime.fromtimestamp(
+                latest_payload.stat().st_mtime, tz=timezone.utc
+            ).isoformat()
+    intelligence_generated_at = str(_load_intelligence(root).get("generated_at") or "")
+    issue_updated_at = ""
+    qual_run_ts = ""
+    conn = _db_conn(root)
+    if conn:
+        try:
+            row = conn.execute("""
+                SELECT MAX(updated_at)
+                FROM issue_current
+                WHERE client='SW' AND account='BIOS' AND active_flag=1
+            """).fetchone()
+            issue_updated_at = str(row[0] or "") if row else ""
+        except sqlite3.Error:
+            issue_updated_at = ""
+        try:
+            row = conn.execute("SELECT MAX(run_ts) FROM cross_source_qualification").fetchone()
+            qual_run_ts = str(row[0] or "") if row else ""
+        except sqlite3.Error:
+            qual_run_ts = ""
+        conn.close()
+
+    effective_domains = [d for d in domains if d in _CHAT_DOMAIN_LOADERS]
+    for idx, domain in enumerate(effective_domains):
+        if remaining <= 0:
+            break
+        domains_left = len(effective_domains) - idx
+        domain_budget = max(1, remaining // max(domains_left, 1))
+        domain_budget = min(domain_budget, remaining)
+
+        if domain == "issues":
+            rows: list[dict] = []
+            if release_filters:
+                dedupe: dict[str, dict] = {}
+                per_release = max(1, domain_budget // max(len(release_filters), 1))
+                for rel in release_filters:
+                    for row in _search_issues(root, q=prompt, fix_version=rel, limit=per_release):
+                        key = row.get("issue_key", "")
+                        if isinstance(row, dict) and key and key not in dedupe and "error" not in row:
+                            dedupe[key] = row
+                if not dedupe:
+                    for rel in release_filters:
+                        for row in _search_issues(root, q="", fix_version=rel, limit=per_release):
+                            key = row.get("issue_key", "")
+                            if isinstance(row, dict) and key and key not in dedupe and "error" not in row:
+                                dedupe[key] = row
+                rows = list(dedupe.values())[:domain_budget]
+            else:
+                rows = [r for r in _search_issues(root, q=prompt, limit=domain_budget) if "error" not in r]
+            context["issues"] = [
+                {
+                    "issue_key": r.get("issue_key"),
+                    "issue_type": r.get("issue_type"),
+                    "status": r.get("status"),
+                    "priority": r.get("priority"),
+                    "summary": r.get("summary"),
+                    "assignee": r.get("assignee"),
+                    "updated_at": r.get("updated_at"),
+                    "route_bucket": r.get("route_bucket"),
+                }
+                for r in rows
+            ]
+            source_counts["issues"] = len(context["issues"])
+            consulted.append("issues")
+            remaining -= len(context["issues"])
+            if issue_updated_at:
+                source_timestamps["issues"] = issue_updated_at
+            continue
+
+        if domain == "escalations":
+            rows = _load_escalations(root)[:domain_budget]
+            context["escalations"] = rows
+            source_counts["escalations"] = len(rows)
+            consulted.append("escalations")
+            remaining -= len(rows)
+            if payload_generated_at:
+                source_timestamps["escalations"] = payload_generated_at
+            continue
+
+        if domain == "decisions":
+            rows = _load_decisions(root)[:domain_budget]
+            context["decisions"] = rows
+            source_counts["decisions"] = len(rows)
+            consulted.append("decisions")
+            remaining -= len(rows)
+            if payload_generated_at:
+                source_timestamps["decisions"] = payload_generated_at
+            continue
+
+        if domain == "releases":
+            rows = _load_qual_data(root)
+            if release_filters:
+                selected = set(release_filters)
+                rows = [r for r in rows if r.get("ipp_release") in selected]
+            rows = rows[:domain_budget]
+            context["releases"] = rows
+            source_counts["releases"] = len(rows)
+            consulted.append("releases")
+            remaining -= len(rows)
+            if qual_run_ts:
+                source_timestamps["releases"] = qual_run_ts
+            continue
+
+        if domain == "intelligence":
+            intel = _load_intelligence(root)
+            snippets = {
+                "headline": intel.get("headline"),
+                "overall_verdict": intel.get("overall_verdict"),
+                "key_findings": (intel.get("key_findings") or [])[: min(domain_budget, 5)],
+                "recommended_actions": (intel.get("recommended_actions") or [])[: min(domain_budget, 5)],
+            }
+            context["intelligence"] = snippets
+            count = len(snippets.get("key_findings", [])) + len(snippets.get("recommended_actions", []))
+            source_counts["intelligence"] = count
+            consulted.append("intelligence")
+            remaining -= count
+            if intelligence_generated_at:
+                source_timestamps["intelligence"] = intelligence_generated_at
+
+    provenance = {
+        "domains_consulted": consulted,
+        "source_counts": source_counts,
+        "release_filters": release_filters,
+        "source_timestamps": source_timestamps,
+    }
+    return context, provenance
+
+
+def _parse_source_timestamp(value: str) -> Optional[datetime]:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    candidate = raw.replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(candidate)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        pass
+    fmts = (
+        "%Y-%m-%dT%H:%M:%S.%f%z",
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%d %H:%M:%S.%f%z",
+        "%Y-%m-%d %H:%M:%S%z",
+        "%Y-%m-%d",
+    )
+    for fmt in fmts:
+        try:
+            dt = datetime.strptime(raw, fmt)
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def _chat_freshness_check(provenance: dict, cfg: dict) -> dict:
+    freshness_cfg = cfg.get("freshness") or {}
+    enforce = bool(freshness_cfg.get("enforce", True))
+    max_age_hours = float(freshness_cfg.get("max_age_hours", 24))
+    block_on_parse_failure = bool(freshness_cfg.get("block_on_parse_failure", True))
+    source_counts = provenance.get("source_counts", {})
+    source_timestamps = provenance.get("source_timestamps", {})
+    domains = provenance.get("domains_consulted", [])
+    now_utc = datetime.now(timezone.utc)
+    stale_domains: list[str] = []
+    parse_fail_domains: list[str] = []
+    age_hours_by_domain: dict[str, float] = {}
+
+    for domain in domains:
+        count = int(source_counts.get(domain, 0) or 0)
+        if count <= 0:
+            continue
+        ts_raw = str(source_timestamps.get(domain, "") or "")
+        dt = _parse_source_timestamp(ts_raw)
+        if dt is None:
+            parse_fail_domains.append(domain)
+            continue
+        age_hours = max((now_utc - dt).total_seconds() / 3600.0, 0.0)
+        age_hours_by_domain[domain] = round(age_hours, 2)
+        if age_hours > max_age_hours:
+            stale_domains.append(domain)
+
+    violations: list[str] = []
+    if stale_domains:
+        violations.append(
+            f"stale domains older than {max_age_hours:g}h: {', '.join(stale_domains)}"
+        )
+    if parse_fail_domains and block_on_parse_failure:
+        violations.append(
+            f"domains with unparseable freshness timestamps: {', '.join(parse_fail_domains)}"
+        )
+    is_ok = (not violations) if enforce else True
+    return {
+        "ok": is_ok,
+        "enforced": enforce,
+        "max_age_hours": max_age_hours,
+        "block_on_parse_failure": block_on_parse_failure,
+        "stale_domains": stale_domains,
+        "parse_fail_domains": parse_fail_domains,
+        "age_hours_by_domain": age_hours_by_domain,
+        "violations": violations,
+    }
+
+
+def _chat_get_session_messages(session_id: str, max_turns: int) -> list[dict]:
+    with _CHAT_SESSION_LOCK:
+        history = list(_CHAT_SESSIONS.get(session_id, []))
+    max_messages = max(max_turns, 1) * 2
+    return history[-max_messages:]
+
+
+def _chat_store_session_messages(
+    session_id: str,
+    user_text: str,
+    assistant_text: str,
+    max_turns: int,
+) -> int:
+    with _CHAT_SESSION_LOCK:
+        history = _CHAT_SESSIONS.get(session_id, [])
+        history.append({"role": "user", "content": user_text})
+        history.append({"role": "assistant", "content": assistant_text})
+        max_messages = max(max_turns, 1) * 2
+        _CHAT_SESSIONS[session_id] = history[-max_messages:]
+        return len(_CHAT_SESSIONS[session_id]) // 2
+
+
+def _chat_build_system_prompt(cfg: dict) -> str:
+    style = str(cfg.get("response_style") or "concise").strip()
+    custom = str(cfg.get("system_prompt_template") or "").strip()
+    base = (
+        "You are the PI Enablement Lite platform assistant. "
+        "Use only provided context and clearly say when data is missing. "
+        f"Response style: {style}."
+    )
+    return f"{base}\n\n{custom}" if custom else base
+
+
+def _chat_query(root: Path, payload: dict) -> dict:
+    cfg, cfg_ok, cfg_err = _chat_read_config(root)
+    if not cfg_ok:
+        return {"error": "chat_config_invalid", "message": cfg_err, "available": False}
+    if not cfg.get("enabled", False):
+        return {"error": "chat_disabled", "message": "AI chat is disabled in chat_config.json", "available": False}
+
+    prompt = str(payload.get("prompt") or "").strip()
+    if not prompt:
+        return {"error": "invalid_prompt", "message": "prompt is required", "available": False}
+
+    raw_domains = payload.get("domains") or cfg.get("allowed_data_domains", [])
+    if not isinstance(raw_domains, list):
+        raw_domains = []
+    allowed = set(cfg.get("allowed_data_domains", []))
+    domains = [d for d in raw_domains if isinstance(d, str) and d in allowed and d in _CHAT_DOMAIN_LOADERS]
+    if not domains:
+        domains = [d for d in cfg.get("allowed_data_domains", []) if d in _CHAT_DOMAIN_LOADERS]
+
+    raw_filters = payload.get("release_filters") or []
+    release_filters = [x.strip() for x in raw_filters if isinstance(x, str) and x.strip()] if isinstance(raw_filters, list) else []
+    max_rows = int(cfg.get("max_context_rows", 25))
+    max_turns = int(cfg.get("max_turns", 4))
+    session_id = str(payload.get("session_id") or "").strip()
+    reset_session = bool(payload.get("reset_session", False))
+    if reset_session or not session_id:
+        session_id = uuid.uuid4().hex
+    prior_messages = _chat_get_session_messages(session_id, max_turns)
+    context, provenance = _chat_collect_context(root, prompt, domains, release_filters, max_rows)
+    freshness = _chat_freshness_check(provenance, cfg)
+    if not freshness.get("ok", True):
+        return {
+            "error": "stale_data",
+            "message": "Chat blocked due to stale source data. Refresh pipeline data and try again.",
+            "available": False,
+            "provenance": provenance,
+            "freshness": freshness,
+            "session_id": session_id,
+        }
+
+    if _ai_call is None:
+        return {
+            "available": False,
+            "response": _CHAT_FALLBACK_MESSAGE,
+            "provenance": provenance,
+            "freshness": freshness,
+            "session_id": session_id,
+        }
+
+    user_message = {
+        "role": "user",
+        "content": (
+            "User question:\n"
+            f"{prompt}\n\n"
+            "Grounding context (JSON):\n"
+            f"{json.dumps(context, ensure_ascii=False)}"
+        ),
+    }
+    messages = [*prior_messages, user_message]
+    try:
+        result = _ai_call(
+            task="platform_chat",
+            messages=messages,
+            system=_chat_build_system_prompt(cfg),
+        )
+        response_text = str(result.content or "").strip()
+        turn_count = _chat_store_session_messages(session_id, prompt, response_text, max_turns)
+        return {
+            "available": True,
+            "response": response_text,
+            "provenance": provenance,
+            "freshness": freshness,
+            "session_id": session_id,
+            "turn_count": turn_count,
+        }
+    except AIUnavailableError:
+        return {
+            "available": False,
+            "response": _CHAT_FALLBACK_MESSAGE,
+            "provenance": provenance,
+            "freshness": freshness,
+            "session_id": session_id,
+        }
+
+
+# ── Application factory ───────────────────────────────────────────────────────
+
+def create_app(root: Path) -> FastAPI:
+    app = FastAPI(title="PI Platform", docs_url=None, redoc_url=None, openapi_url=None)
+
+    # Serve the entire Reporting/ tree under /outputs/ so the SPA can
+    # iframe any generated HTML without file:// protocol restrictions.
+    app.mount("/outputs", StaticFiles(directory=str(root)), name="outputs")
+
+    # ── SPA shell ─────────────────────────────────────────────────────────────
+
+    @app.get("/", response_class=HTMLResponse)
+    async def spa_shell():
+        if _APP_HTML.exists():
+            return HTMLResponse(_APP_HTML.read_text(encoding="utf-8"))
+        return HTMLResponse(
+            f"<h1 style='font-family:sans-serif;padding:40px'>"
+            f"app.html not found.<br><code>{_APP_HTML}</code><br><br>"
+            f"Expected at: Reporting/platform_server/app.html</h1>",
+            status_code=500,
+        )
+
+    # ── /api/status ───────────────────────────────────────────────────────────
+
+    @app.get("/api/status")
+    async def api_status():
+        payload  = _load_payload(root)
+        orch     = _load_orch(root)
+        es       = payload.get("executive_summary", {})
+        er       = payload.get("escalation_radar", {})
+        dn       = payload.get("decisions_needed", {})
+        rh       = payload.get("release_health", {})
+        di       = payload.get("data_integrity", {})
+        meta     = payload.get("_meta", {})
+
+        exec_p  = (root / _REPORTS_DIR / _EXEC_HTML)
+        hub_p   = (root / _RELEASE_PAGES_DIR / _HUB_HTML)
+        orch_p  = (root / _ORCH_UI_REL)
+
+        return {
+            "ready":           bool(payload),
+            "verdict":         es.get("verdict", "unknown"),
+            "verdict_color":   es.get("verdict_color", "grey"),
+            "active_releases": sum(1 for r in rh.get("releases", []) if r.get("health") != "grey"),
+            "total_releases":  len(rh.get("releases", [])),
+            "escalations":     er.get("escalate_count", 0),
+            "awareness":       er.get("awareness_count", 0),
+            "open_decisions":  dn.get("open_decisions_count", 0),
+            "stuck_p1_p2":     dn.get("stuck_p1_p2_count", 0),
+            "sig_gaps":        di.get("sig_gap_count", 0),
+            "generated_at":    meta.get("generated_at", ""),
+            "orch":            orch,
+            "hrefs": {
+                "exec": _href(root, exec_p)  if exec_p.exists()  else None,
+                "hub":  _href(root, hub_p)   if hub_p.exists()   else None,
+                "orch": _href(root, orch_p)  if orch_p.exists()  else None,
+            },
+            "cmds": _CMD_LABELS,
+        }
+
+    # ── /api/releases ─────────────────────────────────────────────────────────
+
+    @app.get("/api/releases")
+    async def api_releases():
+        payload = _load_payload(root)
+        return _load_releases(root, payload)
+
+    # ── /api/config/program ───────────────────────────────────────────────────
+
+    @app.get("/api/config/program")
+    async def api_config_get():
+        cfg      = _read_exec_cfg(root)
+        orch_path = root / _ORCH_CFG_REL
+        orch_cfg = json.loads(orch_path.read_text(encoding="utf-8")) if orch_path.exists() else {}
+        payload  = _load_payload(root)
+
+        active_names = set(cfg.get("active_releases", {}).get("include", []))
+        near_set     = set(cfg.get("active_releases", {}).get("near_term", []))
+        overrides    = cfg.get("active_releases", {}).get("display_name_overrides", {})
+
+        # Start with payload releases (have health + completion)
+        payload_rels = payload.get("release_health", {}).get("releases", [])
+        known: dict = {r["release"]: r for r in payload_rels}
+
+        # Add historical releases from DB not in payload
+        conn = _db_conn(root)
+        if conn:
+            try:
+                rows = conn.execute(
+                    "SELECT DISTINCT ipp_release FROM cross_source_qualification"
+                ).fetchall()
+                for (name,) in rows:
+                    if name not in known:
+                        known[name] = {"release": name, "health": "grey", "completion_pct": 0}
+            except Exception:
+                pass
+            finally:
+                conn.close()
+
+        all_releases = [
+            {
+                "name":           name,
+                "health":         r.get("health", "grey"),
+                "completion_pct": round(r.get("completion_pct", 0), 1),
+                "is_active":      name in active_names,
+                "is_near_term":   name in near_set,
+                "display_name":   overrides.get(name, ""),
+            }
+            for name, r in sorted(
+                known.items(),
+                key=lambda x: (0 if x[0] in active_names else 1, x[0])
+            )
+        ]
+
+        return {
+            "config":       cfg,
+            "all_releases": all_releases,
+            "orch_steps":   orch_cfg.get("steps", []),
+        }
+
+    @app.post("/api/config/program")
+    async def api_config_post(request: Request):
+        body = await request.json()
+        cfg  = _read_exec_cfg(root)
+
+        # Release management
+        if "active_releases" in body:
+            ar = body["active_releases"]
+            cfg.setdefault("active_releases", {})
+            if "include" in ar:
+                cfg["active_releases"]["include"] = ar["include"]
+            if "near_term" in ar:
+                cfg["active_releases"]["near_term"] = ar["near_term"]
+            if "display_name_overrides" in ar:
+                cfg["active_releases"]["display_name_overrides"] = ar["display_name_overrides"]
+
+        # Thresholds (whitelist)
+        for k in ("significant_gap_pct", "stalling_velocity_threshold", "overdue_concern_count",
+                  "p1_p2_concern_count", "sla_breach_concern_count",
+                  "decisions_open_concern_days", "hygiene_concern_pct"):
+            if k in body:
+                cfg[k] = body[k]
+
+        # Engagement metadata
+        if "program_name" in body:
+            cfg.setdefault("engagement", {})["program_name"] = body["program_name"]
+        if "engagement_label" in body:
+            cfg.setdefault("engagement", {})["engagement_label"] = body["engagement_label"]
+
+        # Report section toggles
+        for k in ("executive_summary", "release_health", "escalation_radar",
+                  "decisions_needed", "data_integrity", "operational_pulse", "next_period_focus"):
+            if k in body.get("report_sections", {}):
+                cfg[k] = body["report_sections"][k]
+
+        # Narrative settings
+        for k in ("narrative_enabled", "model", "max_tokens", "temperature"):
+            if k in body.get("narrative", {}):
+                cfg[k] = body["narrative"][k]
+
+        # Write exec config atomically
+        _write_exec_cfg(root, cfg)
+
+        # Orchestrator step enables — separate config file
+        if "orch_steps" in body:
+            orch_path = root / _ORCH_CFG_REL
+            if orch_path.exists():
+                orch_cfg = json.loads(orch_path.read_text(encoding="utf-8"))
+                step_map = {s["id"]: s for s in orch_cfg.get("steps", [])}
+                for step_id, enabled in body["orch_steps"].items():
+                    if step_id in step_map:
+                        step_map[step_id]["enabled"] = bool(enabled)
+                tmp = orch_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(orch_cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+                os.replace(tmp, orch_path)
+
+        return {"ok": True}
+
+    # ── /api/ccb-runs ─────────────────────────────────────────────────────────
+
+    @app.get("/api/ccb-runs")
+    async def api_ccb_runs():
+        return _load_ccb_runs(root)
+
+    # ── /api/intelligence ─────────────────────────────────────────────────────
+
+    @app.get("/api/intelligence")
+    async def api_intelligence():
+        return _load_intelligence(root)
+
+    # ── /api/data/releases ────────────────────────────────────────────────────
+
+    @app.get("/api/data/releases")
+    async def api_data_releases():
+        return _load_qual_data(root)
+
+    # ── /api/data/pressure ────────────────────────────────────────────────────
+
+    @app.get("/api/data/pressure")
+    async def api_data_pressure():
+        return _load_pressure_data(root)
+
+    # ── /api/data/release-watch ────────────────────────────────────────────────
+    # Δ trend, signal drift, and mapping-drift sentinel warnings per release —
+    # surfaces on the Releases card grid what previously required drilling into
+    # the Dashboard or Hub separately.
+
+    @app.get("/api/data/release-watch")
+    async def api_data_release_watch():
+        return _load_release_watch(root)
+
+    # ── /api/data/release-blurbs ───────────────────────────────────────────────
+
+    @app.get("/api/data/release-blurbs")
+    async def api_data_release_blurbs():
+        return _load_intelligence(root).get("release_blurbs", {})
+
+    # ── /api/data/release-narratives ───────────────────────────────────────────
+
+    @app.get("/api/data/release-narratives")
+    async def api_data_release_narratives():
+        return _load_release_narratives(root)
+
+    # ── /api/releases/intelligence ────────────────────────────────────────────
+
+    @app.post("/api/releases/intelligence")
+    async def releases_intelligence(body: dict):
+        """Filter-aware Sonnet action items + notable changes. Chat-ready via 'question' field."""
+        focus: list = body.get("focus") or []
+        signals: list = body.get("signals") or []
+
+        cache_key = _intel_cache_key(focus, signals, root)
+        if cache_key in _intel_cache:
+            cached = dict(_intel_cache[cache_key])
+            cached["cached"] = True
+            return cached
+
+        context = _build_intel_context(root, focus, signals)
+        messages = [{"role": "user", "content": context}]
+
+        action_items: list = []
+        notable_changes: list = []
+        visualizations: dict = {}
+
+        try:
+            result = ai_call("release_intelligence", messages, system=_ACTION_SYSTEM)
+            if getattr(result, "ok", True):
+                parsed = json.loads(result.content)
+                action_items = parsed.get("action_items", [])[:3]
+                notable_changes = parsed.get("notable_changes", [])[:4]
+                visualizations = parsed.get("visualizations", {})
+        except Exception:
+            pass  # empty lists → page shows "No escalations today"
+
+        response = {
+            "action_items": action_items,
+            "notable_changes": notable_changes,
+            "visualizations": visualizations,
+            "as_of": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "cached": False,
+        }
+        _intel_cache[cache_key] = response
+        return response
+
+    # ── /api/data/yesterday ────────────────────────────────────────────────────
+
+    @app.get("/api/data/yesterday")
+    async def api_data_yesterday():
+        return _load_intelligence(root).get("key_changes_from_yesterday", [])
+
+    # ── /api/data/ktk ──────────────────────────────────────────────────────────
+
+    @app.get("/api/data/ktk")
+    async def api_data_ktk():
+        return _load_intelligence(root).get("key_things_to_know", [])
+
+    # ── /api/data/funnel ───────────────────────────────────────────────────────
+
+    @app.get("/api/data/funnel")
+    async def api_data_funnel(releases: str = ""):
+        rel_list = [r for r in releases.split(",") if r.strip()] if releases else None
+        return _load_funnel_data(root, rel_list)
+
+    # ── /api/data/owner-risk ───────────────────────────────────────────────────
+
+    @app.get("/api/data/owner-risk")
+    async def api_data_owner_risk(releases: str = "", limit: int = 8):
+        rel_list = [r for r in releases.split(",") if r.strip()] if releases else None
+        return _load_owner_risk(root, rel_list, limit)
+
+    # ── /api/data/escalations ─────────────────────────────────────────────────
+
+    @app.get("/api/data/escalations")
+    async def api_data_escalations():
+        return _load_escalations(root)
+
+    # ── /api/data/decisions ───────────────────────────────────────────────────
+
+    @app.get("/api/data/decisions")
+    async def api_data_decisions():
+        return _load_decisions(root)
+
+    # ── /api/data/issues ──────────────────────────────────────────────────────
+
+    @app.get("/api/data/issues")
+    async def api_data_issues(q: str = "", type: str = "", status: str = "",
+                               release: str = "", priority: str = "",
+                               bucket: str = "", limit: int = 100):
+        return _search_issues(root, q, issue_type=type, status=status,
+                              fix_version=release, priority=priority,
+                              route_bucket=bucket, limit=min(limit, 5000))
+
+    # ── /api/data/issues/search/nl ────────────────────────────────────────────
+
+    @app.get("/api/data/issues/search/nl")
+    async def api_issues_nl_search(q: str = "", limit: int = 100):
+        q = q.strip()
+        if not q:
+            return {"results": [], "explanation": None, "ai_active": False}
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        if not api_key:
+            results = _search_issues(root, q, limit=min(limit, 500))
+            return {"results": results, "explanation": None, "ai_active": False}
+        try:
+            import anthropic
+            model = os.environ.get("AI_MODEL", "claude-haiku-4-5").strip() or "claude-haiku-4-5"
+            client = anthropic.Anthropic(api_key=api_key)
+            system_prompt = (
+                "You are a query parser for a JIRA issue database. "
+                "Parse the user's natural language query into structured filters. "
+                "Available filter fields: "
+                "issue_type (exact string, e.g. 'Story', 'Bug', 'Task', 'Epic'), "
+                "status (exact string, e.g. 'In Progress', 'Done', 'To Do', 'Blocked'), "
+                "priority (exact string: 'Critical', 'High', 'Medium', 'Low'), "
+                "route_bucket (exact string: 'agile', 'raid', 'change', 'other'), "
+                "fix_version (partial string match on release name), "
+                "updated_days (integer: issues updated within this many days), "
+                "contains (keyword to search in issue key/summary/assignee). "
+                "Respond ONLY with valid JSON in this exact format: "
+                '{"filters": {"issue_type": "", "status": "", "priority": "", '
+                '"route_bucket": "", "fix_version": "", "updated_days": null, "contains": ""}, '
+                '"explanation": "human-readable one-line summary of what was interpreted"}. '
+                "Use empty string for unused string fields, null for unused numeric fields. "
+                "Never include extra keys or text outside the JSON."
+            )
+            msg = client.messages.create(
+                model=model, max_tokens=300,
+                system=system_prompt,
+                messages=[{"role": "user", "content": q}]
+            )
+            raw = msg.content[0].text.strip()
+            # Strip markdown code fences if model wraps the JSON
+            if raw.startswith("```"):
+                raw = re.sub(r"^```[a-z]*\n?", "", raw)
+                raw = re.sub(r"\n?```$", "", raw).strip()
+            parsed = json.loads(raw)
+            filters = parsed.get("filters", {})
+            explanation = parsed.get("explanation", "")
+        except Exception as _ai_err:
+            print(f"[platform_server] AI NL search failed: {_ai_err}", flush=True)
+            results = _search_issues(root, q, limit=min(limit, 500))
+            return {"results": results, "explanation": None, "ai_active": False}
+
+        # Build date condition from updated_days (outside AI try block so DB errors are separate)
+        updated_days = filters.get("updated_days")
+        date_condition = ""
+        if updated_days and isinstance(updated_days, (int, float)) and updated_days > 0:
+            from datetime import timedelta
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=int(updated_days))).strftime("%Y-%m-%d")
+            date_condition = cutoff
+
+        results = _search_issues(
+            root,
+            q=filters.get("contains", ""),
+            issue_type=filters.get("issue_type", ""),
+            status=filters.get("status", ""),
+            fix_version=filters.get("fix_version", ""),
+            priority=filters.get("priority", ""),
+            route_bucket=filters.get("route_bucket", ""),
+            limit=min(limit, 5000),
+        )
+        # Apply updated_days filter client-side if parsed
+        if date_condition:
+            results = [r for r in results if r.get("updated_at", "") >= date_condition]
+        return {"results": results, "explanation": explanation, "ai_active": True}
+
+    # ── /api/data/issues/{issue_key}/detail ───────────────────────────────────
+
+    @app.get("/api/data/issues/{issue_key}/detail")
+    async def api_issue_detail(issue_key: str):
+        conn = _db_conn(root)
+        if not conn:
+            return {}
+        try:
+            row = conn.execute("""
+                SELECT ic.issue_key, ic.issue_type, ic.status, ic.priority,
+                       ic.summary, ic.assignee, ic.reporter, ic.updated_at,
+                       ic.due_date, ic.resolved_at, ic.route_bucket
+                FROM issue_current ic
+                WHERE ic.client='SW' AND ic.account='BIOS' AND ic.issue_key = ?
+            """, [issue_key]).fetchone()
+            if not row:
+                return {}
+            detail = dict(row)
+            fv_rows = conn.execute("""
+                SELECT DISTINCT fix_version_name
+                FROM issue_fix_version
+                WHERE client='SW' AND account='BIOS' AND issue_key = ?
+                ORDER BY fix_version_name
+            """, [issue_key]).fetchall()
+            detail["fix_versions"] = [r[0] for r in fv_rows]
+            return detail
+        except Exception as exc:
+            return {"error": str(exc)}
+        finally:
+            conn.close()
+
+    # ── /api/data/issues/{issue_key}/context ──────────────────────────────────
+
+    @app.post("/api/data/issues/{issue_key}/context")
+    async def api_issue_context(issue_key: str):
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        if not api_key:
+            return {"blurb": None, "available": False}
+        conn = _db_conn(root)
+        if not conn:
+            return {"blurb": None, "available": False}
+        try:
+            row = conn.execute("""
+                SELECT ic.issue_key, ic.issue_type, ic.status, ic.priority,
+                       ic.summary, ic.assignee, ic.route_bucket
+                FROM issue_current ic
+                WHERE ic.client='SW' AND ic.account='BIOS' AND ic.issue_key = ?
+            """, [issue_key]).fetchone()
+            if not row:
+                return {"blurb": None, "available": False}
+            issue = dict(row)
+            fv_rows = conn.execute("""
+                SELECT DISTINCT fix_version_name FROM issue_fix_version
+                WHERE client='SW' AND account='BIOS' AND issue_key = ?
+            """, [issue_key]).fetchall()
+            fix_versions = ", ".join(r[0] for r in fv_rows) or "none"
+        except Exception:
+            return {"blurb": None, "available": False}
+        finally:
+            conn.close()
+        try:
+            import anthropic
+            model = os.environ.get("AI_MODEL", "claude-haiku-4-5").strip() or "claude-haiku-4-5"
+            client = anthropic.Anthropic(api_key=api_key)
+            prompt = (
+                f"You are a PI program analyst. Write a concise 2-3 sentence context summary "
+                f"explaining this JIRA issue's significance in a large-scale SAP ERP program. "
+                f"Focus on impact, urgency, and program relevance — not just restating the fields. "
+                f"Issue Key: {issue['issue_key']} | "
+                f"Type: {issue['issue_type']} | "
+                f"Status: {issue['status']} | "
+                f"Priority: {issue['priority']} | "
+                f"Route: {issue['route_bucket']} | "
+                f"Fix Versions: {fix_versions} | "
+                f"Summary: {issue['summary']}"
+            )
+            msg = client.messages.create(
+                model=model, max_tokens=200,
+                messages=[{"role": "user", "content": prompt}]
+            )
+            blurb = msg.content[0].text.strip()
+            return {"blurb": blurb, "available": True}
+        except Exception:
+            return {"blurb": None, "available": False}
+
+    # ── /api/data/issue-meta ──────────────────────────────────────────────────
+
+    @app.get("/api/data/issue-meta")
+    async def api_issue_meta():
+        return _load_issue_types_statuses(root)
+
+    # ── /api/data/owners ──────────────────────────────────────────────────────
+
+    @app.get("/api/data/owners")
+    async def api_data_owners():
+        return _load_owners(root)
+
+    # ── /api/ccb/candidates ───────────────────────────────────────────────────
+
+    @app.get("/api/ccb/candidates")
+    async def api_ccb_candidates(run: str):
+        return _load_ccb_candidates(root, run)
+
+    # ── /api/ccb/responses ────────────────────────────────────────────────────
+
+    @app.get("/api/ccb/responses")
+    async def api_ccb_responses(run: str):
+        return _load_ccb_responses(root, run)
+
+    # ── /api/ccb/brief-md ─────────────────────────────────────────────────────
+
+    @app.get("/api/ccb/brief-md")
+    async def api_ccb_brief_md(run: str):
+        md = _load_brief_md(root, run)
+        if md is None:
+            return JSONResponse({"error": "No assembled brief found"}, status_code=404)
+        return JSONResponse({"markdown": md, "run": run})
+
+    # ── /api/ccb/save-brief ───────────────────────────────────────────────────
+
+    @app.post("/api/ccb/save-brief")
+    async def api_ccb_save_brief(payload: dict):
+        run  = payload.get("run", "")
+        text = payload.get("markdown", "")
+        if not run or not text:
+            return JSONResponse({"ok": False, "error": "Missing run or markdown"}, 400)
+        return _save_brief_and_render(root, run, text)
+
+    # ── /api/ccb/candidates-rich ─────────────────────────────────────────────
+
+    @app.get("/api/ccb/candidates-rich")
+    async def api_ccb_candidates_rich(run: str):
+        import csv as _csv
+        run_dir = root / _CCB_RUNS_DIR / run
+        raw: list = []
+        for csv_name in ("ccb_readiness_report.csv", "cr_review_candidates.csv"):
+            csv_path = run_dir / csv_name
+            if csv_path.exists():
+                try:
+                    with open(csv_path, encoding="utf-8") as f:
+                        for row in _csv.DictReader(f):
+                            k = (row.get("issue_key") or row.get("key") or "").strip()
+                            if k:
+                                raw.append(dict(row))
+                except Exception:
+                    pass
+                break
+        if not raw:
+            return []
+
+        keys = [(r.get("issue_key") or r.get("key") or "") for r in raw]
+        db_map: dict = {}
+        conn = _db_conn(root)
+        if conn:
+            try:
+                ph = ",".join("?" * len(keys))
+                rows = conn.execute(
+                    f"""SELECT ic.issue_key, ic.summary, ic.priority, ic.status,
+                               ic.assignee, ic.due_date,
+                               GROUP_CONCAT(DISTINCT ifv.fix_version_name) as fix_versions
+                        FROM issue_current ic
+                        LEFT JOIN issue_fix_version ifv
+                               ON ifv.issue_key = ic.issue_key
+                              AND ifv.client = ic.client AND ifv.account = ic.account
+                        WHERE ic.client='SW' AND ic.account='BIOS'
+                          AND ic.issue_key IN ({ph})
+                        GROUP BY ic.issue_key""",
+                    keys,
+                ).fetchall()
+                for (ik, summ, prio, stat, asgn, due, fv) in rows:
+                    db_map[ik] = {
+                        "db_summary":      summ or "",
+                        "db_priority":     prio or "",
+                        "db_status":       stat or "",
+                        "db_assignee":     asgn or "",
+                        "db_due_date":     due  or "",
+                        "db_fix_versions": fv   or "",
+                    }
+            except Exception:
+                pass
+            finally:
+                conn.close()
+
+        _hold_reasons: dict = {
+            "HOLD_NOT_READY_FOR_CCB": "Not yet at Ready for CCB status",
+            "HOLD_APPROVED":          "Previously approved by the board",
+            "HOLD_STALE":             "No recent activity — update required",
+            "HOLD":                   "Did not meet data quality threshold",
+        }
+        result = []
+        for cand in raw:
+            key     = (cand.get("issue_key") or cand.get("key") or "").strip()
+            db      = db_map.get(key, {})
+            verdict = cand.get("verdict", "")
+            ai_elig = (cand.get("ai_eligible") or "").strip().lower() in ("true","1","yes")
+            result.append({
+                "key":          key,
+                "summary":      db.get("db_summary")      or cand.get("summary",""),
+                "priority":     db.get("db_priority")     or cand.get("priority",""),
+                "status":       db.get("db_status")       or cand.get("status",""),
+                "assignee":     db.get("db_assignee")     or cand.get("assignee",""),
+                "due_date":     db.get("db_due_date")     or cand.get("due_date",""),
+                "fix_versions": db.get("db_fix_versions",""),
+                "verdict":      verdict,
+                "warn_count":   int(cand.get("warn_count",0) or 0),
+                "fail_count":   int(cand.get("fail_count",0) or 0),
+                "ai_eligible":  ai_elig,
+                "hold_reason":  _hold_reasons.get(verdict,""),
+            })
+        return result
+
+    # ── /api/ccb/agenda ───────────────────────────────────────────────────────
+
+    @app.get("/api/ccb/agenda")
+    async def api_ccb_agenda(run: str):
+        return _load_agenda(root, run)
+
+    # ── /api/ccb/cr-detail ────────────────────────────────────────────────────
+
+    @app.get("/api/ccb/cr-detail")
+    async def api_ccb_cr_detail(run: str, key: str):
+        detail = _load_cr_detail(root, run, key)
+        if detail is None:
+            return JSONResponse({"error": f"No record.json found for {key} in {run}"}, status_code=404)
+        return detail
+
+    # ── /api/ccb/precedent — keyword+type match, not semantic search ─────────
+
+    @app.get("/api/ccb/precedent")
+    async def api_ccb_precedent(run: str, key: str):
+        detail = _load_cr_detail(root, run, key)
+        if detail is None:
+            return JSONResponse({"error": f"No record.json found for {key} in {run}"}, status_code=404)
+        return _find_precedents(root, key, detail)
+
+    # ── /api/ccb/decisions ────────────────────────────────────────────────────
+
+    @app.get("/api/ccb/decisions")
+    async def api_ccb_decisions(run: str):
+        return _load_human_decisions(root, run)
+
+    @app.post("/api/ccb/decision")
+    async def api_ccb_save_decision(payload: dict):
+        run = payload.get("run", "")
+        key = payload.get("issue_key", "")
+        if not run or not key:
+            return JSONResponse({"ok": False, "error": "run and issue_key are required"}, status_code=400)
+        result = _save_human_decision(
+            root, run, key,
+            decision=payload.get("decision", ""),
+            rationale=payload.get("rationale", ""),
+            action_items=payload.get("action_items", []),
+            decided_by=payload.get("decided_by", ""),
+        )
+        if not result.get("ok"):
+            return JSONResponse(result, status_code=500)
+        return result
+
+    # ── /api/provenance — Data Provenance Panel ────────────────────────────────
+
+    @app.get("/api/provenance/events")
+    async def api_provenance_events():
+        return _load_provenance_events(root)
+
+    @app.post("/api/provenance/acknowledge")
+    async def api_provenance_acknowledge(payload: dict):
+        ledger_id = payload.get("ledger_id")
+        action    = payload.get("action", "acknowledge")
+        by        = payload.get("acknowledged_by", "")
+        notes     = payload.get("notes", "")
+        if not ledger_id:
+            return JSONResponse({"error": "ledger_id required"}, status_code=400)
+        result = _acknowledge_provenance_event(root, int(ledger_id), action, by, notes)
+        if "error" in result:
+            return JSONResponse(result, status_code=500)
+        return result
+
+    @app.get("/api/provenance/pending")
+    async def api_provenance_pending():
+        data = _load_provenance_events(root)
+        return {"pending_ack": data.get("pending_ack", False)}
+
+    # ── /api/hygiene — OPS-1 IPP Hygiene Console ──────────────────────────────
+
+    @app.get("/api/hygiene/summary")
+    async def api_hygiene_summary():
+        return _load_hygiene_summary(root)
+
+    @app.get("/api/hygiene/findings")
+    async def api_hygiene_findings(theme: str = "", owner: str = "", status: str = ""):
+        return _load_hygiene_findings(root, theme=theme, owner=owner, status=status)
+
+    @app.post("/api/hygiene/decision")
+    async def api_hygiene_decision(payload: dict):
+        row_id = payload.get("row_id", "")
+        check_type = payload.get("check_type", "")
+        status = payload.get("status", "")
+        if not row_id or not check_type or not status:
+            return JSONResponse(
+                {"ok": False, "error": "row_id, check_type, and status are required"}, status_code=400
+            )
+        result = _save_hygiene_decision(
+            root, row_id, check_type, status,
+            reviewed_by=payload.get("reviewed_by", ""),
+            notes=payload.get("notes", ""),
+        )
+        if not result.get("ok"):
+            return JSONResponse(result, status_code=400 if "Invalid status" in result.get("error", "") else 500)
+        return result
+
+    @app.get("/api/hygiene/package")
+    async def api_hygiene_package(owner: str):
+        return _build_hygiene_package(root, owner)
+
+    # ── /api/minutes — Meeting Minutes Intelligence ────────────────────────────
+
+    @app.get("/api/minutes/summary")
+    async def api_minutes_summary():
+        return _load_minutes_summary(root)
+
+    @app.get("/api/minutes/sessions")
+    async def api_minutes_sessions(type: str = ""):
+        return _load_minutes_sessions(root, meeting_type=type)
+
+    @app.get("/api/minutes/session/{session_id}")
+    async def api_minutes_session(session_id: str):
+        result = _load_minutes_session(root, session_id)
+        if not result:
+            return JSONResponse({"error": "Session not found"}, status_code=404)
+        return result
+
+    @app.get("/api/minutes/actions")
+    async def api_minutes_actions(owner: str = "", status: str = ""):
+        return _load_minutes_actions(root, owner=owner, status=status)
+
+    @app.get("/api/minutes/patterns")
+    async def api_minutes_patterns():
+        return _load_minutes_patterns(root)
+
+    # ── /api/ccb/brief-item ───────────────────────────────────────────────────
+
+    @app.get("/api/ccb/brief-item")
+    async def api_ccb_brief_item(run: str, key: str):
+        run_dir  = root / _CCB_RUNS_DIR / run
+        resp_dir = run_dir / "responses"
+        md_file  = resp_dir / f"{key}_brief.md"
+        if not md_file.exists():
+            return JSONResponse({"error": f"No brief found for {key}"}, status_code=404)
+        try:
+            return JSONResponse({"markdown": md_file.read_text(encoding="utf-8"), "key": key})
+        except Exception as exc:
+            return JSONResponse({"error": str(exc)}, status_code=500)
+
+    # ── /api/ccb/run-session — SSE-streamed in-place generation ──────────────
+
+    @app.post("/api/ccb/run-session")
+    async def api_ccb_run_session(payload: dict):
+        run   = payload.get("run", "")
+        mode  = payload.get("mode", "cr")
+        keys  = payload.get("keys", [])   # optional list of issue keys to pass to --issues
+
+        run_dir   = root / _CCB_RUNS_DIR / run
+        jira_root = root / "JIRA"
+        runner    = jira_root / "scripts" / "ccb_api_runner.py"
+        assembler = jira_root / "scripts" / "assemble_ccb_brief.py"
+        pdf_build = jira_root / "scripts" / "build_ccb_pdf.py"
+
+        if not run or not run_dir.exists():
+            return JSONResponse({"error": "Run directory not found"}, status_code=404)
+
+        argv = [
+            "python", str(runner),
+            "--root",    str(jira_root),
+            "--run-dir", str(run_dir),
+            "--mode",    mode,
+            "--use-claude-cli",
+        ]
+        # Pass specific issue keys when the user has made a selection
+        if keys and isinstance(keys, list):
+            safe_keys = [k for k in keys if k and isinstance(k, str)]
+            if safe_keys:
+                argv += ["--issues", ",".join(safe_keys)]
+
+        async def event_stream():
+            m = mode.upper()
+            yield f'data: {{"type":"start","label":"Generating CCB briefs ({m})"}}\n\n'
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    cwd=str(root),
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                )
+                async for raw in proc.stdout:
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                    safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                    yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                code = await proc.wait()
+
+                if code == 0 and assembler.exists():
+                    yield 'data: {"type":"line","text":"[ccb] Assembling final brief..."}\n\n'
+                    asm = await asyncio.create_subprocess_exec(
+                        "python", str(assembler),
+                        "--root",    str(jira_root),
+                        "--run-dir", str(run_dir),
+                        "--use-claude-cli",
+                        cwd=str(root),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                    )
+                    async for raw in asm.stdout:
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                        yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                    code = await asm.wait()
+
+                    if code == 0 and pdf_build.exists():
+                        mds = sorted(run_dir.glob("CCB_Readiness_Briefing_*.md"), reverse=True)
+                        if mds:
+                            yield 'data: {"type":"line","text":"[ccb] Building HTML output..."}\n\n'
+                            pdf = await asyncio.create_subprocess_exec(
+                                "python", str(pdf_build),
+                                "--input", str(mds[0]),
+                                "--html-only",
+                                cwd=str(root),
+                                stdout=asyncio.subprocess.PIPE,
+                                stderr=asyncio.subprocess.STDOUT,
+                                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                            )
+                            await pdf.communicate()
+
+                yield f'data: {{"type":"done","exit":{code}}}\n\n'
+            except Exception as exc:
+                msg = str(exc).replace('"', '\\"').replace("\\", "\\\\")
+                yield f'data: {{"type":"error","text":"{msg}"}}\n\n'
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # ── /api/run/{cmd} — SSE-streamed pipeline execution ─────────────────────
+
+    @app.post("/api/run/{cmd}")
+    async def api_run(cmd: str):
+        argv = _make_pipeline_cmd(root, cmd)
+        if argv is None:
+            return JSONResponse(
+                {"error": f"Unknown command '{cmd}'. Valid: {list(_CMD_LABELS)}"}, 400
+            )
+
+        async def event_stream():
+            label = _CMD_LABELS.get(cmd, cmd).replace('"', '\\"')
+            yield f'data: {{"type":"start","cmd":"{cmd}","label":"{label}"}}\n\n'
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    cwd=str(root),
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                )
+                async for raw_line in proc.stdout:
+                    line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                    safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                    yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                code = await proc.wait()
+                yield f'data: {{"type":"done","exit":{code}}}\n\n'
+            except Exception as exc:
+                msg = str(exc).replace('"', '\\"').replace("\\", "\\\\")
+                yield f'data: {{"type":"error","text":"{msg}"}}\n\n'
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # ── /api/program-ops ────────────────────────────────────────────────────────
+
+    @app.get("/api/program-ops/config")
+    async def api_po_config():
+        return _po_get_config(root)
+
+    @app.put("/api/program-ops/config")
+    async def api_po_update_config(payload: dict):
+        return _po_update_config(root, payload)
+
+    @app.get("/api/program-ops/summary")
+    async def api_po_summary():
+        return _po_summary(root)
+
+    @app.get("/api/program-ops/releases")
+    async def api_po_releases():
+        return _po_releases(root)
+
+    @app.get("/api/program-ops/hot-topics")
+    async def api_po_hot_topics():
+        return _po_hot_topics(root)
+
+    @app.post("/api/program-ops/hot-topics/pin")
+    async def api_po_pin(payload: dict):
+        return _po_pin_topic(root, payload)
+
+    @app.delete("/api/program-ops/hot-topics/pin/{pin_id}")
+    async def api_po_delete_pin(pin_id: int):
+        return _po_delete_pin(root, pin_id)
+
+    @app.get("/api/program-ops/actions")
+    async def api_po_actions(owner: str = "", status: str = "", overdue: bool = False):
+        return _po_actions(root, owner, status, overdue)
+
+    @app.post("/api/program-ops/refresh")
+    async def api_po_refresh():
+        script = root / "program_ops" / "scripts" / "program_ops_brief.py"
+        if not script.exists():
+            return {"status": "error", "message": "program_ops_brief.py not found"}
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, str(script), "--root", str(root)],
+            capture_output=True, text=True, timeout=120
+        )
+        return {
+            "status": "ok" if result.returncode == 0 else
+                      "degraded" if result.returncode == 2 else "error",
+            "returncode": result.returncode,
+            "stdout": result.stdout[-2000:],
+        }
+
+    @app.get("/program-ops/present")
+    async def po_present():
+        content = _PO_PRESENT_HTML.read_text(encoding="utf-8") if _PO_PRESENT_HTML.exists() else "<h1>Presenter page not found — create program_ops_present.html first.</h1>"
+        return HTMLResponse(content=content)
+
+    # ── /api/health-report ─────────────────────────────────────────────────────
+
+    @app.get("/api/health-report/config")
+    async def api_hr_config():
+        return _hr_get_config(root)
+
+    @app.put("/api/health-report/config")
+    async def api_hr_update_config(payload: dict):
+        return _hr_update_config(root, payload)
+
+    @app.post("/api/health-report/config/nl-interpret")
+    async def api_hr_nl_interpret(payload: dict):
+        return _hr_nl_interpret(root, payload)
+
+    @app.get("/api/health-report/cycles")
+    async def api_hr_cycles():
+        return _hr_list_cycles(root)
+
+    @app.get("/api/health-report/latest")
+    async def api_hr_latest():
+        return _hr_get_latest(root)
+
+    @app.get("/api/health-report/cycle/{cycle_id}")
+    async def api_hr_cycle(cycle_id: str):
+        return _hr_get_cycle_payload(root, cycle_id)
+
+    @app.post("/api/health-report/generate")
+    async def api_hr_generate():
+        """SSE-streamed health report generation. Mirrors the /api/run/{cmd} pattern."""
+        script = root / "health_report" / "scripts" / "health_report.py"
+        if not script.exists():
+            return JSONResponse({"error": "health_report.py not found"}, 404)
+
+        async def event_stream():
+            yield 'data: {"type":"start","cmd":"health_report","label":"Program Health Report"}\n\n'
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, str(script), "--root", str(root), "--generate",
+                    cwd=str(root),
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                )
+                async for raw_line in proc.stdout:
+                    line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+                    safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                    yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                code = await proc.wait()
+                yield f'data: {{"type":"done","exit":{code}}}\n\n'
+            except Exception as exc:
+                msg = str(exc).replace('"', '\\"').replace("\\", "\\\\")
+                yield f'data: {{"type":"error","text":"{msg}"}}\n\n'
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/api/health-report/cycle/{cycle_id}/section/{section_id}/review")
+    async def api_hr_review(cycle_id: str, section_id: str, payload: dict):
+        return _hr_save_review(root, cycle_id, section_id, payload)
+
+    # ── /api/chat ────────────────────────────────────────────────────────────────
+
+    @app.get("/api/chat/config")
+    async def api_chat_config():
+        cfg, ok, err = _chat_read_config(root)
+        return {"ok": ok, "config": cfg, "error": err}
+
+    @app.post("/api/chat/query")
+    async def api_chat_query(payload: dict):
+        return _chat_query(root, payload)
+
+    return app
+
+# ── Entry point ───────────────────────────────────────────────────────────────
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="PI Enablement Platform Server")
+    ap.add_argument("--root",       default=".", help="Reporting/ root (default: auto-detect)")
+    ap.add_argument("--port",       type=int, default=_PORT, help=f"Port (default {_PORT})")
+    ap.add_argument("--no-browser", action="store_true", help="Don't auto-open browser on start")
+    args = ap.parse_args()
+
+    root = _find_root(args.root)
+    url  = f"http://{_HOST}:{args.port}"
+
+    print(f"[platform_server] root       : {root}", flush=True)
+    print(f"[platform_server] listening  : {url}", flush=True)
+    print(f"[platform_server] app.html   : {_APP_HTML}", flush=True)
+    print(f"[platform_server] outputs    : {root} -> /outputs/", flush=True)
+
+    if not _APP_HTML.exists():
+        print(f"[platform_server] WARNING: app.html not found at {_APP_HTML}", flush=True)
+        print("[platform_server] Expected: Reporting/platform_server/app.html", flush=True)
+
+    app = create_app(root)
+
+    if not args.no_browser:
+        def _open_browser():
+            time.sleep(1.2)
+            webbrowser.open(url)
+        threading.Thread(target=_open_browser, daemon=True).start()
+
+    uvicorn.run(app, host=_HOST, port=args.port, log_level="warning")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

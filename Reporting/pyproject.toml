@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "pi-enablement-lite"
+version = "0.1.0"
+description = "Multi-source delivery intelligence platform for PI program enablement"
+requires-python = ">=3.12"
+dependencies = [
+    # Third-party. All HTTP calls use stdlib urllib.request (no requests package needed).
+    # See Reporting/requirements.txt for pinned versions used in production.
+    "openpyxl>=3.1.5",
+    "pdfplumber>=0.11",
+    "anthropic>=0.100",
+    "fastapi>=0.141",
+    "httpx2>=2.12",
+    "uvicorn>=0.52",
+]
+
+[tool.setuptools.packages.find]
+# Discover all Python packages (directories containing __init__.py).
+# After `pip install -e .` from Reporting/, the full module hierarchy is importable:
+#   from shared.scripts.shared_lib import get_db_path
+#   from JIRA.scripts.jira_shared import CanonicalIssueRecord
+# The existing flat-import style (from shared_lib import ...) continues to work
+# when scripts are invoked via the orchestrator, which injects PYTHONPATH.
+where = ["."]
+
+[tool.pytest.ini_options]
+testpaths  = ["tests"]
+python_files   = ["test_*.py", "*_test.py"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]  # line length — enforce gradually

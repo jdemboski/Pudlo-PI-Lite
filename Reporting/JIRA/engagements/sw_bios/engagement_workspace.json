@@ -1,0 +1,7 @@
+{
+  "workspace_dir": "C:\\Users\\bpudlo\\OneDrive - Deloitte (O365D)\\Documents\\PI_Enablement_Lite\\Reporting\\JIRA\\engagements\\sw_bios",
+  "config_path": "C:\\Users\\bpudlo\\OneDrive - Deloitte (O365D)\\Documents\\PI_Enablement_Lite\\Reporting\\JIRA\\config\\profiles\\jira_pipeline_config_sw_bios.json",
+  "env_example": "C:\\Users\\bpudlo\\OneDrive - Deloitte (O365D)\\Documents\\PI_Enablement_Lite\\Reporting\\JIRA\\engagements\\sw_bios\\.env.example",
+  "run_script": "C:\\Users\\bpudlo\\OneDrive - Deloitte (O365D)\\Documents\\PI_Enablement_Lite\\Reporting\\JIRA\\engagements\\sw_bios\\run_engagement.ps1",
+  "validate_script": "C:\\Users\\bpudlo\\OneDrive - Deloitte (O365D)\\Documents\\PI_Enablement_Lite\\Reporting\\JIRA\\engagements\\sw_bios\\validate_engagement.ps1"
+}

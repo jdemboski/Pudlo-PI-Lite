@@ -1,0 +1,41 @@
+{
+  "_comment": "Predefined insight questions for PI Enablement Lite. Each question targets a specific aspect of release health. Use 'python insights.py --list' to view all questions and 'python insights.py --question <id>' to run one.",
+
+  "questions": [
+    {
+      "id":       "gap_summary",
+      "label":    "Significant Gap Analysis",
+      "question": "Which releases have the most concerning IPP vs JIRA completion gaps, and what are the likely root causes based on the data?",
+      "sources":  ["qualification"],
+      "_notes":   "Focuses on significant_gap and no_jira_data signal releases."
+    },
+    {
+      "id":       "at_risk_focus",
+      "label":    "At-Risk Milestone Priorities",
+      "question": "Which releases have the highest concentration of at-risk and overdue milestones, and what actions should the team take this week?",
+      "sources":  ["qualification", "at_risk_summary"],
+      "_notes":   "Cross-references IPP at-risk counts with overdue flags."
+    },
+    {
+      "id":       "readiness_check",
+      "label":    "Release Readiness Overview",
+      "question": "Which upcoming releases are on track for go-live, and which show signs of slipping based on current completion trends?",
+      "sources":  ["qualification", "readiness"],
+      "_notes":   "Uses IPP completion % and milestone counts to assess readiness."
+    },
+    {
+      "id":       "jira_hygiene",
+      "label":    "JIRA Hygiene Issues",
+      "question": "What are the most critical JIRA hygiene issues that need immediate team attention, and what is the recommended remediation priority?",
+      "sources":  ["jira_hygiene"],
+      "_notes":   "Aggregates executive_hygiene_dashboard by finding_type and severity."
+    },
+    {
+      "id":       "action_items",
+      "label":    "Top Actions for the Week",
+      "question": "Based on the current qualification signals, at-risk milestones, and gap data, what are the three most important actions the programme team should take this week?",
+      "sources":  ["qualification", "at_risk_summary", "readiness"],
+      "_notes":   "Synthesises across all data sources into a prioritised action list."
+    }
+  ]
+}

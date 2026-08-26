@@ -1,0 +1,59 @@
+{
+  "_comment": "Smartsheet engagement config — SW BIOS IPP. Copy to a profile or client subfolder per engagement.",
+  "source": "smartsheet",
+  "version": "1.0.0",
+  "client": "sw_bios",
+  "account": "bios_ipp",
+
+  "api": {
+    "base_url": "https://api.smartsheet.com/2.0",
+    "token_env_var": "SMARTSHEET_API_TOKEN",
+    "request": {
+      "timeout_seconds": 60,
+      "max_attempts": 4,
+      "backoff_seconds": 2,
+      "max_backoff_seconds": 30
+    }
+  },
+
+  "sheet": {
+    "sheet_id_env_var": "SMARTSHEET_SHEET_ID",
+    "name": "BIOS IPP",
+    "pull_mode": "full"
+  },
+
+  "column_mappings": {
+    "activity":           "Activity",
+    "release":            "Release",
+    "team_responsible":   "Team (Responsible)",
+    "activity_owner":     "Activity Owner (Accountable)",
+    "depth":              "Depth",
+    "status":             "Status",
+    "start_date":         "Start Date",
+    "end_date":           "End Date",
+    "project_milestone":  "Project Milestone",
+    "percent_complete":   "Percent Complete (%)",
+    "duration":           "Duration",
+    "workstream":         "Service Area / Workstream",
+    "flags":              "Flags",
+    "predecessor":        "Predecessor",
+    "update_owner":       "Update Owner (IPP Management)",
+    "comments":           "Comments",
+    "links":              "Links",
+    "dashboard":          "Dashboard",
+    "last_updated_by":    "Last Updated By",
+    "last_updated_date":  "Last Updated Date",
+    "tracking_a":         "Tracking A",
+    "archive":            "Archive"
+  },
+
+  "archive_filter": {
+    "exclude_values": ["Y"],
+    "flag_values":    ["Pending"]
+  },
+
+  "outputs": {
+    "extracts_dir":         "Extracts",
+    "extracts_archive_dir": "Extracts_Archive"
+  }
+}

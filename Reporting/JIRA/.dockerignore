@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+db/
+Extracts/
+Extracts_Archive/
+archive/
+active/
+logs/
+outputs/
+processing/
+quarantine/
+reset_backups/
+landing/
+engagements/

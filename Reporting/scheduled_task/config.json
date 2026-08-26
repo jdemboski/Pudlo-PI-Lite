@@ -1,0 +1,27 @@
+{
+  "_comment": "Configuration for the Windows Task Scheduler daily pipeline runner. Edit here; no other files need to change.",
+
+  "task_name":        "PI Enablement Lite — Daily Pipeline",
+  "task_description": "Refreshes JIRA, Smartsheet, qualification, and executive report outputs on a daily schedule.",
+
+  "schedule_time":    "06:00",
+  "schedule_days":    "DAILY",
+
+  "_python_exe_comment": "Leave empty to auto-detect from PATH. Set to a full path (e.g. C:\\Python314\\python.exe) to pin a specific installation.",
+  "python_exe":       "",
+
+  "_flags_comment": "Flags appended to every orchestrator run. --no-gate is required for headless execution. --parallel speeds up independent steps.",
+  "orchestrator_flags": ["--no-gate", "--parallel"],
+
+  "_retention_comment": "Log files older than this many days are automatically deleted after each run.",
+  "log_retention_days": 30,
+
+  "_network_comment": "If true, the task will not start when no network connection is available.",
+  "run_only_if_network_available": true,
+
+  "_wake_comment": "If true, Windows will wake the computer from sleep to run the task.",
+  "wake_to_run": false,
+
+  "_battery_comment": "If false, the task runs even on battery power (laptops).",
+  "stop_if_on_battery": false
+}

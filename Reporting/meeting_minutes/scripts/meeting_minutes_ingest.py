@@ -1,0 +1,656 @@
+"""meeting_minutes_ingest.py — Stage 1: ingest OneNote HTML exports into SQLite."""
+import argparse
+import csv
+import json
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from pathlib import Path
+
+# Bootstrap: add Reporting/shared/scripts/ to path so we can import shared_lib
+_SCRIPTS_DIR = Path(__file__).parent
+_MM_ROOT = _SCRIPTS_DIR.parent          # Reporting/meeting_minutes/
+_REPORTING_ROOT = _MM_ROOT.parent       # Reporting/
+
+sys.path.insert(0, str(_REPORTING_ROOT / "shared" / "scripts"))
+import shared_lib  # noqa: E402
+
+SCRIPT_NAME = "meeting_minutes_ingest"
+
+from _onenote_adapter import SessionRaw, fetch_sessions  # noqa: E402
+
+# ---------------------------------------------------------------------------
+# Date regex helpers
+# ---------------------------------------------------------------------------
+
+_DATE_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    r"\s+\d{1,2},?\s+\d{4}\b"
+    r"|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_date_from_title(title: str) -> "str | None":
+    """Extract an ISO date string from a title or heading. Returns None if not found."""
+    m = _DATE_RE.search(title or "")
+    if m:
+        return shared_lib.parse_date_str(m.group(0))
+    return None
+
+
+# Filename date patterns: 8-18-26, 8_18_26, 08-18-2026, 20260818
+_FILENAME_DATE_RE = re.compile(
+    r"(\d{1,2})[-_](\d{1,2})[-_](\d{2,4})",
+)
+
+
+def _extract_date_from_filename(source_ref: str) -> "str | None":
+    """Try to parse a date from the filename stem (e.g. Meeting_8-18-26.html → 2026-08-18)."""
+    stem = Path(source_ref).stem
+    m = _FILENAME_DATE_RE.search(stem)
+    if m:
+        month, day, year = m.group(1), m.group(2), m.group(3)
+        if len(year) == 2:
+            year = "20" + year
+        candidate = f"{month}/{day}/{year}"
+        return shared_lib.parse_date_str(candidate)
+    return None
+
+
+def _action_item_identity_key(owner: str | None, description: str) -> str:
+    owner_norm = " ".join((owner or "").strip().lower().split())
+    desc_norm = " ".join((description or "").strip().lower().split())
+    return f"{owner_norm}|{desc_norm}"
+
+
+# ---------------------------------------------------------------------------
+# Meeting type / cadence inference
+# ---------------------------------------------------------------------------
+
+_MEETING_TYPE_KEYWORDS = {
+    "program operations update": "Program Operations",
+    "program operations": "Program Operations",
+    "program ops": "Program Operations",
+    "prog ops": "Program Operations",
+    "pi planning": "PI Planning",
+    "pi plan": "PI Planning",
+    "sprint review": "Sprint Review",
+    "iteration review": "Sprint Review",
+    "sprint retrospective": "Sprint Review",
+    "stakeholder sync": "Stakeholder Sync",
+    "stakeholder": "Stakeholder Sync",
+    "delivery sync": "Delivery Sync",
+    "delivery review": "Delivery Sync",
+    "status update": "Delivery Sync",
+}
+
+
+def _derive_series_key(title: str) -> str:
+    """Strip episode/week/date suffixes to get recurring series name.
+
+    Examples:
+      'Weekly Delivery Sync - Week 12'  → 'Weekly Delivery Sync'
+      'PI Planning Day 3'               → 'PI Planning'
+      'Sprint Review 2026-08-20'        → 'Sprint Review'
+      'Ad Hoc Discussion'               → 'Ad Hoc Discussion'
+    """
+    # Remove trailing date patterns: YYYY-MM-DD (with or without leading dash)
+    cleaned = re.sub(r'\s*(?:[-–]\s*)?\d{4}-\d{2}-\d{2}$', '', title.strip())
+    # Remove trailing MM/DD or MM/DD/YYYY (with or without leading dash)
+    cleaned = re.sub(r'\s*(?:[-–]\s*)?\d{1,2}/\d{1,2}(/\d{2,4})?$', '', cleaned)
+    # Remove trailing month-name day: Aug 20 etc.
+    cleaned = re.sub(r'\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}$', '', cleaned, flags=re.I)
+    # Remove trailing week/day/session numbers (with or without leading dash)
+    cleaned = re.sub(r'\s*(?:[-–]\s*)?(Week|Day|Session|Sprint|Episode|#)\s*\d+$', '', cleaned, flags=re.I)
+    # Remove trailing bare integers
+    cleaned = re.sub(r'\s*\d+$', '', cleaned)
+    return cleaned.strip() or title.strip()
+
+
+def _infer_meeting_type(title: str) -> str:
+    lower = (title or "").lower()
+    for kw, label in _MEETING_TYPE_KEYWORDS.items():
+        if kw in lower:
+            return label
+    return "Ad Hoc"
+
+
+_CADENCE_KEYWORDS = {
+    "weekly": "weekly",
+    "bi-weekly": "bi-weekly",
+    "biweekly": "bi-weekly",
+    "every two weeks": "bi-weekly",
+    "monthly": "monthly",
+}
+
+
+def _infer_cadence(title: str) -> str:
+    lower = (title or "").lower()
+    for kw, label in _CADENCE_KEYWORDS.items():
+        if kw in lower:
+            return label
+    return "ad-hoc"
+
+
+# ---------------------------------------------------------------------------
+# Action item bullet-line parser
+# ---------------------------------------------------------------------------
+
+_ACTION_ITEM_RE = re.compile(
+    r"^(?P<owner>[^:]+):\s*(?P<desc>.+?)(?:\s*[\(\[]\s*(?:due|by|target)?:?\s*(?P<due>[^\)\]]+)[\)\]])?$",
+    re.IGNORECASE,
+)
+
+# Owner validation — reject role names, slash-separated entries, and empty/placeholder values
+_BLOCKED_OWNERS = frozenset({
+    'presenter', 'facilitator', 'unknown', 'team', 'tbd', 'tbc', 'all', 'n/a',
+    'na', 'none', 'everyone', 'group', 'attendees', 'participants'
+})
+
+
+def _is_valid_owner(name: str) -> bool:
+    """Return True if name looks like a real person (not a role or placeholder)."""
+    if not name or len(name.strip()) < 2:
+        return False
+    n = name.strip().lower()
+    # Block role names and placeholders
+    if n in _BLOCKED_OWNERS:
+        return False
+    # Block slash-separated entries (multiple people or role/name combos)
+    if '/' in name:
+        return False
+    # Block entries that are purely role-like (no space in a short string)
+    if len(name.split()) == 1 and len(name) > 12:
+        return False  # Long single-word entries are likely roles/emails
+    return True
+
+
+def _parse_action_item_line(line: str) -> "dict | None":
+    """Parse 'Owner: description (due Date)' bullet line. Returns None if no description."""
+    m = _ACTION_ITEM_RE.match(line.strip())
+    if m and m.group("desc"):
+        due = shared_lib.parse_date_str(m.group("due")) if m.group("due") else None
+        owner = m.group("owner").strip() if m.group("owner") else None
+        if owner and not _is_valid_owner(owner):
+            owner = None
+        return {
+            "owner": owner,
+            "description": m.group("desc").strip(),
+            "due_date": due,
+        }
+    # Fallback: treat whole line as description, no owner/due
+    line = line.strip()
+    if line:
+        return {"owner": None, "description": line, "due_date": None}
+    return None
+
+
+# ---------------------------------------------------------------------------
+# OneNote HTML parser
+# ---------------------------------------------------------------------------
+
+class _OneNoteParser(HTMLParser):
+    """Extract structured fields from a OneNote HTML export."""
+
+    # Section heading names (case-insensitive) that we parse by heading
+    _SECTION_MAP = {
+        "key takeaways": "takeaways",
+        "takeaways": "takeaways",
+        "action items": "action_items",
+        "actions": "action_items",
+        "decisions": "decisions",
+        "risks": "risks",
+        "attendees": "attendees_heading",
+        "present": "attendees_heading",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self._title_text = []
+        self._in_title = False
+        self._in_heading = False
+        self._heading_level = 0
+        self._current_heading = []
+        self._current_section = None
+        self._current_li = []
+        self._in_li = False
+        self._in_table = False
+        self._in_td = False
+        self._current_row = []
+        self._current_td = []
+        self._table_rows = []
+        self._sections = {
+            "title": [],
+            "takeaways": [],
+            "action_items_raw": [],   # raw bullet lines
+            "action_items_table": [], # table rows
+            "decisions": [],
+            "risks": [],
+            "attendees": [],
+            "attendees_heading": [],
+        }
+        self._all_text = []
+        self._h1_texts = []
+        self._session_date_from_content = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self._in_title = True
+        elif tag in ("h1", "h2", "h3", "h4"):
+            self._in_heading = True
+            self._heading_level = int(tag[1])
+            self._current_heading = []
+        elif tag == "li":
+            self._in_li = True
+            self._current_li = []
+        elif tag == "table":
+            self._in_table = True
+            self._table_rows = []
+        elif tag == "tr":
+            self._current_row = []
+        elif tag in ("td", "th"):
+            self._in_td = True
+            self._current_td = []
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+            self._sections["title"].append("".join(self._title_text).strip())
+        elif tag in ("h1", "h2", "h3", "h4"):
+            heading_text = "".join(self._current_heading).strip()
+            if self._heading_level == 1:
+                self._h1_texts.append(heading_text)
+            section_key = self._SECTION_MAP.get(heading_text.lower())
+            # h1/h2 always set the section (including resetting to None for unknown sections).
+            # h3/h4 are sub-headings within a section — only update if they map to a known
+            # section key, otherwise inherit the parent section so <li> items aren't lost.
+            if self._heading_level <= 2 or section_key is not None:
+                self._current_section = section_key
+            self._in_heading = False
+        elif tag == "li":
+            li_text = "".join(self._current_li).strip()
+            self._in_li = False
+            if li_text:
+                self._all_text.append(li_text)
+                if self._current_section == "takeaways":
+                    self._sections["takeaways"].append(li_text)
+                elif self._current_section == "action_items":
+                    self._sections["action_items_raw"].append(li_text)
+                elif self._current_section == "decisions":
+                    self._sections["decisions"].append(li_text)
+                elif self._current_section == "risks":
+                    self._sections["risks"].append(li_text)
+                elif self._current_section in ("attendees_heading",):
+                    self._sections["attendees_heading"].append(li_text)
+        elif tag in ("td", "th"):
+            self._current_row.append("".join(self._current_td).strip())
+            self._in_td = False
+        elif tag == "tr":
+            if self._current_row:
+                self._table_rows.append(self._current_row)
+        elif tag == "table":
+            self._in_table = False
+            if self._current_section == "action_items":
+                self._sections["action_items_table"].extend(self._table_rows)
+
+    def handle_data(self, data):
+        text = data
+        if self._in_title:
+            self._title_text.append(text)
+        if self._in_heading:
+            self._current_heading.append(text)
+        if self._in_li:
+            self._current_li.append(text)
+        if self._in_td:
+            self._current_td.append(text)
+        stripped = text.strip()
+        if stripped:
+            self._all_text.append(stripped)
+
+    def result(self) -> dict:
+        # Title: prefer <title> tag, fall back to first <h1>
+        title_candidates = [t for t in self._sections["title"] if t]
+        title = title_candidates[0] if title_candidates else (self._h1_texts[0] if self._h1_texts else "")
+
+        # Date from title
+        session_date = _extract_date_from_title(title)
+
+        # Attendees: prefer heading-delimited list, fall back to "Attendees:" line in raw text
+        attendees = self._sections.get("attendees_heading", [])
+
+        # Action items: prefer table, fall back to bullet list
+        action_items = []
+        if self._sections["action_items_table"]:
+            # Table: first row may be header; look for Owner/Action/Due columns
+            rows = self._sections["action_items_table"]
+            if rows:
+                header = [c.lower() for c in rows[0]]
+                # Try to identify column indices
+                owner_idx = next((i for i, h in enumerate(header) if "owner" in h or "assigned" in h), None)
+                desc_idx = next((i for i, h in enumerate(header) if "action" in h or "item" in h or "description" in h or "task" in h), None)
+                due_idx = next((i for i, h in enumerate(header) if "due" in h or "date" in h or "target" in h), None)
+                data_rows = rows[1:] if owner_idx is not None or desc_idx is not None else rows
+                for row in data_rows:
+                    if not any(row):
+                        continue
+                    owner = row[owner_idx].strip() if owner_idx is not None and owner_idx < len(row) else ""
+                    desc = row[desc_idx].strip() if desc_idx is not None and desc_idx < len(row) else " | ".join(row)
+                    due = row[due_idx].strip() if due_idx is not None and due_idx < len(row) else None
+                    due_parsed = shared_lib.parse_date_str(due) if due else None
+                    if desc:
+                        action_items.append({"owner": owner or None, "description": desc, "due_date": due_parsed})
+        else:
+            # Bullet list: try "Owner: Description (due Date)" pattern
+            for line in self._sections["action_items_raw"]:
+                item = _parse_action_item_line(line)
+                if item:
+                    action_items.append(item)
+
+        return {
+            "session_title": title,
+            "session_date": session_date,
+            "attendees": attendees,
+            "takeaways": self._sections["takeaways"],
+            "action_items": action_items,
+            "decisions": self._sections["decisions"],
+            "risks": self._sections["risks"],
+            "raw_text": " ".join(self._all_text),
+        }
+
+
+# ---------------------------------------------------------------------------
+# Session parsing
+# ---------------------------------------------------------------------------
+
+def _parse_session(sr: SessionRaw) -> dict:
+    """Parse a SessionRaw into a canonical session dict."""
+    parser = _OneNoteParser()
+    parser.feed(sr.raw_html)
+    data = parser.result()
+
+    session_id = shared_lib.sha256_str(sr.raw_html)
+    session_date = (
+        data.get("session_date")
+        or _extract_date_from_title(data.get("session_title", ""))
+        or _extract_date_from_filename(sr.source_ref)
+    )
+
+    # Infer meeting_type, recurring_cadence, and series_key from title
+    session_title = data.get("session_title", "")
+
+    # Fallback to filename stem if no title was extracted from HTML
+    if not session_title:
+        stem = Path(sr.source_ref).stem if sr.source_ref else ""
+        # Strip common timestamp suffixes like _20260824, _v2, etc.
+        stem = re.sub(r'[_\s-]+\d{4,}.*$', '', stem).strip()
+        session_title = stem if stem else "Unknown Meeting"
+    meeting_type = _infer_meeting_type(session_title)
+    recurring_cadence = _infer_cadence(session_title)
+    series_key = _derive_series_key(session_title) if session_title else None
+
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    # Build action item list with IDs
+    action_items = []
+    for ai in data.get("action_items", []):
+        owner = (ai.get("owner") or "").strip()
+        description = (ai.get("description") or "").strip()
+        if not description:
+            continue
+        identity_key = _action_item_identity_key(owner, description)
+        ai_id = shared_lib.sha256_str(identity_key)
+        action_items.append({
+            "id": ai_id,
+            "identity_key": identity_key,
+            "session_id": session_id,
+            "owner": owner or None,
+            "description": description,
+            "due_date": ai.get("due_date"),
+            "status": "open",
+            "inferred_priority": None,
+            "confidence": None,
+            "recurrence_count": 1,
+            "first_seen_date": session_date,
+            "last_seen_date": session_date,
+            "linked_jira_key": None,
+            "linked_ss_row_id": None,
+        })
+
+    return {
+        "id": session_id,
+        "source_ref": sr.source_ref,
+        "session_title": session_title,
+        "session_date": session_date,
+        "meeting_type": meeting_type,
+        "recurring_cadence": recurring_cadence,
+        "series_key": series_key,
+        "attendees": json.dumps(data.get("attendees", [])),
+        "attendees_normalized": None,   # Stage 2 fills this
+        "takeaways": json.dumps(data.get("takeaways", [])),
+        "decisions": json.dumps(data.get("decisions", [])),
+        "risks": json.dumps(data.get("risks", [])),
+        "ai_themes": None,              # Stage 2 fills this
+        "raw_text": data.get("raw_text", ""),
+        "brief_text": None,             # Stage 3 fills this
+        "brief_fingerprint": None,
+        "brief_generated_at": None,
+        "extracted_at": None,           # Stage 2 fills this — MUST stay None here
+        "ingested_at": now_iso,
+        "action_items": action_items,   # local key, not a DB column
+    }
+
+
+# ---------------------------------------------------------------------------
+# DB upsert
+# ---------------------------------------------------------------------------
+
+def _upsert_session(conn, session: dict) -> bool:
+    """Upsert session and its action items. Returns True if content changed."""
+    existing = conn.execute(
+        "SELECT id FROM meeting_session WHERE id = ?", (session["id"],)
+    ).fetchone()
+
+    conn.execute(
+        """
+        INSERT INTO meeting_session
+            (id, source_ref, session_title, session_date, meeting_type, recurring_cadence,
+             series_key, attendees, attendees_normalized, takeaways, decisions, risks,
+             ai_themes, raw_text, brief_text, brief_fingerprint, brief_generated_at,
+             ingested_at, extracted_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET
+            source_ref=excluded.source_ref,
+            session_title=excluded.session_title,
+            session_date=excluded.session_date,
+            meeting_type=excluded.meeting_type,
+            recurring_cadence=excluded.recurring_cadence,
+            series_key=excluded.series_key,
+            attendees=excluded.attendees,
+            takeaways=excluded.takeaways,
+            decisions=excluded.decisions,
+            risks=excluded.risks,
+            raw_text=excluded.raw_text,
+            ingested_at=excluded.ingested_at
+        """,
+        (
+            session["id"], session["source_ref"], session["session_title"],
+            session["session_date"], session["meeting_type"], session["recurring_cadence"],
+            session["series_key"],
+            session["attendees"], session["attendees_normalized"],
+            session["takeaways"], session["decisions"], session["risks"],
+            session["ai_themes"], session["raw_text"],
+            session["brief_text"], session["brief_fingerprint"], session["brief_generated_at"],
+            session["ingested_at"], session["extracted_at"],
+        ),
+    )
+
+    # Upsert action items
+    for ai in session["action_items"]:
+        existing_ai = conn.execute(
+            "SELECT id FROM meeting_action_item WHERE identity_key = ?",
+            (ai["identity_key"],),
+        ).fetchone()
+        if existing_ai:
+            action_item_id = existing_ai[0]
+            conn.execute(
+                """
+                UPDATE meeting_action_item
+                SET owner = ?,
+                    description = ?,
+                    due_date = COALESCE(?, due_date)
+                WHERE id = ?
+                """,
+                (ai["owner"], ai["description"], ai["due_date"], action_item_id),
+            )
+        else:
+            action_item_id = ai["id"]
+            conn.execute(
+                """
+                INSERT INTO meeting_action_item
+                    (id, identity_key, owner, description, due_date, status,
+                     inferred_priority, confidence, recurrence_count,
+                     first_seen_date, last_seen_date, linked_jira_key, linked_ss_row_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    action_item_id, ai["identity_key"], ai["owner"], ai["description"],
+                    ai["due_date"], ai["status"], ai["inferred_priority"], ai["confidence"],
+                    ai["recurrence_count"], ai["first_seen_date"], ai["last_seen_date"],
+                    ai["linked_jira_key"], ai["linked_ss_row_id"],
+                ),
+            )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO meeting_action_item_session (action_item_id, session_id)
+            VALUES (?, ?)
+            """,
+            (action_item_id, session["id"]),
+        )
+        rollup = conn.execute(
+            """
+            SELECT COUNT(DISTINCT ms.id), MIN(ms.session_date), MAX(ms.session_date)
+            FROM meeting_action_item_session mais
+            JOIN meeting_session ms ON ms.id = mais.session_id
+            WHERE mais.action_item_id = ?
+            """,
+            (action_item_id,),
+        ).fetchone()
+        conn.execute(
+            """
+            UPDATE meeting_action_item
+            SET recurrence_count = ?,
+                first_seen_date = ?,
+                last_seen_date = ?
+            WHERE id = ?
+            """,
+            (
+                rollup[0] or 0,
+                rollup[1],
+                rollup[2],
+                action_item_id,
+            ),
+        )
+    conn.commit()
+    return existing is None  # True = new row
+
+
+# ---------------------------------------------------------------------------
+# Consumer CSV output
+# ---------------------------------------------------------------------------
+
+def _write_consumer_csvs(sessions: list, mm_root: Path, config: dict) -> None:
+    """Write consumer CSVs to outputs/consumer/."""
+    consumer_dir = mm_root / config["outputs"]["consumer_dir"]
+    consumer_dir.mkdir(parents=True, exist_ok=True)
+
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    sessions_file = consumer_dir / f"{config['outputs']['sessions_file']}_{stamp}.csv"
+    actions_file = consumer_dir / f"{config['outputs']['action_items_file']}_{stamp}.csv"
+
+    session_fields = [
+        "id", "source_ref", "session_title", "session_date", "meeting_type",
+        "recurring_cadence", "ingested_at",
+    ]
+    with open(sessions_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=session_fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(sessions)
+
+    action_fields = [
+        "id", "session_id", "owner", "description", "due_date",
+        "status", "first_seen_date", "last_seen_date", "recurrence_count",
+    ]
+    all_actions = [ai for s in sessions for ai in s["action_items"]]
+    with open(actions_file, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=action_fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(all_actions)
+
+    print(f"[{SCRIPT_NAME}] Wrote {sessions_file.name} ({len(sessions)} rows)", flush=True)
+    print(f"[{SCRIPT_NAME}] Wrote {actions_file.name} ({len(all_actions)} rows)", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Ingest OneNote HTML meeting minutes into SQLite.")
+    parser.add_argument("--root", help="Path to Reporting/ directory")
+    parser.add_argument("--dry-run", action="store_true", help="Parse and report without writing to DB")
+    args = parser.parse_args()
+
+    reporting_root = Path(args.root) if args.root else _REPORTING_ROOT
+    mm_root = reporting_root / "meeting_minutes"
+    inputs_dir = mm_root / "inputs"
+    config_path = mm_root / "config" / "meeting_minutes_config.json"
+
+    config = shared_lib.load_json_config(str(config_path))
+
+    sessions_raw = fetch_sessions(inputs_dir, config)
+    if not sessions_raw:
+        print(f"[{SCRIPT_NAME}] WARNING: No HTML files found in {inputs_dir}", flush=True)
+        return 2
+
+    parsed = [_parse_session(sr) for sr in sessions_raw]
+    print(f"[{SCRIPT_NAME}] Parsed {len(parsed)} session(s)", flush=True)
+
+    if args.dry_run:
+        for s in parsed:
+            print(
+                f"[{SCRIPT_NAME}] DRY-RUN: {s['session_date']} — {s['session_title']} "
+                f"({len(s['action_items'])} actions)",
+                flush=True,
+            )
+        return 0
+
+    db_path = str(reporting_root / "shared" / "db" / "reporting.db")
+    os.makedirs(str(reporting_root / "shared" / "db"), exist_ok=True)
+    conn = None
+    conn = shared_lib.open_db_with_migrations(db_path, str(reporting_root))
+    try:
+        inserted, skipped = 0, 0
+        for session in parsed:
+            changed = _upsert_session(conn, session)
+            if changed:
+                inserted += 1
+            else:
+                skipped += 1
+        print(f"[{SCRIPT_NAME}] Upserted {inserted} session(s), {skipped} unchanged", flush=True)
+        _write_consumer_csvs(parsed, mm_root, config)
+        return 0
+    except Exception as e:
+        print(f"[{SCRIPT_NAME}] ERROR: {e}", flush=True)
+        return 1
+    finally:
+        if conn:
+            conn.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

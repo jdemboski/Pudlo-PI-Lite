@@ -1,0 +1,581 @@
+{
+  "_comment": "PI Enablement Lite â€” Pipeline orchestrator configuration. Edit 'enabled' and 'args' to control each step. Do not edit 'id' values â€” they are used by --run/--skip CLI flags.",
+  "version": "2.8.3",
+  "_changelog": {
+    "2.8.3": "GH-03: B8 resolved. Meeting Minutes action items now use session-agnostic identity plus a session junction table, so reruns are idempotent and Pattern A recurrence can be re-enabled safely. Also re-number steps so Meeting Minutes stages are enabled with deterministic ordering.",
+    "2.8.2": "GH-02: make orchestrator step ordering deterministic again by removing duplicate order values among enabled steps after the pre-GitHub hardening pass.",
+    "2.8.1": "GH-01: pre-GitHub hardening. Temporarily disable meeting_minutes_ingest/extract/brief until B8 recurrence tracking is fixed; current session-bound action-item IDs inflate recurrence_count on rerun and can create false cross-session signals.",
+    "2.8.0": "STALE-1: structural_findings step added (order 14, depends_on exec_report). Runs generate_structural_findings.py on every pipeline run so intelligence_latest.json generated_at always matches data freshness. Script also clears stale date-anchored AI sections (key_changes_from_yesterday, analysis_scope) when regenerating for a new day.",
+    "2.6.0": "AI-22: ai_cost_summary added as orchestrator step (order 21, depends_on platform_hub). signal_exit_codes [2] surfaces projected spend >= monthly_budget_usd ceiling as a pipeline SIGNAL. insights moved to order 22.",
+    "2.5.0": "OPS-1: IPP Hygiene Console. ss_hygiene (order 8) detects 8 hygiene checks on ss_ipp_row_current (missing owner, missing dates, blank status, stale updates, orphaned/duplicate rows, unflagged overdue, pending-archive) into the new ipp_hygiene_finding table (migration 0006) and two consumer CSVs. ss_hygiene_pov (order 8, depends on ss_hygiene) drafts a cached, tentative AI point-of-view per finding via the new 'ipp_hygiene_pov' ai_models.json task (Haiku). Human approve/reject workflow lives in platform_server.py (ipp_hygiene_routing_decision table + /api/hygiene/* endpoints) and the new Artifacts â†’ IPP Hygiene view in the SPA â€” nothing is auto-routed.",
+    "2.4.0": "PH-01: Platform Hub (platform_hub.py) added as final step (order 21). Generates platform_hub.html at Reporting root â€” single-entry-point cockpit with KPI bar, release chips, CCB brief inventory, quick-launch commands, and links to all HTML outputs. Also adds run_ccb.ps1 (CCB pipeline launcher) and launch.ps1 (interactive menu launcher).",
+    "2.3.0": "SN-01/02: Sentinel auto-remediation. Sentinel moved to order 6 (before qualify) so fixes propagate through all downstream steps. ORPHANED_MAPPING findings with â‰¥80% confidence candidate are auto-fixed in DB + JSON + mapping_change_log. signal_drift suppresses phantom alerts for mapping-corrected releases. Dashboard shows amber remediation banner. Exit 0 when all CRITICALs auto-remediated; exit 1 only for unresolved. New migration 0004_mapping_change_log.sql. sync_all_from_json() added to release_normalizer.",
+    "2.2.0": "TR-02: Release Health Dashboard now loads qualification_trend and signal_drift consumer CSVs. Adds Î” Trend column (change_pts from snapshot history), drift alert banner (CRITICAL/WARNING), and ðŸ”´/ðŸŸ¡ drift badges per row. Drift KPI card added. Backward-compatible â€” dashboard renders correctly on day 1 when trend/drift CSVs are absent.",
+    "2.1.0": "Added signal_drift step (TR-03). Compares two most-recent qualification snapshots, emits signal_drift CSV (CRITICAL/WARNING/INFO), exits 2 on CRITICAL drifts for pipeline gating.",
+    "2.0.0": "Added snapshot_history step (TR-01). Daily qualification and readiness history snapshots; upserts into DB, exports long-format history and wide-pivot trend CSVs.",
+    "1.9.0": "Added insights step (EX-04). On-demand Claude bullet-list insights from qualification signals; disabled by default, run per-question with --run insights --question <id>.",
+    "1.8.0": "Added orch_ui step (EX-03). Self-contained HTML orchestrator dashboard with run history, step statuses, duration bars, and copy-ready run commands.",
+    "1.7.0": "Added release_dashboard step (EX-02). Interactive self-contained HTML dashboard with sortable qualification table, signal badges, and drill-down detail; enabled by default.",
+    "1.6.0": "Added excel_workbook step (EX-01). Unified stakeholder .xlsx with 11 data sheets from all three sources; enabled by default, runs after exec_report.",
+    "1.5.0": "Added narrative_audit step (IN-05). Adversarial fact-checker for exec_report narrative; disabled by default, run on demand.",
+    "1.4.0": "Added config consistency sentinel (IN-03). Cross-file reference validation now runs at pipeline startup. New CLI flags: --no-sentinel, --strict-config.",
+    "1.3.0": "Added gate_after checkpoints on ss_pipeline (post-ingest) and qualify (post-qualify). Added parallel_waves and no_gate support.",
+    "1.2.0": "Added parallel_waves flag. Wave-based parallel execution for independent steps.",
+    "1.1.0": "Added meeting_intake (step 1), sentinel (step 12), release_hub (step 15). Fixed ss_owner_risk order conflict (was 5, now 7). All steps renumbered for consistency.",
+    "1.0.0": "Initial release â€” 11-step pipeline.",
+    "2.6.1": "Wire ANTHROPIC_API_KEY .env to all AI steps via shared env_file path.",
+    "2.6.2": "Move ANTHROPIC_API_KEY to Reporting/.env (platform root). AI steps now use env_file: .env. Smartsheet steps retain their engagement-scoped .env.",
+    "2.7.0": "HR-01: Program Health Report generation added as step order 23. Bi-weekly AI-authored HTML/JSON from IPP milestones, JIRA RAIDs, meeting notes. signal_exit_codes [2] when gated fields need human review."
+  },
+  "_parallel_waves_doc": "Set to true to permanently enable parallel execution of independent steps. Can also be enabled per-run with the --parallel CLI flag. Default false for safety.",
+  "parallel_waves": false,
+  "_template_vars": {
+    "REPORTING_ROOT": "Absolute path to Reporting/ â€” injected at runtime by the orchestrator.",
+    "JIRA_ROOT": "Expands to {{REPORTING_ROOT}}/JIRA",
+    "SS_ROOT": "Expands to {{REPORTING_ROOT}}/Smartsheet",
+    "EXEC_REPORT_ROOT": "Expands to {{REPORTING_ROOT}}/exec_report"
+  },
+  "steps": [
+    {
+      "id": "meeting_minutes_ingest",
+      "label": "Meeting Minutes â€” Ingest",
+      "enabled": true,
+      "order": 1,
+      "script": "meeting_minutes/scripts/meeting_minutes_ingest.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [],
+      "_notes": "Stage 1: parse OneNote HTML exports from meeting_minutes/inputs/ into SQLite. Session-agnostic recurrence tracking is now handled via meeting_action_item_session, so reruns remain idempotent."
+    },
+    {
+      "id": "meeting_minutes_extract",
+      "label": "Meeting Minutes â€” AI Extract",
+      "enabled": true,
+      "order": 2,
+      "script": "meeting_minutes/scripts/meeting_minutes_extract.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "meeting_minutes_ingest"
+      ],
+      "_notes": "Stage 2: Haiku AI extraction of structured fields (themes, meeting type, action item priorities)."
+    },
+    {
+      "id": "meeting_minutes_brief",
+      "label": "Meeting Minutes â€” Brief & Patterns",
+      "enabled": true,
+      "order": 3,
+      "script": "meeting_minutes/scripts/meeting_minutes_brief.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "meeting_minutes_extract"
+      ],
+      "_notes": "Stage 3: Sonnet executive briefs per session + Haiku cross-session pattern detection + delivery data linking to JIRA/Smartsheet."
+    },
+    {
+      "id": "jira",
+      "label": "JIRA Pipeline",
+      "enabled": true,
+      "order": 4,
+      "script": "JIRA/scripts/jira_pipeline.py",
+      "args": [
+        "--root",
+        "{{JIRA_ROOT}}",
+        "--mode",
+        "ingest",
+        "--config",
+        "{{JIRA_ROOT}}/config/profiles/jira_pipeline_config_sw_bios.json"
+      ],
+      "env_file": "",
+      "depends_on": [],
+      "_notes": "Ingests JIRA CSV extracts already present in JIRA/Extracts/ into reporting.db. Explicitly uses the sw_bios profile (client=SW, account=BIOS) to prevent duplicate ingestion under default_client/default_account."
+    },
+    {
+      "id": "ss_extract",
+      "label": "Smartsheet API Extract",
+      "enabled": true,
+      "order": 5,
+      "script": "Smartsheet/scripts/ss_api_extract.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}",
+        "--run-type",
+        "full"
+      ],
+      "env_file": ".env",
+      "depends_on": [],
+      "_notes": "Requires SMARTSHEET_API_TOKEN and SMARTSHEET_SHEET_ID in env_file. Set enabled=false to skip the live API pull and rely on an existing extract."
+    },
+    {
+      "id": "ss_pipeline",
+      "label": "Smartsheet Pipeline (IPP Ingest)",
+      "enabled": true,
+      "order": 6,
+      "script": "Smartsheet/scripts/ss_pipeline.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}",
+        "--mode",
+        "ingest"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_extract"
+      ],
+      "gate_after": true,
+      "_gate_note": "POST-INGEST GATE: pauses after both JIRA and Smartsheet data are loaded. Review ingest counts before qualification begins.",
+      "_notes": "Picks up the latest extract CSV and upserts into ss_ipp_row_current. Skipped automatically if ss_extract failed."
+    },
+    {
+      "id": "cs_jira_enrichment",
+      "label": "JIRA Cross-Source Enrichment",
+      "enabled": true,
+      "order": 7,
+      "script": "cross_source/scripts/cs_jira_enrichment.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--jira-client",
+        "SW",
+        "--jira-account",
+        "BIOS"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "jira",
+        "ss_pipeline"
+      ],
+      "_notes": "Normalises JIRA fix_versions into issue_fix_version table (one row per issue Ã— fix_version, multi-release flagged). Builds cs_jira_release_pressure aggregating Features, Bugs, CRs, and RAID against each IPP release."
+    },
+    {
+      "id": "sentinel",
+      "label": "Release Sentinel",
+      "enabled": true,
+      "order": 8,
+      "script": "exec_report/scripts/release_sentinel.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "cs_jira_enrichment"
+      ],
+      "_notes": "Detects JIRA fix version drift (renames, unclaimed versions, naming shifts, stale overrides). Auto-remediates ORPHANED_MAPPING findings with â‰¥80% similarity confidence: updates DB + JSON + mapping_change_log. Writes sentinel_remediation.json (dashboard amber banner source) and release_drift_warnings.json (release_hub input). Moved to order 6 (before qualify) so mapping corrections propagate into all downstream steps in the same run. Exit 0 when all CRITICALs auto-remediated; exit 1 only when unresolved CRITICALs remain."
+    },
+    {
+      "id": "ss_momentum",
+      "label": "Release Momentum Tracking",
+      "enabled": true,
+      "order": 9,
+      "script": "Smartsheet/scripts/ss_momentum.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_pipeline"
+      ],
+      "_notes": "Computes week-over-week velocity (delta in completion %) per release and milestone by comparing the current batch against the prior batch. Outputs ss_ipp_release_momentum and ss_ipp_milestone_velocity CSVs. Requires at least 2 batches for delta; first run will show no_prior_data trend."
+    },
+    {
+      "id": "ss_owner_risk",
+      "label": "Owner Workload & Concentration Risk",
+      "enabled": true,
+      "order": 10,
+      "script": "Smartsheet/scripts/ss_owner_risk.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}",
+        "--concentration-threshold",
+        "25"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_pipeline"
+      ],
+      "_notes": "Computes active milestone/subtask counts per owner per release (workload) and flags owners holding >= 25% of a release's active milestones (concentration risk). Outputs ss_ipp_owner_workload and ss_ipp_concentration_risk CSVs."
+    },
+    {
+      "id": "ss_hygiene",
+      "label": "IPP Hygiene Detection",
+      "enabled": true,
+      "order": 11,
+      "script": "Smartsheet/scripts/ss_hygiene.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_pipeline"
+      ],
+      "signal_exit_codes": [
+        2
+      ],
+      "_notes": "OPS-1: detects 8 IPP data-quality checks (missing owner, missing dates, blank status, stale update, orphaned row, duplicate activity, overdue-unflagged, pending-archive) grouped into themes for routing. Upserts ipp_hygiene_finding (migration 0006_ipp_hygiene.sql), prunes findings that no longer reproduce, and outputs ss_ipp_hygiene_findings + ss_ipp_hygiene_theme_summary CSVs. Exit 2 if any HIGH severity finding is open â€” treated as SIGNAL (not FAILED) by the orchestrator."
+    },
+    {
+      "id": "ss_hygiene_pov",
+      "label": "IPP Hygiene AI Point-of-View",
+      "enabled": false,
+      "order": 12,
+      "script": "Smartsheet/scripts/ss_hygiene_pov.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "ss_hygiene"
+      ],
+      "_notes": "OPS-1: drafts a short, tentative AI point-of-view per open hygiene finding lacking a fingerprint-matching one â€” never asserted as fact, always framed as something for the owner to validate. Cached by (check_type, description, row_id) fingerprint; only regenerates on data change or --force. Uses ai_models.json 'ipp_hygiene_pov' task (Haiku by default). Approve/reject of routing happens in platform_server.py, not here."
+    },
+    {
+      "id": "qualify",
+      "label": "Cross-Source Qualification",
+      "enabled": true,
+      "order": 13,
+      "script": "cross_source/scripts/qualify_progress.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "cs_jira_enrichment",
+        "ss_pipeline",
+        "sentinel"
+      ],
+      "gate_after": true,
+      "_gate_note": "POST-QUALIFY GATE: pauses after the qualification engine runs. Review cross-source signals and gap analysis before AI brief generation starts.",
+      "_notes": "Compares IPP milestone completion % against JIRA fix-version done % per release. Depends on cs_jira_enrichment having populated issue_fix_version. Also depends on sentinel (order 6) so that any auto-remediated mapping corrections are in DB before the qualification join runs."
+    },
+    {
+      "id": "snapshot_history",
+      "label": "Qualification Trend Snapshot",
+      "enabled": true,
+      "order": 14,
+      "script": "cross_source/scripts/snapshot_history.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "qualify"
+      ],
+      "_notes": "Upserts today's qualification and readiness figures into qualification_history and readiness_history tables in reporting.db (one row per release, idempotent). Exports qualification_history_YYYYMMDD.csv (long-format, last 90 days) and qualification_trend_YYYYMMDD.csv (wide pivot, last 8 run dates showing ipp_completion_pct + change_pts). Runs immediately after qualify â€” the trend CSVs are then available to excel_workbook and release_dashboard in the same run. Pass --dry-run to preview row counts without writing."
+    },
+    {
+      "id": "signal_drift",
+      "label": "Signal Drift Detector",
+      "enabled": true,
+      "order": 15,
+      "script": "cross_source/scripts/signal_drift.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "snapshot_history"
+      ],
+      "signal_exit_codes": [
+        2
+      ],
+      "_notes": "Compares the two most recent qualification snapshots in reporting.db and emits signal_drift_YYYYMMDD.csv listing releases that changed signal or dropped â‰¥5 pts in IPP completion. Drift records are classified CRITICAL (landed on significant_gap, or â‰¥10pt drop) / WARNING / INFO. Automatically suppresses phantom drift alerts for releases whose mapping was corrected by the sentinel in the same comparison window (reads mapping_change_log). Exits with code 2 if any CRITICAL drifts are found â€” treated as SIGNAL (not FAILED) by the orchestrator. Gracefully skips when fewer than 2 snapshots exist (day-1 safe). Pass --pct-threshold to change the regression sensitivity."
+    },
+    {
+      "id": "gap_review",
+      "label": "Gap Confirmation Packet",
+      "enabled": false,
+      "order": 16,
+      "script": "cross_source/scripts/gap_review.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--signals",
+        "significant_gap"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "qualify"
+      ],
+      "_notes": "Generates gap_review_summary and gap_review_milestones CSVs for team sign-off. Disabled by default â€” run on demand: .\\run_pipeline.ps1 -Run gap_review. Add ipp_ahead,jira_ahead to --signals to widen scope."
+    },
+    {
+      "id": "ss_implicit_risk",
+      "label": "Implicit Risk Detection",
+      "enabled": true,
+      "order": 17,
+      "script": "Smartsheet/scripts/ss_implicit_risk.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_momentum"
+      ],
+      "_notes": "Detects risks implied by IPP data structure: status-child disagreements, stalled In Progress milestones, predecessor blocks, flat active releases, and At Risk clusters. Outputs ss_ipp_implicit_risk CSV."
+    },
+    {
+      "id": "ss_brief",
+      "label": "Pre-Call Delivery Brief",
+      "enabled": true,
+      "order": 18,
+      "script": "Smartsheet/scripts/ss_brief.py",
+      "args": [
+        "--root",
+        "{{SS_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "ss_implicit_risk"
+      ],
+      "_notes": "Generates a structured Markdown brief for the weekly IPP review call. Focus items (decision-requiring) and watch items (awareness) are ranked by severity. Latest brief always available at outputs/briefs/ss_brief_latest_*.md."
+    },
+    {
+      "id": "exec_report",
+      "label": "Executive Intelligence Report",
+      "enabled": true,
+      "order": 19,
+      "script": "exec_report/scripts/exec_report.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--narrative"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "ss_brief",
+        "qualify",
+        "cs_jira_enrichment"
+      ],
+      "_notes": "Consumer-only step. Reads existing consumer CSVs from SS, JIRA, and cross_source pipelines and assembles an executive HTML report + JSON payload. Safe to re-run at any time against existing data. Pass --narrative to enable AI prose synthesis (requires ANTHROPIC_API_KEY or claude CLI). Outputs to exec_report/outputs/reports/."
+    },
+    {
+      "id": "program_ops_brief",
+      "label": "Program Ops Narration",
+      "enabled": true,
+      "order": 20,
+      "script": "program_ops/scripts/program_ops_brief.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "ss_brief",
+        "qualify",
+        "cs_jira_enrichment"
+      ],
+      "_notes": "Assembles per-release delivery signal digests and generates Program Ops narration via Claude. Writes to program_ops_narration table and program_ops/outputs/program_ops_payload_latest.json. Degrades to bullet-list if ANTHROPIC_API_KEY not set."
+    },
+    {
+      "id": "structural_findings",
+      "label": "Intelligence Structural Findings",
+      "enabled": true,
+      "order": 21,
+      "script": "exec_report/scripts/generate_structural_findings.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "depends_on": [
+        "exec_report"
+      ],
+      "_notes": "Regenerates the structural (deterministic) sections of intelligence_latest.json from live DB and consumer CSVs: key_findings, key_things_to_know, recommended_actions, kpi_context, overall_verdict, overall_color, generated_at. Merges into the existing file, preserving AI-only sections (release_blurbs, release_narratives). Clears date-anchored AI sections (key_changes_from_yesterday, analysis_scope) when the existing brief is from a prior day."
+    },
+    {
+      "id": "release_report",
+      "label": "Per-Release Status Pages",
+      "enabled": true,
+      "order": 22,
+      "script": "exec_report/scripts/release_report.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--narrative"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "exec_report"
+      ],
+      "_notes": "Consumer-only step. Generates one HTML status page per active release combining IPP milestone health, JIRA delivery gap, feature pipeline stacked bar, pressure tiles, and milestone detail table. AI insight via Claude Haiku is cached by data fingerprint (SHA256) and only fires on data change. Pass --narrative to enable AI calls. Pass --release 'October 2026' to generate a single release."
+    },
+    {
+      "id": "release_hub",
+      "label": "Release Hub (Executive Dashboard)",
+      "enabled": true,
+      "order": 23,
+      "script": "exec_report/scripts/release_hub.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--narrative"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "release_report",
+        "sentinel"
+      ],
+      "_notes": "Terminal step. Generates the self-contained sidebar-navigation executive hub HTML. Reads release_drift_warnings.json from sentinel output and surfaces amber warning badges on affected release cards. Pass --narrative to enable AI prose (requires claude CLI in PATH). Output: exec_report/outputs/release_pages/release_hub_*_latest.html."
+    },
+    {
+      "id": "narrative_audit",
+      "label": "Narrative Fact-Checker",
+      "enabled": false,
+      "order": 24,
+      "script": "exec_report/scripts/narrative_auditor.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "exec_report"
+      ],
+      "_notes": "Adversarial fact-checker for exec_report narrative. Extracts every factual claim from the AI-generated executive summary and next-period focus, cross-references each against the structured payload data, and produces a narrative_audit.json verdict (VERIFIED / UNVERIFIED / CONTRADICTED per claim). Disabled by default â€” run on demand: .\\run_pipeline.ps1 -Run narrative_audit. Exits 1 if any CONTRADICTED claims are found (useful for CI gating). Pass --dry-run to inspect without calling Claude. Uses ai_models.json 'narrative_audit' task (Haiku by default; change to Sonnet for higher precision)."
+    },
+    {
+      "id": "excel_workbook",
+      "label": "Unified Stakeholder Workbook",
+      "enabled": true,
+      "order": 25,
+      "script": "excel_workbook/scripts/excel_workbook.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "qualify",
+        "exec_report"
+      ],
+      "_notes": "Consolidates key consumer CSVs from JIRA, Smartsheet/IPP, and cross-source qualification into a single styled .xlsx (11 data sheets + cover). Output: excel_workbook/outputs/pi_enablement_YYYYMMDD.xlsx. Safe to re-run at any time â€” each run produces a new dated file. Pass --output to override the destination path. Pass --dry-run to preview source CSV availability without writing."
+    },
+    {
+      "id": "release_dashboard",
+      "label": "Release Health Dashboard",
+      "enabled": true,
+      "order": 26,
+      "script": "release_dashboard/scripts/release_dashboard.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "qualify",
+        "excel_workbook"
+      ],
+      "_notes": "Generates a self-contained HTML dashboard (no server required) from the cross-source qualification and trend/drift consumer CSVs. Features: sortable table with Î” Trend column (IPP % change_pts), signal drift alert banner, ðŸ”´/ðŸŸ¡ drift badges per row, signal badges, IPP/JIRA progress bars, click-to-expand detail rows with at-risk milestones and drift detail, light/dark theme. Output: release_dashboard/outputs/release_dashboard_YYYYMMDD.html. Day-1 safe â€” renders correctly before snapshot_history has produced trend/drift CSVs."
+    },
+    {
+      "id": "orch_ui",
+      "label": "Orchestrator Web UI",
+      "enabled": true,
+      "order": 27,
+      "script": "orch_ui/scripts/orch_ui.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "release_dashboard"
+      ],
+      "_notes": "Terminal step. Reads all run_*.json logs from orchestrator/logs/ and generates a self-contained HTML dashboard (orch_ui/outputs/orch_ui.html) with step status cards, duration bars, run history sidebar, and copy-ready PowerShell run commands. Falls back to demo data when no real logs exist. Output is overwritten on each run (single fixed filename â€” always the latest). Open in any browser; no server required."
+    },
+    {
+      "id": "platform_hub",
+      "label": "Platform Hub (Cockpit)",
+      "enabled": true,
+      "order": 28,
+      "script": "platform_hub/scripts/platform_hub.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "orch_ui"
+      ],
+      "_notes": "Terminal step. Generates platform_hub.html at the Reporting root â€” the single-entry-point cockpit for the full solution. Surfaces KPIs from the latest exec_report payload, links to all HTML outputs (exec report, release hub, per-release pages, dashboard, orch UI), inventories all CCB brief runs with direct links, and provides ready-to-paste PowerShell commands for every common operation. Runs last so it reflects the complete run state. Output: Reporting/platform_hub.html."
+    },
+    {
+      "id": "ai_cost_summary",
+      "label": "AI Cost Summary",
+      "script": "shared/scripts/ai_cost_summary.py",
+      "order": 29,
+      "enabled": true,
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "platform_hub"
+      ],
+      "signal_exit_codes": [
+        2
+      ],
+      "_notes": "Generates AI token/cost HTML report and JSON payload from ai_cost_log. Writes shared/outputs/ai_cost_summary.{html,json}. Exit 2 if projected monthly spend >= monthly_budget_usd ceiling (treated as SIGNAL by orchestrator). Exit 0 when green or amber."
+    },
+    {
+      "id": "insights",
+      "label": "Release Health Insights (Claude)",
+      "enabled": true,
+      "order": 30,
+      "script": "insights/scripts/insights.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--all"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "qualify"
+      ],
+      "_notes": "On-demand Claude bullet-list summaries from qualification signals and related consumer CSVs. Disabled by default â€” run per-question: .\\run_pipeline.ps1 -Run insights -ExtraArgs '--question gap_summary'. Or run all five questions: .\\run_pipeline.ps1 -Run insights. Results cached by data fingerprint (SHA256); only calls Claude when the underlying data changes. Requires claude CLI in PATH or ANTHROPIC_API_KEY env var. Uses ai_models.json 'release_insights' task (Haiku by default). Pass --dry-run to see prompts without calling Claude. Pass --force to bypass cache. Question IDs: gap_summary, at_risk_focus, readiness_check, jira_hygiene, action_items."
+    },
+    {
+      "id": "health_report",
+      "label": "Program Health Report",
+      "enabled": true,
+      "order": 31,
+      "script": "health_report/scripts/health_report.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}",
+        "--cycle-check"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "ss_pipeline",
+        "jira",
+        "cs_jira_enrichment",
+        "qualify",
+        "meeting_minutes_brief"
+      ],
+      "gate_after": false,
+      "signal_exit_codes": [
+        2
+      ],
+      "_notes": "HR-01: Program Health Report. Checks cadence and generates a bi-weekly executive health report from JIRA, IPP, RAID, and meeting notes data. AI-authored sections via Claude Haiku/Sonnet. Exits 2 (SIGNAL) when gated fields need human review. Safe to run on every orchestrator cycle -- generates only when cadence says a new cycle is due."
+    }
+  ]
+}

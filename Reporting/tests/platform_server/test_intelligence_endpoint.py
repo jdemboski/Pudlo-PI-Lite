@@ -1,0 +1,331 @@
+"""Tests for POST /api/releases/intelligence and GET /api/data/release-narratives."""
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+# Ensure Reporting/ is on sys.path so platform_server imports work
+_REPORTING = Path(__file__).resolve().parent.parent.parent
+if str(_REPORTING) not in sys.path:
+    sys.path.insert(0, str(_REPORTING))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import platform_server as ps  # noqa: E402
+
+HUB_CACHE = {
+    "nov_2026_key": {
+        "release": "November 2026",
+        "health_code": "R",
+        "health_label": "At Risk",
+        "update": {
+            "at_risk": ["Training milestone stalled — no sub-task movement"],
+            "accomplished": ["Lot Yield foundation delivered"],
+            "actions": ["Escalate BDEV-64715 to PMO"],
+            "key_ask": "Escalate BDEV-64715 to PMO",
+        },
+        "raid_esc": 2,
+    }
+}
+
+MOCK_AI_RESPONSE = json.dumps({
+    "action_items": [
+        {
+            "severity": "critical",
+            "text": "PMO decision on BDEV-64715 required before UAT opens",
+            "owner": "PMO",
+            "deadline": "this week"
+        }
+    ],
+    "notable_changes": [
+        {
+            "text": "November training milestone shows no visible sub-task movement",
+            "impact": "high"
+        }
+    ]
+})
+
+
+def _make_root() -> Path:
+    return Path(tempfile.mkdtemp())
+
+
+def _setup_root(root: Path) -> None:
+    """Create minimum file structure platform_server expects."""
+    pages_dir = root / "exec_report" / "outputs" / "release_pages"
+    pages_dir.mkdir(parents=True)
+    (pages_dir / ".hub_cache.json").write_text(json.dumps(HUB_CACHE), encoding="utf-8")
+    # _INTELLIGENCE_REL = "exec_report/outputs/payloads/intelligence_latest.json"
+    intel_dir = root / "exec_report" / "outputs" / "payloads"
+    intel_dir.mkdir(parents=True, exist_ok=True)
+    intel = {
+        "release_narratives": {
+            "November 2026": {
+                "headline": "Test headline",
+                "at_risk_bullets": [],
+                "key_ask": None,
+            }
+        }
+    }
+    (intel_dir / "intelligence_latest.json").write_text(json.dumps(intel), encoding="utf-8")
+
+
+def _get_client(root: Path) -> TestClient:
+    """Create a TestClient via create_app so root is properly closed over."""
+    return TestClient(ps.create_app(root), raise_server_exceptions=False)
+
+
+def test_intelligence_endpoint_returns_action_items():
+    root = _make_root()
+    try:
+        _setup_root(root)
+        ps._intel_cache.clear()
+
+        mock_result = MagicMock()
+        mock_result.ok = True
+        mock_result.content = MOCK_AI_RESPONSE
+
+        with patch("platform_server.ai_call", return_value=mock_result):
+            client = _get_client(root)
+            resp = client.post(
+                "/api/releases/intelligence",
+                json={"focus": [], "signals": [], "question": None}
+            )
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "action_items" in body
+        assert "notable_changes" in body
+        assert "as_of" in body
+        assert isinstance(body["action_items"], list)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_intelligence_endpoint_empty_when_no_data():
+    root = _make_root()
+    try:
+        _setup_root(root)
+        ps._intel_cache.clear()
+
+        mock_result = MagicMock()
+        mock_result.ok = True
+        mock_result.content = json.dumps({"action_items": [], "notable_changes": []})
+
+        with patch("platform_server.ai_call", return_value=mock_result):
+            client = _get_client(root)
+            resp = client.post(
+                "/api/releases/intelligence",
+                json={"focus": [], "signals": [], "question": None}
+            )
+
+        assert resp.status_code == 200
+        assert resp.json()["action_items"] == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_intelligence_endpoint_cached_on_second_call():
+    root = _make_root()
+    try:
+        _setup_root(root)
+        ps._intel_cache.clear()
+
+        mock_result = MagicMock()
+        mock_result.ok = True
+        mock_result.content = MOCK_AI_RESPONSE
+
+        with patch("platform_server.ai_call", return_value=mock_result) as mock_ai:
+            client = _get_client(root)
+            client.post(
+                "/api/releases/intelligence",
+                json={"focus": [], "signals": [], "question": None}
+            )
+            resp2 = client.post(
+                "/api/releases/intelligence",
+                json={"focus": [], "signals": [], "question": None}
+            )
+
+        # Second call should be cached — ai_call called only once
+        assert mock_ai.call_count == 1
+        assert resp2.json().get("cached") is True
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_build_intel_context_flat_cache(tmp_path):
+    """_build_intel_context must find at_risk when cache uses flat structure (no 'update' nesting)."""
+    import json
+
+    cache = {
+        "nov_key": {
+            "release": "November 2026",
+            "health_code": "R",
+            "health_label": "At Risk",
+            "at_risk": ["Training milestone stalled for 14 days"],
+            "accomplished": ["Lot Yield foundation delivered"],
+            "key_ask": "Escalate BDEV-64715 to PMO",
+            "raid_esc": 1,
+        }
+    }
+    pages_dir = tmp_path / "exec_report" / "outputs" / "release_pages"
+    pages_dir.mkdir(parents=True)
+    (pages_dir / ".hub_cache.json").write_text(json.dumps(cache), encoding="utf-8")
+
+    import platform_server as ps
+    ctx = ps._build_intel_context(tmp_path, focus=[], signals=[])
+
+    assert "Training milestone" in ctx, f"at_risk text missing from context: {ctx}"
+    assert "November 2026" in ctx
+
+
+def test_release_narratives_endpoint():
+    root = _make_root()
+    try:
+        _setup_root(root)
+        ps._intel_cache.clear()
+
+        # The endpoint serves from _load_release_narratives which reads
+        # release_narratives_*_latest.json from release_pages dir.
+        pages_dir = root / "exec_report" / "outputs" / "release_pages"
+        narratives = {
+            "November 2026": {
+                "headline": "Test headline",
+                "at_risk_bullets": [],
+                "key_ask": None,
+            }
+        }
+        (pages_dir / "release_narratives_sw_bios_bios_ipp_latest.json").write_text(
+            json.dumps(narratives), encoding="utf-8"
+        )
+
+        client = _get_client(root)
+        resp = client.get("/api/data/release-narratives")
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "November 2026" in body
+        assert body["November 2026"]["headline"] == "Test headline"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_intelligence_endpoint_returns_visualizations(tmp_path):
+    """Intelligence endpoint must return visualizations dict keyed by release name."""
+    import json
+    from unittest.mock import MagicMock, patch
+
+    pages_dir = tmp_path / "exec_report" / "outputs" / "release_pages"
+    pages_dir.mkdir(parents=True)
+    cache = {
+        "nov": {
+            "release": "November 2026",
+            "health_code": "R",
+            "health_label": "At Risk",
+            "at_risk": ["Training stalled"],
+            "accomplished": [],
+            "key_ask": None,
+            "raid_esc": 0,
+        }
+    }
+    (pages_dir / ".hub_cache.json").write_text(json.dumps(cache), encoding="utf-8")
+    intel_dir = tmp_path / "exec_report" / "outputs"
+    intel_dir.mkdir(parents=True, exist_ok=True)
+    (intel_dir / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+
+    MOCK_RESPONSE = json.dumps({
+        "action_items": [],
+        "notable_changes": [],
+        "visualizations": {
+            "November 2026": {
+                "type": "milestone_strip",
+                "caption": "3 milestones remain before go-live",
+                "data": {
+                    "days_to_go": 68,
+                    "milestones": [
+                        {"label": "UAT", "days_remaining": 10, "status": "red"}
+                    ]
+                }
+            }
+        }
+    })
+
+    from fastapi.testclient import TestClient
+
+    import platform_server as ps
+    ps._intel_cache.clear()
+    app = ps.create_app(tmp_path)
+    client = TestClient(app)
+
+    mock_result = MagicMock()
+    mock_result.ok = True
+    mock_result.content = MOCK_RESPONSE
+
+    with patch("platform_server.ai_call", return_value=mock_result):
+        resp = client.post("/api/releases/intelligence",
+                           json={"focus": [], "signals": [], "question": None})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "visualizations" in body
+    assert "November 2026" in body["visualizations"]
+    viz = body["visualizations"]["November 2026"]
+    assert viz["type"] == "milestone_strip"
+    assert "caption" in viz
+    assert "data" in viz
+
+
+def test_read_velocity_history_returns_floats(tmp_path):
+    """_read_velocity_history must return list of floats from CSV, empty if no file."""
+    import csv
+
+    import platform_server as ps
+
+    result = ps._read_velocity_history(tmp_path, "November 2026")
+    assert result == []
+
+    consumer_dir = tmp_path / "cross_source" / "outputs" / "consumer"
+    consumer_dir.mkdir(parents=True)
+    csv_path = consumer_dir / "qualification_history_20260825.csv"
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["run_date", "ipp_release", "signal", "ipp_completion_pct",
+                    "jira_done_pct", "delta_pct", "ipp_at_risk"])
+        for i, pct in enumerate([60.0, 63.0, 67.0, 71.0, 74.0]):
+            w.writerow([f"2026-08-{20+i}", "November 2026", "significant_gap", pct, "", "", 0])
+
+    result = ps._read_velocity_history(tmp_path, "November 2026", n=5)
+    assert result == [60.0, 63.0, 67.0, 71.0, 74.0]
+
+
+def test_read_velocity_history_aggregates_across_files(tmp_path):
+    """_read_velocity_history must aggregate across multiple daily history files."""
+    import csv
+
+    import platform_server as ps
+
+    consumer_dir = tmp_path / "cross_source" / "outputs" / "consumer"
+    consumer_dir.mkdir(parents=True)
+
+    # File 1: 3 entries
+    csv1 = consumer_dir / "qualification_history_20260820.csv"
+    with open(csv1, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["run_date", "ipp_release", "signal", "ipp_completion_pct",
+                    "jira_done_pct", "delta_pct", "ipp_at_risk"])
+        for i, pct in enumerate([60.0, 62.0, 64.0]):
+            w.writerow([f"2026-08-{20+i}", "November 2026", "significant_gap", pct, "", "", 0])
+
+    # File 2: 2 more entries (different dates)
+    csv2 = consumer_dir / "qualification_history_20260823.csv"
+    with open(csv2, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["run_date", "ipp_release", "signal", "ipp_completion_pct",
+                    "jira_done_pct", "delta_pct", "ipp_at_risk"])
+        for i, pct in enumerate([66.0, 68.0]):
+            w.writerow([f"2026-08-{23+i}", "November 2026", "significant_gap", pct, "", "", 0])
+
+    result = ps._read_velocity_history(tmp_path, "November 2026", n=5)
+    assert result == [60.0, 62.0, 64.0, 66.0, 68.0], f"Expected aggregated points, got {result}"

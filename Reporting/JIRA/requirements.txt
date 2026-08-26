@@ -1,0 +1,10 @@
+# Runtime dependencies for the JIRA reporting pipeline (Reporting/JIRA).
+#
+# Everything else imported across scripts/*.py (argparse, csv, datetime, hashlib,
+# json, os, re, sqlite3, subprocess, urllib, zipfile, http.server, etc.) is Python
+# standard library and needs no separate install. openpyxl is the only third-party
+# dependency, used to build the Excel workbooks (dashboard, RAID/CR/Defect/Agile
+# recommendations, PM handoff).
+#
+# Tested against Python 3.12+ (see Dockerfile) through 3.14.
+openpyxl==3.1.5

@@ -1,0 +1,28 @@
+{
+  "version": "1.0.0",
+  "source": "meeting_minutes",
+  "inputs": {
+    "folder": "inputs",
+    "file_pattern": "*.html"
+  },
+  "outputs": {
+    "consumer_dir": "outputs/consumer",
+    "sessions_file": "meeting_sessions",
+    "action_items_file": "meeting_action_items"
+  },
+  "graph_api": {
+    "_comment": "Phase 2: populate these to enable live Graph API pull",
+    "enabled": false,
+    "tenant_env_var": "M365_TENANT",
+    "client_id_env_var": "M365_CLIENT_ID",
+    "notebook_id": "",
+    "section_filter": ""
+  },
+  "pattern_detection": {
+    "lookback_days": 90,
+    "recurrence_high_threshold": 3,
+    "recurrence_medium_threshold": 2,
+    "theme_frequency_min": 3,
+    "owner_accumulation_min": 5
+  }
+}

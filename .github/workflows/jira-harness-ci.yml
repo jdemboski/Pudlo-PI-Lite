@@ -1,0 +1,54 @@
+name: jira-harness-ci
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Reporting/JIRA/**"
+      - ".github/workflows/jira-harness-ci.yml"
+  pull_request:
+    paths:
+      - "Reporting/JIRA/**"
+      - ".github/workflows/jira-harness-ci.yml"
+
+jobs:
+  validate-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Reporting/JIRA
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime dependency
+        run: python -m pip install --upgrade pip openpyxl
+
+      - name: Compile check
+        run: python -m py_compile scripts\jira_shared.py scripts\jira_pipeline.py scripts\jira_api_extract.py scripts\build_team_dashboard_excel.py scripts\jira_harness.py scripts\run_characterization_checks.py
+
+      - name: Validate default config
+        run: python scripts\jira_pipeline.py --root . --config config\jira_pipeline_config.json --mode validate-config
+
+      - name: Validate via harness
+        run: python scripts\jira_harness.py validate --root . --config config\jira_pipeline_config.json
+
+      - name: Run characterization checks
+        run: python scripts\run_characterization_checks.py --root .
+
+      - name: Run persona QA
+        run: python scripts\run_qa_persona_checks.py --root . --client default_client --account default_account
+
+  build-image:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Reporting/JIRA
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t jira-delivery-intelligence .

@@ -1,0 +1,526 @@
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+xmlns:dt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882"
+xmlns="http://www.w3.org/TR/REC-html40">
+
+<head>
+<meta http-equiv=Content-Type content="text/html; charset=utf-8">
+<meta name=ProgId content=OneNote.File>
+<meta name=Generator content="Microsoft OneNote 15">
+<link id=Main-File rel=Main-File href="8-13%20BIOS%20Escalated%20RAID.htm">
+<link rel=File-List href="8-13%20BIOS%20Escalated%20RAID_files/filelist.xml">
+</head>
+
+<body lang=en-US style='font-family:Calibri;font-size:11.0pt'>
+
+<div style='direction:ltr;border-width:100%'>
+
+<div style='direction:ltr;margin-top:0in;margin-left:0in;width:6.6125in'>
+
+<div style='direction:ltr;margin-top:0in;margin-left:.2736in;width:3.368in'>
+
+<p style='margin:0in;font-family:"Calibri Light";font-size:20.0pt'><span
+lang=es-MX>8/13 </span><span lang=en-US>BIOS Escalated RAID</span></p>
+
+</div>
+
+<div style='direction:ltr;margin-top:.0423in;margin-left:.2736in;width:2.4076in'>
+
+<p style='margin:0in;font-family:Calibri;font-size:10.0pt;color:#767676'>Thursday,
+August 13, 2026</p>
+
+<p style='margin:0in;font-family:Calibri;font-size:10.0pt;color:#767676'>1:33
+PM</p>
+
+</div>
+
+<div style='direction:ltr;margin-top:.434in;margin-left:0in;width:6.6125in'>
+
+<ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:0in'>
+ <p style='margin-top:0pt;margin-bottom:7pt;color:black'><span
+ style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Meeting
+ Notes&nbsp;</span><span style='font-family:"Segoe UI";font-size:9.0pt;
+ background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt;color:black'><span
+ style='font-family:Arial;font-size:11.0pt'>BIOS Escalated RAID</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt;color:black'><span
+ style='font-family:Arial;font-size:11.0pt'>8/13/2026&nbsp;1:00-2:00&nbsp;PM ET</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt;color:black'><span
+ style='font-family:Arial;font-size:11.0pt'>Prepared for&nbsp;BIOS Program
+ Leadership,&nbsp;GBPOs,&nbsp;Product Directors, Deployment Hub Leads, BIOS PMO</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-left:.375in;margin-top:0pt;margin-bottom:7pt;font-family:
+ "Segoe UI";font-size:9.0pt;color:black' lang=es-MX><span style='background:
+ #C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:3pt;color:black'><span
+ style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Purpose:&nbsp;</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:3pt;color:black'><span
+ style='font-family:Arial;font-size:11.0pt'>The group will review
+ escalated&nbsp;</span><span style='text-decoration:underline;font-family:Arial;
+ font-size:11.0pt'>Program-level</span><span style='font-family:Arial;
+ font-size:11.0pt'>&nbsp;high priority&nbsp;RAID&nbsp;(P1&nbsp;and P2
+ level)&nbsp;and Change Request&nbsp;(Ready for CCB status)&nbsp;items to
+ either mitigate, resolve, or further escalate as seen applicable.&nbsp;</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:3pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:3pt;color:black'><span
+ style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Invite List:&nbsp;</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+  margin-bottom:0in'>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>BIOS Program
+      Leadership</span><span style='font-family:Arial;font-size:11.0pt'>&nbsp;(Brian
+      Yeager,&nbsp;Carl Cicerrella,&nbsp;John Myers, Farhan Mehta,&nbsp;Rahul
+      Desai)</span><span style='font-family:Arial;font-size:11.0pt;background:
+      #C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Product
+      Directors</span><span style='font-family:Arial;font-size:11.0pt'>&nbsp;(Geof
+      Kohler,&nbsp;Brad Henderson,&nbsp;Matt Johnson, Kyle Kriefall, Andria
+      Adya)</span><span style='font-family:Arial;font-size:11.0pt;background:
+      #C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Data,
+      IT/Digital Technology, Engineering Directors</span><span
+      style='font-family:Arial;font-size:11.0pt'>&nbsp;(Sean
+      Detwiler,&nbsp;Shaina Mancini, Sunil Setty, Vijay Nalam)</span><span
+      style='font-family:Arial;font-size:11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Deployment
+      Hub Leads</span><span style='font-family:Arial;font-size:11.0pt'>&nbsp;(Pete
+      Peterman, Tara Flowers, Noel Sackett)</span><span style='font-family:
+      Arial;font-size:11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>GBPOs</span><span
+      style='font-family:Arial;font-size:11.0pt'>&nbsp;(Carl
+      Cicerrella,&nbsp;Veronica Thornton, Rick Cullins, Jeff Galla, Kim Dean,
+      Paul Koch)&nbsp;</span><span style='font-family:Arial;font-size:11.0pt;
+      background:#C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>BIOS
+      Support&nbsp;</span><span style='font-family:Arial;font-size:11.0pt'>(Paul
+      Clevenstine, Brian Pudlo, Sindi Morsches)</span><span style='font-family:
+      Arial;font-size:11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt'>Test
+      Manager&nbsp;(</span><span style='font-family:Arial;font-size:11.0pt'>LJ
+      Arrington)</span><span style='font-family:Arial;font-size:11.0pt;
+      background:#C6C6C6'>&nbsp;</span></li>
+ </ul>
+ <p style='margin-top:0pt;margin-bottom:7pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt'><span style='font-weight:bold;
+ font-family:Arial;font-size:11.0pt;color:#4471C4'>HIGH-LEVEL TAKEAWAYS:</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;color:black;background:#C6C6C6'>&nbsp;</span></p>
+ <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+  margin-bottom:0in'>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-family:Arial;font-size:11.0pt'>This meeting
+      focused&nbsp;specifically&nbsp;on&nbsp;progress
+      updates&nbsp;for&nbsp;one&nbsp;Change Request&nbsp;and two connected P1
+      Risks.</span><span style='font-family:Arial;font-size:11.0pt;background:
+      #C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-style:italic;font-family:Arial;font-size:11.0pt'>Please
+      continue to support each other&nbsp;and&nbsp;collaborate&nbsp;as we work
+      to meet deadlines, keeping in
+      mind&nbsp;our&nbsp;ultimate&nbsp;goal—getting&nbsp;quality product to our
+      customers on time.</span><span style='font-family:Arial;font-size:11.0pt;
+      background:#C6C6C6'>&nbsp;</span></li>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+      style='font-style:italic;font-family:Arial;font-size:11.0pt'>Please be
+      mindful to address RAID/CR items at the&nbsp;appropriate level. The
+      Escalated RAID meeting will be reserved for items with a potential
+      leadership ask, ‘Ready for CCB’ CRs,&nbsp;and/or&nbsp;topics
+      that&nbsp;have significant impact at a program-level.&nbsp;</span><span
+      style='font-family:Arial;font-size:11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+  <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+   margin-bottom:0in'>
+   <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+       style='font-weight:bold;font-style:italic;font-family:Arial;font-size:
+       11.0pt;color:black'>Dashboard for Program-level Escalated RAID/CRs&nbsp;</span><a
+       href="https://shw-agile.atlassian.net/jira/dashboards/20769"><span
+       style='font-style:italic;font-family:Arial;font-size:11.0pt'>Click Here</span></a><span
+       style='font-family:WordVisiCarriageReturn_MSFontSe;font-size:11.0pt;
+       color:black'>&nbsp;<br />
+              </span><span style='font-family:Arial;font-size:11.0pt;
+       color:black;background:#C6C6C6'>&nbsp;</span></li>
+  </ul>
+ </ul>
+ <p style='margin-top:0pt;margin-bottom:7pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt'><span style='font-weight:bold;
+ font-family:Arial;font-size:11.0pt;color:#4471C4'>ACTION ITEMS:</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;color:black;background:#C6C6C6'>&nbsp;</span></p>
+ <div style='direction:ltr'>
+ <table border=1 cellpadding=0 cellspacing=0 valign=top style='direction:ltr;
+  border-collapse:collapse;border-style:solid;border-color:#A3A3A3;border-width:
+  1pt' title="" summary="">
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:2.0208in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center' lang=en-GB><span style='font-weight:bold'>Jira ID&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:2.359in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center' lang=en-GB><span style='font-weight:bold'>Action&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:1.2583in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center'><span style='font-weight:bold'>Owner&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:.6034in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center'><span style='font-weight:bold'>Due Date&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td rowspan=4 style='border-style:solid;border-color:#A3A3A3;border-width:
+   1pt;background-color:white;vertical-align:top;width:2.0402in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:0pt;margin-bottom:7pt;font-size:11.0pt'><a
+   href="https://shw-agile.atlassian.net/browse/BDEV-64319"><span
+   style='font-weight:bold;font-family:Arial' lang=en-IN>BDEV-64319</span></a><span
+   style='font-family:Calibri' lang=en-IN>&nbsp;Order Attributes Not Retained
+   During Order Entry (NOAM COIL-UAT)&nbsp;(P1-Critical)</span><span
+   style='font-family:Arial' lang=en-US>&nbsp;</span></p>
+   <p style='margin-top:0pt;margin-bottom:7pt;font-size:11.0pt'><a
+   href="https://shw-agile.atlassian.net/browse/BDEV-64320"><span
+   style='font-weight:bold;font-family:Arial' lang=en-IN>BDEV-64320</span></a><span
+   style='font-family:Calibri' lang=en-IN>&nbsp;Order Attributes Not Retained
+   During Order Entry (Aug-Q 26C Deployment)&nbsp;(P1-Critical)</span><span
+   style='font-family:Arial' lang=en-US>&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4562in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Continue Oracle P1 issue
+         escalation through Oracle leadership channels&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2777in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Shaina
+   Mancini&nbsp;and team</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.6597in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>Ongoing</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4368in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:12.0pt'>Communicate&nbsp;issue&nbsp;severity
+         and business impact to Oracle leadership through executive
+         channels.&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2583in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Brian Yeager,
+   Vivek Puri</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.5562in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>ASAP</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4368in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Monitor weekend deployment
+         of Oracle fix and&nbsp;validate&nbsp;resolution.&nbsp;&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2583in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Technical
+   Team</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.6159in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>Aug 14-15</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4368in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Develop contingency plan
+         should Oracle patch fail or remain unresolved&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2583in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Program
+   Leadership</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.5562in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>ASAP</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.9729in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:0pt;margin-bottom:7pt;font-size:11.0pt' lang=en-IN><span
+   style='font-family:Calibri'>No ticket provided&nbsp;- Redwood Enhancement
+   and Service Request Discussion</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4368in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Review Redwood service
+         requests and confirm ownership assignments.&nbsp;&nbsp;</span></li>
+    </ul>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle'><span
+         style='font-family:Arial;font-size:11.0pt'>Determine&nbsp;prioritization
+         and escalation path for Redwood-related SRs affecting future
+         releases.&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2777in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Shaina
+   Mancini, Program Leadership, SMEs</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.6597in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>Ongoing</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.0402in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:0pt;margin-bottom:7pt;font-size:11.0pt' lang=en-IN><span
+   style='font-family:Calibri'>No ticket provided - Potential Impact on
+   Upcoming Business Scenarios</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:2.4368in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <ul style='direction:ltr;unicode-bidi:embed;margin-top:0in;margin-bottom:
+    0in'>
+    <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Assess impact of&nbsp;NOAM
+         Coil&nbsp;UAT delay on PV/PDH and PVFG business testing
+         activities&nbsp;</span></li>
+    </ul>
+   </ul>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:1.2583in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-family:Arial;font-size:11.0pt;
+   color:black;text-align:center'><span style='font-style:italic'>Program
+   Leadership, stakeholders</span>&nbsp;</p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.5562in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:2pt;margin-bottom:2pt;font-size:11.0pt;text-align:center'><span
+   style='font-family:Calibri'>ASAP</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+ </table>
+ </div>
+ <p style='margin-top:0pt;margin-bottom:7pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt;color:black'><span
+ style='font-weight:bold;font-family:Arial;font-size:11.0pt'>DECISION POINTS:</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;background:#C6C6C6'>&nbsp;</span></p>
+ <div style='direction:ltr'>
+ <table border=1 cellpadding=0 cellspacing=0 valign=top style='direction:ltr;
+  border-collapse:collapse;border-style:solid;border-color:#A3A3A3;border-width:
+  1pt' title="" summary="">
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:.6673in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center' lang=en-GB><span style='font-weight:bold'>#&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:4.7694in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center' lang=en-GB><span style='font-weight:bold'>Item&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:#002060;vertical-align:top;width:.7784in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-family:Arial;font-size:11.0pt;color:whitesmoke;
+   text-align:center'><span style='font-weight:bold'>Decision&nbsp;</span></p>
+   </td>
+  </tr>
+  <tr>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.6673in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-size:11.0pt;text-align:center' lang=en-GB><span
+   style='font-family:Calibri'>1</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:4.7694in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin-top:0pt;margin-bottom:7pt;font-size:11.0pt'><a
+   href="https://shw-agile.atlassian.net/browse/BDEV-64012"><span
+   style='font-weight:bold;font-family:Arial' lang=en-IN>BDEV-64012</span></a><span
+   style='font-family:Calibri' lang=en-IN>&nbsp;NOAM Coil Candidate Features
+   Scope Addition - Wave 2&nbsp;(P2-High)</span><span style='font-family:Arial'
+   lang=en-US>&nbsp;</span></p>
+   </td>
+   <td style='border-style:solid;border-color:#A3A3A3;border-width:1pt;
+   background-color:white;vertical-align:top;width:.7784in;padding:2.0pt 3.0pt 2.0pt 3.0pt'>
+   <p style='margin:0in;font-size:11.0pt;text-align:center' lang=en-IN><span
+   style='font-family:Calibri'>Approved</span><span style='font-family:Arial'>&nbsp;</span></p>
+   </td>
+  </tr>
+ </table>
+ </div>
+ <p style='margin-top:0pt;margin-bottom:7pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt;font-family:"Segoe UI";font-size:
+ 9.0pt;color:black'><span style='background:#C6C6C6'>&nbsp;</span></p>
+ <p style='margin-top:0pt;margin-bottom:7pt'><span style='font-weight:bold;
+ font-family:Arial;font-size:11.0pt;color:#4471C4'>DETAILED MEETING NOTES:</span><span
+ style='font-family:"Segoe UI";font-size:9.0pt;color:black;background:#C6C6C6'>&nbsp;</span></p>
+ <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+  margin-bottom:0in'>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><a
+      href="https://shw-agile.atlassian.net/browse/BDEV-64319"><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt' lang=en-IN>BDEV-64319</span></a><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt;color:black'
+      lang=en-IN>&nbsp;Order Attributes Not Retained During Order Entry (NOAM
+      COIL-UAT)&nbsp;</span><span style='font-family:Arial;font-size:11.0pt;
+      color:black' lang=en-IN>(P1-Critical)</span><span style='font-family:
+      Arial;font-size:11.0pt;color:black;background:#C6C6C6' lang=en-US>&nbsp;</span></li>
+  <ul type=circle style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+   margin-bottom:0in'>
+   <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+       style='font-family:Arial;font-size:11.0pt;color:black' lang=en-IN>Related:&nbsp;</span><a
+       href="https://shw-agile.atlassian.net/browse/BDEV-64320"><span
+       style='font-weight:bold;font-family:Arial;font-size:11.0pt' lang=en-IN>BDEV-64320</span></a><span
+       style='font-weight:bold;font-family:Arial;font-size:11.0pt;color:black'
+       lang=en-IN>&nbsp;Order Attributes Not Retained During Order Entry (Aug-Q
+       26C Deployment)&nbsp;</span><span style='font-family:Arial;font-size:
+       11.0pt;color:black' lang=en-IN>(P1-Critical)</span><span
+       style='font-family:Arial;font-size:11.0pt;color:black;background:#C6C6C6'
+       lang=en-US>&nbsp;</span></li>
+   <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+    margin-bottom:0in'>
+    <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+        style='font-family:Arial;font-size:11.0pt' lang=en-IN>The team
+        discussed a functionality that previously worked but is no longer
+        functioning correctly in Oracle 26C.&nbsp;</span><span
+        style='font-family:Arial;font-size:11.0pt;background:#C6C6C6'
+        lang=en-US>&nbsp;</span></li>
+    <ul type=square style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+     margin-bottom:0in'>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Oracle communicated that a
+         potential fix has been&nbsp;identified.&nbsp;&nbsp;</span></li>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Oracle planned
+         to&nbsp;attempt&nbsp;deployment of the fix over the
+         weekend.&nbsp;&nbsp;</span></li>
+     <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+         style='font-family:Arial;font-size:11.0pt'>Additional&nbsp;engineering
+         discussions were scheduled with Oracle for later in the day and the
+         following day. &nbsp;&nbsp;</span></li>
+    </ul>
+   </ul>
+  </ul>
+  <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><a
+      href="https://shw-agile.atlassian.net/browse/BDEV-64012"><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt' lang=en-IN>BDEV-64012</span></a><span
+      style='font-weight:bold;font-family:Arial;font-size:11.0pt;color:black'
+      lang=en-IN>&nbsp;NOAM Coil Candidate Features Scope Addition - Wave 2</span><span
+      style='font-family:Arial;font-size:11.0pt;color:black' lang=en-IN>&nbsp;(P2-High)</span><span
+      style='font-family:Arial;font-size:11.0pt;color:black;background:#C6C6C6'
+      lang=en-US>&nbsp;</span></li>
+  <ul type=circle style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+   margin-bottom:0in'>
+   <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+       style='font-family:Arial;font-size:11.0pt'>The request
+       includes&nbsp;additional&nbsp;functionality&nbsp;identified&nbsp;during
+       SIT3 and FUT testing activities.&nbsp;&nbsp;</span></li>
+   <ul type=disc style='direction:ltr;unicode-bidi:embed;margin-top:0in;
+    margin-bottom:0in'>
+    <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+        style='font-family:Arial;font-size:11.0pt'>Enhancements have been
+        completed and tested.&nbsp;</span><span style='font-family:Arial;
+        font-size:11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+    <li style='margin-top:0;margin-bottom:0;vertical-align:middle;color:black'><span
+        style='font-family:Arial;font-size:11.0pt'>Training requirements are
+        considered minimal.</span><span style='font-family:Arial;font-size:
+        11.0pt;background:#C6C6C6'>&nbsp;</span></li>
+   </ul>
+  </ul>
+ </ul>
+ <p style='margin:0in;font-family:Calibri;font-size:11.0pt'>&nbsp;</p>
+ <p><cite style='margin:0in;font-family:Calibri;font-size:9.0pt;color:#595959'>From
+ &lt;<a
+ href="https://swcompany.sharepoint.com/:w:/r/sites/ERP_Migrations_Program/_layouts/15/Doc.aspx?sourcedoc=%7BB8E35F3F-F853-4117-A2AC-2EEBC581B359%7D&amp;file=BIOS%20Escalated%20RAID%20Meeting%20Notes_08132026.docx&amp;action=default&amp;mobileredirect=true">https://swcompany.sharepoint.com/:w:/r/sites/ERP_Migrations_Program/_layouts/15/Doc.aspx?sourcedoc=%7BB8E35F3F-F853-4117-A2AC-2EEBC581B359%7D&amp;file=BIOS%20Escalated%20RAID%20Meeting%20Notes_08132026.docx&amp;action=default&amp;mobileredirect=true</a>&gt;
+ </cite></p>
+</ul>
+
+</div>
+
+</div>
+
+</div>
+
+<div>
+
+<p style='margin:0in'>&nbsp;</p>
+
+<p style='text-align:left;margin:0in;font-family:Arial;font-size:9pt;
+color:#969696;direction:ltr'>Created with OneNote.</p>
+
+</div>
+
+</body>
+
+</html>

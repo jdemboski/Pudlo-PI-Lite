@@ -1,0 +1,44 @@
+name: reporting-ci
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Reporting/**"
+      - ".github/workflows/reporting-ci.yml"
+  pull_request:
+    paths:
+      - "Reporting/**"
+      - ".github/workflows/reporting-ci.yml"
+
+jobs:
+  validate-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Reporting
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Reporting dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest ruff
+
+      - name: Ruff
+        run: python -m ruff check .
+
+      - name: Config sentinel
+        run: python orchestrator\scripts\config_sentinel.py --root .
+
+      - name: Pipeline dry run
+        env:
+          PYTHONIOENCODING: utf-8
+        run: powershell.exe -NoProfile -File .\run_pipeline.ps1 -DryRun
+
+      - name: Pytest
+        run: python -m pytest tests -q

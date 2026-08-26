@@ -1,0 +1,23 @@
+[
+  {
+    "id": "manual-quality-category-2026-08-18",
+    "severity": "WARNING",
+    "title": "A single feature — 'Quality Category' — is being removed independently across 5 systems this release, with no visible coordination",
+    "body": "October 2026 carries 6 separate 'remove Quality Category' tickets spanning PMX, NOAM Coil, Cloud Inventory, RobEx/Reporting, and Synkrato — each assigned and tested on its own timeline, across 4 different owners (Sean Denihan, Joe Khalife, Theresa Nugent, and one other). If these five systems don't retire the field in the same window, the systems that still carry it will disagree with the ones that don't — a half-removed data concept is worse than one that was never touched.",
+    "release": "October 2026",
+    "metric": "6 removal tickets across 5 systems; no shared cutover date on record",
+    "action": "Confirm a single cutover date for Quality Category removal across all 5 systems before UAT sign-off — Joe Khalife and Sean Denihan between them own half the tickets and should coordinate directly.",
+    "evidence_items": [
+      { "label": "PMX — Remove Quality Category from PMX Screens", "detail": "SIT Testing · Sean Denihan", "tag": "system" },
+      { "label": "NOAM Coil — Remove Quality Category from NOAM Coil Solution", "detail": "SIT Testing · Theresa Nugent", "tag": "system" },
+      { "label": "Cloud Inventory — Quality Category (Removal)", "detail": "UAT Testing · Joe Khalife", "tag": "system" },
+      { "label": "RobEx/Reporting — Quality Category/Code (BO)", "detail": "UAT Testing · Joe Khalife", "tag": "system" },
+      { "label": "Synkrato — Quality Category (Removal)", "detail": "UAT Testing · Uvilton Dos Santos Vieira Filho", "tag": "system" }
+    ],
+    "issue_filter": { "q": "Quality Categ", "release": "2026.Oct" },
+    "auto_generated": false,
+    "reviewed_at": "2026-08-18",
+    "reviewed_by": "Claude (manual pattern review)",
+    "category": "discovered-pattern"
+  }
+]

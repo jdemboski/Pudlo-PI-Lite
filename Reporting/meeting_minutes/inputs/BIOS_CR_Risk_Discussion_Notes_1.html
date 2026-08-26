@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BIOS Change Request &amp; Risk Discussion Notes</title>
+<style>
+  body {
+    font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 24px;
+    color: #1a1a1a;
+    line-height: 1.5;
+  }
+  h1 {
+    font-size: 24px;
+    margin-bottom: 4px;
+    color: #000;
+  }
+  .meta {
+    color: #666;
+    font-size: 14px;
+    margin-bottom: 32px;
+  }
+  h2 {
+    font-size: 18px;
+    border-bottom: 2px solid #86BC25;
+    padding-bottom: 6px;
+    margin-top: 36px;
+    color: #000;
+  }
+  h3 {
+    font-size: 15px;
+    margin-top: 20px;
+    margin-bottom: 6px;
+    color: #333;
+  }
+  ul {
+    margin-top: 4px;
+    padding-left: 22px;
+  }
+  li {
+    margin-bottom: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    font-size: 14px;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background-color: #f4f4f4;
+    font-weight: 600;
+  }
+  tr:nth-child(even) {
+    background-color: #fafafa;
+  }
+  .num-col {
+    width: 30px;
+    text-align: center;
+  }
+  .date-col {
+    width: 160px;
+  }
+  .owner-col {
+    width: 190px;
+  }
+</style>
+</head>
+<body>
+
+<h1>BIOS Change Request &amp; Risk Discussion Notes</h1>
+<div class="meta">Change Requests &amp; Risk Items</div>
+
+<h2>Key Takeaways</h2>
+
+<h3>Change requests</h3>
+<ul>
+  <li>Change request BDev 64012 covers no-NOAM Coil feature additions that have already completed required validation (DEPT testing, FUTs, DEPT 39 testing) &mdash; similar to a request approved last week; the group agreed the change's status should be updated to accurately reflect completed testing regardless of NOAM Coil timing.</li>
+  <li>The BDev 64012 items are net-new follow-ups from last week's discussion, with alignment already obtained from Jason, Brandon, Carl, and Jeff.</li>
+  <li>Two related tickets both stem from the same issue: one flags a UAT start on Monday, the other flags possible downstream impact on the August quarterly go-live later this month.</li>
+</ul>
+
+<h3>Risk BDev 63955 (AP1) &mdash; NOAM Coil go-live readiness</h3>
+<ul>
+  <li>Dromont has provided three support/deployment options (on-site vs. remote models) for NOAM Coil go-live readiness; options 1 and 2 fit the team's timeline, but option 3 is roughly a month out and considered too late.</li>
+  <li>Leadership alignment on a preferred deployment/support approach is still pending &mdash; Jeff has asked Joel Stewart and Emily for their recommendation.</li>
+  <li>The team decided not to review the three Dromont options in detail with the broader group today; the update stands at "options received, working toward resolution" rather than a decision.</li>
+  <li>A conversation about this risk was intended to happen elsewhere (referenced trade/change review session) but did not occur due to a heavy change-request load; Carl was already looped in and has been re-tagged.</li>
+</ul>
+
+<h2>Action Items</h2>
+<table>
+  <thead>
+    <tr>
+      <th class="num-col">#</th>
+      <th>Action Item</th>
+      <th class="owner-col">Owner</th>
+      <th class="date-col">Target Date</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="num-col">1</td>
+      <td>Update the status field for BDev 64012 items to accurately reflect completed validation (DEPT, FUT, DEPT 39 testing)</td>
+      <td>Cindy (unattributed &mdash; confirm)</td>
+      <td>TBD &mdash; confirm at next sync</td>
+    </tr>
+    <tr>
+      <td class="num-col">2</td>
+      <td>Get leadership recommendation on preferred deployment/support option (1, 2, or 3) from Dromont for NOAM Coil go-live</td>
+      <td>Joel Stewart / Emily (via Geoffrey D Kohler)</td>
+      <td>TBD &mdash; confirm at next sync</td>
+    </tr>
+    <tr>
+      <td class="num-col">3</td>
+      <td>Continue working with Dromont team toward resolution of risk on BDev 63955</td>
+      <td>Geoffrey D Kohler (unattributed &mdash; confirm)</td>
+      <td>Before November (proposed, per go-live need)</td>
+    </tr>
+    <tr>
+      <td class="num-col">4</td>
+      <td>Follow up with Carl on the risk/support discussion that was missed in the other review session</td>
+      <td>Higbee (unattributed &mdash; confirm)</td>
+      <td>TBD &mdash; confirm at next sync</td>
+    </tr>
+  </tbody>
+</table>
+
+</body>
+</html>

@@ -1,0 +1,57 @@
+{
+  "_comment": "Cross-source release mapping: IPP release names → JIRA fix versions. Verified against live reporting.db (47 JIRA fix versions, 22 IPP release values, 2026-08-05).",
+  "version": "1.0.0",
+
+  "mappings": [
+    {"ipp_release": "October 2026",      "jira_fix_version": "2026.Oct",    "match_type": "auto",       "notes": ""},
+    {"ipp_release": "November 2026",     "jira_fix_version": "2026.Nov",    "match_type": "manual_override", "notes": "NOAM Coil November portfolio — matches the October 2026→2026.Oct precedent. Sentinel 2026-08-17 false-positive (2026.Nov had 0 issues when new); reverted 2026-08-20. Protected from auto-remediation via manual_override."},
+    {"ipp_release": "November 2025",     "jira_fix_version": "2025.Nov",    "match_type": "auto",       "notes": ""},
+    {"ipp_release": "February 2026",     "jira_fix_version": "2026.Feb",    "match_type": "auto",       "notes": ""},
+    {"ipp_release": "August 2026",       "jira_fix_version": "2026.Aug",    "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q4 Nov 2026",       "jira_fix_version": "2026.Q4.Nov", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q3 Aug 2026",       "jira_fix_version": "2026.Q3.Aug", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q2 May 2026",       "jira_fix_version": "2026.Q2.May", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q1 Feb 2027",       "jira_fix_version": "2027.Q1.Feb", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q2 May 2027",       "jira_fix_version": "2027.Q2.May", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q1 Feb 2026",       "jira_fix_version": "2026.Q1.Feb", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q4 Nov 2025",       "jira_fix_version": "2025.Q4.Nov", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q3 Aug 2025",       "jira_fix_version": "2025.Q3.Aug", "match_type": "auto",       "notes": ""},
+    {"ipp_release": "Q2 May 2025",       "jira_fix_version": "2025.Q2.May", "match_type": "auto",       "notes": ""},
+
+    {"ipp_release": "BIOS Initiative",   "jira_fix_version": null, "match_type": "no_match",  "notes": "Program-level category, not a versioned JIRA release."},
+    {"ipp_release": "Non-Bios Initiative","jira_fix_version": null,"match_type": "no_match",  "notes": "Program-level category for non-BIOS work items."},
+    {"ipp_release": "BIOS TBD",          "jira_fix_version": null, "match_type": "no_match",  "notes": "Planning placeholder — no release version assigned yet."},
+
+    {"ipp_release": "Aug 2026 Retro",    "jira_fix_version": null, "match_type": "label_only","notes": "Retro activities tracked in JIRA via labels (AUG_RETRO_UAT_Testing), not fix versions."},
+    {"ipp_release": "August Retro 2026", "jira_fix_version": null, "match_type": "label_only","notes": "Same concept as 'Aug 2026 Retro' — two spellings, same mapping posture."},
+
+    {"ipp_release": "August 2025",       "jira_fix_version": null, "match_type": "no_match",  "notes": "Not present in current JIRA fix versions (2025.Aug does not exist)."},
+    {"ipp_release": "Q1 Feb 2025",       "jira_fix_version": null, "match_type": "no_match",  "notes": "Not present in current JIRA fix versions (2025.Q1.Feb does not exist)."},
+    {"ipp_release": "May 2026",          "jira_fix_version": null, "match_type": "no_match",  "notes": "JIRA has 2026.Q2.May (which maps to 'Q2 May 2026') but not a standalone 2026.May release."},
+    {"ipp_release": "October 2027",      "jira_fix_version": null, "match_type": "no_match",  "notes": "Future release — not yet registered in JIRA fix versions."}
+  ],
+
+  "normalization_rules": [
+    {
+      "name":        "quarterly",
+      "description": "Q[n] MonthName YYYY  →  YYYY.Q[n].Mon3  (e.g. Q3 Aug 2026 → 2026.Q3.Aug)",
+      "pattern":     "^Q([1-4])\\s+(\\w+)\\s+(\\d{4})$"
+    },
+    {
+      "name":        "monthly",
+      "description": "MonthName YYYY  →  YYYY.Mon3  (e.g. October 2026 → 2026.Oct)",
+      "pattern":     "^(\\w+)\\s+(\\d{4})$"
+    }
+  ],
+
+  "unrecognized_handling": "hygiene_finding",
+
+  "_notes": [
+    "match_type values:",
+    "  auto            — deterministic rule-based mapping, verified against live JIRA DB",
+    "  manual_override — deliberately pinned mapping; sentinel orphan-detection skips this entry",
+    "  no_match        — no corresponding JIRA fix version exists; IPP-only activity",
+    "  label_only      — JIRA tracks via labels rather than fix versions (Retro items)",
+    "  unrecognized    — new IPP release value not yet in this table; surfaces as hygiene finding"
+  ]
+}

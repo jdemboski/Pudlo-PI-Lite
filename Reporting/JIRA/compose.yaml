@@ -1,0 +1,13 @@
+services:
+  jira-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    entrypoint: ["python", "scripts/jira_harness.py"]
+    environment:
+      JIRA_API_EMAIL: ${JIRA_API_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_API_BEARER_TOKEN: ${JIRA_API_BEARER_TOKEN:-}

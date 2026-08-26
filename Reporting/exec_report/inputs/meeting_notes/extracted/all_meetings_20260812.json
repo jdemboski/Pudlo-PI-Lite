@@ -1,0 +1,5563 @@
+[
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      1
+    ],
+    "header_line": "7/1 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-01",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Send calendar invite for rescheduled 11:00 AM meeting",
+        "owner": "Farhan Mehta",
+        "due": "2026-07-01",
+        "confirmed": true
+      },
+      {
+        "action": "Complete program health report, resolving remaining red areas",
+        "owner": "Kathleen / team",
+        "due": "2026-07-01",
+        "confirmed": true
+      },
+      {
+        "action": "Review completed program health report and send to Brian",
+        "owner": "John Myers",
+        "due": "2026-07-01",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up with Chris and Rahul to begin tracking against documented items in the tracker",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-07",
+        "confirmed": true
+      },
+      {
+        "action": "Continue using recurring forums to check in on draft dates and add tracker items as needed",
+        "owner": "Paul Clevenstine",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      2
+    ],
+    "header_line": "7/1 OTI/OTM | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-02",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      3
+    ],
+    "header_line": "7/2 Escalated RAID Input Alignment",
+    "meeting_date": "2026-07-02",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "Future meetings with no new issues to resolve can be cancelled and replaced with team message updates"
+    ],
+    "risks": [
+      {
+        "text": "SIT entry call at 2:00 PM same day is gated on 8th screen (inquiry screen with quality category field removal) completion by noon. If not completed, SIT call does not proceed.",
+        "owner": "Workstream team",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "B Dev 61142 Delivery Progress",
+        "value": "7/8 screens (87.5%)",
+        "context": "7 screens confirmed complete; 8th screen (inquiry with quality category removal) required for SIT entry call same day"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Confirm completion of 8th screen (inquiry screen / quality category field removal) for B Dev 61142",
+        "owner": "Steve",
+        "due": "2026-07-02",
+        "confirmed": false
+      },
+      {
+        "action": "Provide confirmation to facilitator that B Dev 61142 is fully complete",
+        "owner": "Geoffrey D. Kohler / Steve",
+        "due": "2026-07-02",
+        "confirmed": false
+      },
+      {
+        "action": "Close out B Dev 61142 in system once completion is confirmed",
+        "owner": "Geoffrey D. Kohler",
+        "due": "2026-07-02",
+        "confirmed": false
+      },
+      {
+        "action": "Route P2 decision item back to workstream level for communication",
+        "owner": "Higbee",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      4
+    ],
+    "header_line": "7/2 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-06",
+    "meeting_type": "business_readiness",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Send meeting slide content via email with written summary of remaining slide (site-by-site readiness approach)",
+        "owner": "Ian Stewart / Beth Lotterer",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Extend recurring meeting invite to one hour",
+        "owner": "Ian Stewart",
+        "due": "before next weekly update",
+        "confirmed": false
+      },
+      {
+        "action": "Schedule in-person business readiness plan deep-dive in Cleveland with Brian, Carl, and others",
+        "owner": "Ian Stewart / Beth Lotterer",
+        "due": "week of Brian's return",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      5
+    ],
+    "header_line": "7/2 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-02",
+    "meeting_type": "business_readiness",
+    "decisions": [
+      "Extended recurring weekly business readiness update meeting to one hour to allow more time for deep dives",
+      "Weekly business readiness update will proceed even when Brian is absent, if warranted"
+    ],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Send meeting slide content via email with written summary covering site-by-site readiness planning approach",
+        "owner": "Ian Stewart & Beth Lotterer",
+        "due": "next week",
+        "confirmed": true
+      },
+      {
+        "action": "Extend recurring weekly update meeting to one hour",
+        "owner": "Ian Stewart",
+        "due": "next week",
+        "confirmed": false
+      },
+      {
+        "action": "Hold in-person business readiness plan deep-dive with Brian, Carl, and relevant attendees during Cleveland visit",
+        "owner": "Ian Stewart & Beth Lotterer",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      6,
+      7
+    ],
+    "header_line": "7/6 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-07-06",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "KT sessions will no longer be forwarded to broader audiences; policy to be communicated on daily cluster call"
+    ],
+    "risks": [
+      {
+        "text": "Significant alignment gap between process owners and deployment team on Order Management and customer service processes; KT session exposed inconsistent/low-confidence answers creating uncertainty on go-live readiness",
+        "owner": "PMI / Process Owners / Deployment Team",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "NOAM Coil SIT3 Data Readiness",
+        "value": ">98%",
+        "context": "SIT3 kicked off July 6; UAT data conversion begins July 13"
+      },
+      {
+        "metric": "EMEA OTM Deviations Resolution Status",
+        "value": "37 done, 42 abandoned, 2 open (of 82 total)",
+        "context": "Across 8 sites; 90% closure rate"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Finalize go-live cutover timing (Thursday vs. weekend with Monday go-live) for August release and collect stakeholder sign-offs",
+        "owner": "Tara",
+        "due": "2026-07-10",
+        "confirmed": false
+      },
+      {
+        "action": "Communicate updated KT session forwarding policy on daily cluster call",
+        "owner": "Kathleen",
+        "due": "2026-07-06",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up with meeting minutes recipients to collect answers to outstanding open questions from KT session",
+        "owner": "Kathleen",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Attend/facilitate Mike Sikora's follow-up meeting on Order Management process alignment with process teams and PMI",
+        "owner": "Mike Sikora",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm dynamic consumption feature delivery is on track for tomorrow",
+        "owner": "Mark Ekstrand",
+        "due": "2026-07-06",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize data discovery files and turn over to DT Data team",
+        "owner": "Tim Hall",
+        "due": "2026-07-11",
+        "confirmed": true
+      },
+      {
+        "action": "Begin UAT data conversion for NOAM Coil",
+        "owner": "DT Data Team",
+        "due": "2026-07-13",
+        "confirmed": true
+      },
+      {
+        "action": "Schedule UAT sessions for non-coil items (UAT starts August 17)",
+        "owner": "Kathleen & Stewart",
+        "due": "2026-07-10",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up on two remaining EMEA OTM deviations (one process, one product)",
+        "owner": "Shady Soliman",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Schedule super user connects for NOAM Coil and August Retro",
+        "owner": "Brynn Ruriani",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Update IPP sections each team is responsible for",
+        "owner": "All Workstream Leads",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "Brynn Ruriani returned from leave, resolving resource availability constraint for NOAM Coil and August Retro super user readiness"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      8
+    ],
+    "header_line": "7/6 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-06",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Unclear roles and responsibilities for retro opt-in/opt-out decisions; organizational dispute over whether sites can choose what to opt into versus receive mandated direction from leadership",
+        "owner": "Carl (decision authority pending)",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule a call with Carl to get clarity on retro opt-in roles and responsibilities",
+        "owner": "Jason / Jared",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm no technical concerns with shifting August retro go-live from Thursday to Monday",
+        "owner": "Technical Team",
+        "due": "Before go-live decision is finalized",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      9,
+      10
+    ],
+    "header_line": "7/7 Deployment Leads",
+    "meeting_date": "2026-07-07",
+    "meeting_type": "deployment_leads",
+    "decisions": [
+      "Physical inventory must be completed before blackout/cutover (1–2 weeks prior); any deviation requires Steering Committee approval"
+    ],
+    "risks": [
+      {
+        "text": "Finance not yet aligned on physical inventory strategy before cutover, creating active escalation risk to Steering Committee if best practices cannot be followed",
+        "owner": "Finance, Deployment Leadership",
+        "severity": "high"
+      },
+      {
+        "text": "KT sessions underperforming: high volumes of unresolved questions, unclear future operating procedures, underprepared demos have eroded confidence in process readiness",
+        "owner": "Kathleen, Stuart",
+        "severity": "high"
+      },
+      {
+        "text": "Customer service ordering shift (quality-category to item-based) is largest unresolved risk; how reps identify items, lookup tools, and product structure training remain undefined",
+        "owner": "Customer Service, Product",
+        "severity": "high"
+      },
+      {
+        "text": "Transfer order workflows still being defined; unclear who creates them, when, and how CS knows to act—requires immediate follow-up",
+        "owner": "Process & Product Stakeholders",
+        "severity": "high"
+      },
+      {
+        "text": "November Q4 scope rationalization due to resource constraints and COIL overlap; resource-constrained vs. operationally-constrained deferrals distinction pending Steering Committee decision",
+        "owner": "Deployment Leadership",
+        "severity": "medium"
+      },
+      {
+        "text": "OTM two requirement deviations remain open; roadmap, stakeholder analysis, and geographic/functional scope undefined, blocking readiness and training planning",
+        "owner": "OTM Program Team",
+        "severity": "medium"
+      },
+      {
+        "text": "Segregation-of-duties access changes before October may cause project team members to lose elevated access, creating staffing and support model gaps during hypercare",
+        "owner": "Security, IT, Deployment Leadership",
+        "severity": "high"
+      },
+      {
+        "text": "Forecasting and planning validation timing at risk; business users have not yet reviewed planning outputs and insufficient time may remain before go-live",
+        "owner": "Business Planning, Business Users",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Finalize recommendation on Aug Q3 go-live timing (Thursday vs. weekend/Monday) and submit through Change Control Board",
+        "owner": "Deployment leadership & technical teams",
+        "due": "before next CCB review",
+        "confirmed": true
+      },
+      {
+        "action": "Review physical inventory strategy with Finance and business stakeholders; escalate to Steering Committee if best practices cannot be followed",
+        "owner": "Finance, business teams, deployment leadership",
+        "due": "before cutover planning finalized",
+        "confirmed": true
+      },
+      {
+        "action": "Document and distribute responses to all unresolved KT questions (order entry, transfer orders, customer service processes)",
+        "owner": "Kathleen & Stuart",
+        "due": "immediate",
+        "confirmed": true
+      },
+      {
+        "action": "Consolidate overlapping KT meetings and align attendee lists",
+        "owner": "Kathleen, Stuart, Mike Sikora & related stakeholders",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Define how customer service reps will identify correct items post-transition (lookup tools, training materials, product structure guidance)",
+        "owner": "Stuart, Kyle, Liz, Mike Sikora",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Define and document transfer order workflow: who creates them, triggers, and CS notification process",
+        "owner": "Process & product stakeholders",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm OTM access strategy for South Tech and issue final communication",
+        "owner": "Jason & Jared",
+        "due": "near term",
+        "confirmed": true
+      },
+      {
+        "action": "Create consolidated communication package for ~12 retro features deploying with COIL in October",
+        "owner": "Deployment/release team",
+        "due": "before October deployment comms go out",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize November Q4 deployment scope recommendations, distinguishing resource-constrained vs. operationally-constrained deferrals",
+        "owner": "Kathleen & Carl",
+        "due": "before Steering Committee review",
+        "confirmed": true
+      },
+      {
+        "action": "Quantify staffing/resource requirements needed to deliver full November Q4 scope",
+        "owner": "Carl & deployment leadership",
+        "due": "before Steering Committee review",
+        "confirmed": true
+      },
+      {
+        "action": "Update Retro Workspace to tag November vs. deferred (February) scope items",
+        "owner": "Deployment team",
+        "due": "following scope review",
+        "confirmed": true
+      },
+      {
+        "action": "Close two remaining OTM requirement deviations (one product, one process)",
+        "owner": "OTM program team",
+        "due": "as roadmap finalized",
+        "confirmed": true
+      },
+      {
+        "action": "Complete OTM global roadmap, stakeholder analysis, geographic/functional scope, and capability prioritization",
+        "owner": "Veronica, Carl & OTM leadership",
+        "due": "near-term planning cycle",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up on Dromont equipment project discussions and report schedule/testing conflicts",
+        "owner": "Jason",
+        "due": "next status update",
+        "confirmed": true
+      },
+      {
+        "action": "Escalate segregation-of-duties changes and staffing implications to Steering Committee",
+        "owner": "Carl & leadership team",
+        "due": "before October go-live planning",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      11,
+      12
+    ],
+    "header_line": "7/7 BIOS Program Operations",
+    "meeting_date": "2026-07-07",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Physical inventory plan dates currently showing as post-go-live; if not corrected, would create significant extra work and impact operational efficiency",
+        "owner": "Kathleen",
+        "severity": "high"
+      },
+      {
+        "text": "HEARS data for top products list overdue (originally promised June 26); blocking finalization of UAT data readiness for NOAM COIL",
+        "owner": "Tim Hall",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro Release - Test Execution",
+        "value": "64% complete",
+        "context": "95% pass rate, 6 bugs open (2 P2s, 4 P3s), 37 bugs fixed and closed"
+      },
+      {
+        "metric": "August Q3 UAT - Test Execution",
+        "value": "50% complete",
+        "context": "95% pass rate, 12 bugs open (2 P2s, 3 P4s, 7 P3s), all assigned and actively worked"
+      },
+      {
+        "metric": "October COIL SAT - Test Execution",
+        "value": "30% complete",
+        "context": "40-15 bugs open, no P1s; recent P1 downgraded to P3"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Obtain remaining tech team sign-offs on Thursday → Monday go-live timing change for August retro",
+        "owner": "Deployment leadership (Kathleen)",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Submit Monday go-live timing change through Change Request process",
+        "owner": "Deployment leadership (Kathleen)",
+        "due": "Following sign-off",
+        "confirmed": true
+      },
+      {
+        "action": "Schedule connect between Test Factory team and Scott Custer to define in-scope test cases for Redwood patch and October SAT",
+        "owner": "Test Factory / Tanya",
+        "due": "this week",
+        "confirmed": false
+      },
+      {
+        "action": "Compile all unique UAT test cases from SIT 1, 2, and 3 and provide consolidated list to Stuart and deployment team",
+        "owner": "Test Factory team / Tanya",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up with HEARS team on overdue top products data; get updated ETA",
+        "owner": "Tim Hall",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Update top products file with HEARS data once received to finalize UAT data readiness",
+        "owner": "Tim Hall",
+        "due": "Upon receipt of HEARS data",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize data discovery files (DDFs) and deliver to DT Data for NOAM COIL UAT data conversions",
+        "owner": "ED&I Data team",
+        "due": "2026-07-13",
+        "confirmed": true
+      },
+      {
+        "action": "Document and publish answers to all open customer service process questions from KT sessions to SharePoint",
+        "owner": "Kathleen",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Document and publish 3PL process documentation to SharePoint",
+        "owner": "Kathleen & team",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm and lock physical inventory plan dates; ensure dates fall before go-live; update Jira ticket",
+        "owner": "Kathleen & business stakeholders",
+        "due": "TBD",
+        "confirmed": true
+      },
+      {
+        "action": "Create and distribute communications package for ~12 retro features going live with COIL",
+        "owner": "Deployment/release team",
+        "due": "Before October deployment",
+        "confirmed": true
+      },
+      {
+        "action": "Assess November release resource constraints and NOAM COIL conflicts; determine deliverable scope",
+        "owner": "Kathleen, deployment team",
+        "due": "Prior to Steering Committee review",
+        "confirmed": true
+      },
+      {
+        "action": "Resolve test instance decision for Q4 (Dev 39 vs. EJP Test) via offline discussion between solution leads",
+        "owner": "Sindi + solution leads",
+        "due": "TBD",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      13,
+      14
+    ],
+    "header_line": "7/7 BIOS 2026 NOAM COIL October Release SIT – End-of-Day",
+    "meeting_date": "2026-07-07",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Data quality and test validity risk in shared SIT instance: data conversion team loaded SIT 2 with no visibility into what data was injected between SIT 2 and SIT 3; testing executed in that 2-month window is outside conversion team accountability",
+        "owner": "Badri / Data conversion team",
+        "severity": "high"
+      },
+      {
+        "text": "16 blocked test cases under review for root cause; if single bug is responsible, expediting that fix could unblock all 16 cases",
+        "owner": "Manu (automation lead)",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "ITC pass rate",
+        "value": "87.5% (28 of 32 executed)",
+        "context": "ITC has 18 test cases with 75% pass threshold; overall execution progress 29%"
+      },
+      {
+        "metric": "PMI pass rate",
+        "value": "86.1% (31 of 36 executed)",
+        "context": "Overall execution progress 30%"
+      },
+      {
+        "metric": "STP pass rate",
+        "value": "100% (4 of 4 executed)",
+        "context": "Workstream effectively closed on test execution"
+      },
+      {
+        "metric": "Automation/CICD execution progress",
+        "value": "~60% complete",
+        "context": "CICD pipeline running; no critical defects; final results expected next day"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Send blocked test cases list to the team",
+        "owner": "Vinet",
+        "due": "2026-07-07",
+        "confirmed": false
+      },
+      {
+        "action": "Enable meeting recording for daily sync",
+        "owner": "Azure / Meeting Host",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Check with Sindi regarding survey/department interruption concern",
+        "owner": "Azure / Meeting Host",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Review 16 blocked test cases and identify if single bug is root cause; expedite resolution if found",
+        "owner": "Manu (automation lead)",
+        "due": "next sync",
+        "confirmed": false
+      },
+      {
+        "action": "If leadership raises data quality concerns about shared SAP instance, coordinate with Badri and keep both sides informed",
+        "owner": "Badri and counterpart",
+        "due": "ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Communicate to data conversion team if any job-related data changes occurred between SIT 2 and SIT 3",
+        "owner": "TBD",
+        "due": "next sync",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "STP test execution workstream closed (all 4 test cases executed and passed)"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      15,
+      16
+    ],
+    "header_line": "7/7 Monthly Releases - Testing Approach",
+    "meeting_date": "2026-07-07",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "Existing regression testing process covers Steering Committee concerns; no process redesign required",
+      "August and September monthly enhancement releases will be combined due to deployment resource constraints"
+    ],
+    "risks": [
+      {
+        "text": "Overlapping testing cycles (monthly, quarterly, major, retro) create resource contention; one-month delivery cadence limits consolidation flexibility",
+        "owner": "Product Leadership & Planning Teams",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Share presentation materials explaining monthly release testing process with stakeholders",
+        "owner": "Arjun",
+        "due": "2026-07-07",
+        "confirmed": true
+      },
+      {
+        "action": "Share overall enhancement delivery summary materials with stakeholders",
+        "owner": "Arjun",
+        "due": "2026-07-07",
+        "confirmed": true
+      },
+      {
+        "action": "Provide examples of enhancement features and associated regression test cases as supporting evidence",
+        "owner": "Arjun / Testing Team",
+        "due": "2026-07-07",
+        "confirmed": true
+      },
+      {
+        "action": "Review presentation and determine whether additional clarification is needed for product leadership",
+        "owner": "LJ",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Determine how monthly release testing explanation should be communicated to broader product organization",
+        "owner": "LJ & John",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Evaluate whether formal testing strategy documentation should be updated to include monthly enhancement release approach",
+        "owner": "Product Leadership & Testing Governance Team",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Review scheduling impacts and conflicts between monthly, quarterly, and major-release testing cycles",
+        "owner": "Product Leadership & Planning Teams",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Continue monitoring and coordinating monthly UAT execution through existing governance processes",
+        "owner": "Soujanya & Test Factory Team",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Maintain traceability between enhancements, user stories, and test cases in Zephyr",
+        "owner": "Testing Team",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "Steering Committee concern regarding regression testing coverage for monthly releases—existing process validation demonstrates adequate coverage"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      17
+    ],
+    "header_line": "7/7 JIRA Session - (Long session)",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Two-tier dashboard model approved: leadership-level views for overall health and delivery readiness, plus operational dashboards for sprint/story-level detail",
+      "Jira Rich Filters approved as template to replicate across workstreams for dynamic, lower-maintenance reporting",
+      "PMO will attend burndown meetings framed as dashboard rollout observation (not direct oversight)"
+    ],
+    "risks": [
+      {
+        "text": "Finance workstream lacks dedicated Lead PjM with organizational changes and weakened burndown accountability; requires immediate PMO support",
+        "owner": "Finance workstream",
+        "severity": "high"
+      },
+      {
+        "text": "September monthly release is high-stakes due to physical inventory activities and proximity to larger program deliverables; June release confusion cited as cautionary example",
+        "owner": "PMO/Solution Leads",
+        "severity": "high"
+      },
+      {
+        "text": "Burndown meetings are inconsistent across teams and not always producing intended outcomes",
+        "owner": "Lead PjMs/workstreams",
+        "severity": "medium"
+      },
+      {
+        "text": "Data quality gaps: missing target dates and overdue work items not being surfaced proactively through dashboards",
+        "owner": "PMO/Dashboard Owners",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Build Rich Filter dashboard for Finance workstream",
+        "owner": "Sindi/PMO",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Expand Rich Filter dashboard model to remaining workstreams",
+        "owner": "Sindi/PMO",
+        "due": "Ongoing after Finance",
+        "confirmed": true
+      },
+      {
+        "action": "Attend Finance and other burndown meetings to observe and evaluate effectiveness",
+        "owner": "Brian & Sindi",
+        "due": "Starting immediately",
+        "confirmed": true
+      },
+      {
+        "action": "Define clearer expectations for burndown meeting participation and reporting standards",
+        "owner": "PMO & Lead PjMs",
+        "due": "Near-term",
+        "confirmed": true
+      },
+      {
+        "action": "Review all recurring meeting cadences and document intended outcomes for each",
+        "owner": "Brian",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Develop centralized leadership-level dashboard approach",
+        "owner": "PMO & Solution Leads",
+        "due": "Future dashboard initiative",
+        "confirmed": true
+      },
+      {
+        "action": "Improve Finance release governance and accountability processes",
+        "owner": "James, Raj, PMO",
+        "due": "Ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Explore automation for surfacing overdue work, missing target dates, and data-quality issues",
+        "owner": "PMO/Dashboard Owners",
+        "due": "Future enhancement",
+        "confirmed": true
+      },
+      {
+        "action": "Evaluate moving recurring meeting ownership out of shared BIOS mailboxes to individual owners",
+        "owner": "PMO & Meeting Owners",
+        "due": "Future review",
+        "confirmed": true
+      },
+      {
+        "action": "Review September monthly release readiness visibility and ensure reporting is in place before milestones hit",
+        "owner": "PMO, James, Raj, Solution Leads",
+        "due": "Before September release milestones",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      18,
+      19
+    ],
+    "header_line": "7/8 BIOS Program Operations",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "operations",
+    "decisions": [
+      "November Q4 product scope locked as of June 26; all future scope additions require formal Change Request approval"
+    ],
+    "risks": [
+      {
+        "text": "HEARS data for top products outstanding with no confirmed completion date (original due June 26 missed); primary remaining blocker to full testing readiness with no resolution timeline",
+        "owner": "Data Team / HEARS Team",
+        "severity": "high"
+      },
+      {
+        "text": "Physical inventory dates for NOAM Coil fall after go-live, raising operational risk before deployment",
+        "owner": "Kathleen Robertson & Business Teams",
+        "severity": "high"
+      },
+      {
+        "text": "Redwood performance patch validation not yet confirmed; early results positive but Test Factory coordination with Scott Custer required to close",
+        "owner": "Test Factory Team / Scott Custer",
+        "severity": "medium"
+      },
+      {
+        "text": "August Retro go-live timing decision (Thursday vs. Monday) pending technical feedback; affects Hypercare support coverage planning",
+        "owner": "Kathleen Mazur / Deployment Team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro UAT Pass Rate",
+        "value": "95%",
+        "context": "64% test execution complete; strong quality but significant execution remains"
+      },
+      {
+        "metric": "August Q3 UAT Pass Rate",
+        "value": "95%",
+        "context": "50% test execution complete; strong quality but significant execution remains"
+      },
+      {
+        "metric": "October NOAM Coil SIT3 Execution Progress",
+        "value": "~30% complete, ~15 defects, 0 active P1s",
+        "context": "Suspected P1 investigated and downgraded; positive signal"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete U.S. site UAT for Discovery Non-Conformance enhancement",
+        "owner": "Desi Ehrlich / STP",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Escalate unresolved October NOAM Coil smoke-test defect to vendor",
+        "owner": "Soujanya / Testing Team",
+        "due": "Immediate",
+        "confirmed": true
+      },
+      {
+        "action": "Complete SIT3 execution for October release",
+        "owner": "Soujanya / Testing Team",
+        "due": "2026-07-24",
+        "confirmed": true
+      },
+      {
+        "action": "Coordinate with Scott Custer to confirm Redwood patch effectiveness",
+        "owner": "Test Factory Team",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Define in-scope validation scenarios for Redwood patch",
+        "owner": "Test Factory Team & Scott Custer",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Identify October NOAM Coil SIT3 test coverage for Redwood validation",
+        "owner": "Test Factory Team",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Deliver consolidated SIT1/SIT2/SIT3 unique test-case inventory to Stuart Hood",
+        "owner": "Soujanya / Testing Team",
+        "due": "Before October UAT",
+        "confirmed": true
+      },
+      {
+        "action": "Document open customer-service questions, answers, and screenshots in SharePoint",
+        "owner": "Kathleen Robertson",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Document 3PL and toller processes in centralized SharePoint location",
+        "owner": "Kathleen Robertson & Team",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Resolve physical inventory plan dates to align with pre-go-live operations",
+        "owner": "Kathleen Robertson & Business Teams",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Build and publish NOAM Coil UAT participant schedule",
+        "owner": "Kathleen Robertson & Stuart Hood",
+        "due": "2026-08-24",
+        "confirmed": true
+      },
+      {
+        "action": "Complete HEARS data records for top products (new A, B, C part-number variants)",
+        "owner": "Data Team / HEARS Team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Update top products file with completed HEARS records",
+        "owner": "Tim Hall",
+        "due": "After HEARS data delivery",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize Data Discovery Files (DDFs) and deliver to DT",
+        "owner": "ED&I Data Team",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Begin UAT data conversions for NOAM Coil",
+        "owner": "DT Data Team",
+        "due": "next week",
+        "confirmed": true
+      },
+      {
+        "action": "Obtain technical team decision on Monday vs. Thursday go-live for August Retro",
+        "owner": "Kathleen Mazur / Deployment Team",
+        "due": "2026-07-08",
+        "confirmed": false
+      },
+      {
+        "action": "Review and update at-risk IPP status items",
+        "owner": "All Activity Owners",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Complete remaining EBR testing for August Q3",
+        "owner": "PMI Team / Steve Kovalsick",
+        "due": "2026-07-11",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "October NOAM Coil SIT3 suspected P1 defect investigated and downgraded"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      20
+    ],
+    "header_line": "7/8 BIOS Solution Leads",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "solution_leads",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "September monthly release activities at risk of being deprioritized or missed amid concurrent Oracle work and major-release execution; same issue occurred in June resulting in missed deliverables",
+        "owner": "Program",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro UAT scope",
+        "value": "139 features",
+        "context": "UAT execution runs through July 17 with active defect resolution"
+      },
+      {
+        "metric": "August Q3 UAT scope",
+        "value": "65 features",
+        "context": "UAT execution runs through July 24 with active defect resolution"
+      },
+      {
+        "metric": "November Q4 total scope",
+        "value": "322 features",
+        "context": "Includes ~145 Redwood-related items (~45% of scope); further additions require formal Change Request approval"
+      },
+      {
+        "metric": "Retro deployment scope",
+        "value": "177 items",
+        "context": "Ticked up from 176; accurate deployment flags critical throughout build cycle"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Continue August Retro UAT execution and defect resolution",
+        "owner": "All Solution Teams",
+        "due": "2026-07-17",
+        "confirmed": true
+      },
+      {
+        "action": "Continue August Q3 UAT execution and defect resolution",
+        "owner": "Product Team",
+        "due": "2026-07-24",
+        "confirmed": true
+      },
+      {
+        "action": "Move all applicable features and stories to accurate statuses (UAT Testing or Done)",
+        "owner": "All Workstreams",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm closure of Dromont Dynamic Consumption testing activity",
+        "owner": "Mark Ekstrand",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Update August Retro training tracker with full status and new/existing training designation",
+        "owner": "All Workstreams",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Update October NOAM Coil training tracker with full status and new/existing training designation",
+        "owner": "All Workstreams",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Enforce Change Request governance for any November Q4 scope additions",
+        "owner": "Lead PjMs",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Validate deployment requirements and maintain retro deployment flags for November Q4 items",
+        "owner": "Solution Teams",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Review latest BIOS Program Health Report and submit feedback",
+        "owner": "All Participants",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure September monthly release activities receive adequate visibility to prevent missed deliverables",
+        "owner": "Sindi / PMO",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Continue maintaining and updating Oracle-related and monthly release statuses in the IPP",
+        "owner": "Sindi, Arjun, Soujanya",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      21
+    ],
+    "header_line": "7/8 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Comms and change lead roles remain undefined; path forward (internal hire, outsource, or redeployed resource) unresolved",
+        "owner": "Higbee / PMO",
+        "severity": "high"
+      },
+      {
+        "text": "Interim arrangement for Man and Fred expires end of month with no finalized go-forward plan; prior end date already slipped (was prior month-end)",
+        "owner": "Paul Clevenstine",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Connect with Carl and Brian to clarify direction on comms and change lead roles (internal, outsourced, or redeployed resource)",
+        "owner": "Higbee",
+        "due": "2026-07-31",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm Man and Fred's interim arrangement and finalize go-forward plan ahead of end date",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-31",
+        "confirmed": true
+      },
+      {
+        "action": "Keep broader group updated on decisions from ongoing discussions",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-08",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      22
+    ],
+    "header_line": "7/8 OTI/OTM | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-09",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Feature originally slated for August moved to monthly release deployment"
+    ],
+    "risks": [
+      {
+        "text": "Feature moved to monthly release without formal SIT/UAT cycle may lack adequate testing coverage",
+        "owner": "Higbee",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "P1 bugs in SAT",
+        "value": "0",
+        "context": "SAT is newly launched; no critical issues remain open"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Confirm code cutoff date for November release",
+        "owner": "Higbee",
+        "due": "next week",
+        "confirmed": false
+      },
+      {
+        "action": "Ensure feature moving from August to monthly release gets appropriate testing (no formal SIT/UAT in monthlies)",
+        "owner": "Higbee",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Escalate any issues from Scott or Jasmine's group to Katie and Matt (OM & pricing) ASAP if they arise",
+        "owner": "Higbee / Lisa Deutscher",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      23
+    ],
+    "header_line": "7/9 BIOS Program Management Sync",
+    "meeting_date": "2026-07-09",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Reach out to Brad regarding the open item (offline resolution)",
+        "owner": "John Higbee",
+        "due": "2026-07-09",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm status with Veronica on the open item",
+        "owner": "John Higbee",
+        "due": "2026-07-09",
+        "confirmed": true
+      },
+      {
+        "action": "Notify Carl if any PMI-related escalations arise",
+        "owner": "John Higbee",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      24
+    ],
+    "header_line": "7/9 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-09",
+    "meeting_type": "business_readiness",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Data source alignment conflict: Beth's team tracking staffing via plant managers vs. GSC official source (Amir/Pete), risk of reconciliation conflicts",
+        "owner": "Beth, Carl, Amir, Pete",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Check with Amir and Pete on GSC official staffing tracking as source of truth",
+        "owner": "Carl Cicerrella",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Provide Beth's team access to GSC official staffing source of truth and share timing targets",
+        "owner": "Carl Cicerrella",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up with Carl to keep him accountable on delivering staffing source of truth",
+        "owner": "Jason Higbee",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Share out the meeting notes/link to the group",
+        "owner": "Beth Lotterer",
+        "due": "2026-07-11",
+        "confirmed": true
+      },
+      {
+        "action": "Provide reporting guidance to the team once report is ready",
+        "owner": "Jason Higbee",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "All sites confirmed roles and received approvals (including Bowling Green and Pittsburgh)"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      25
+    ],
+    "header_line": "7/9 Escalated RAID Input Alignment",
+    "meeting_date": "2026-07-09",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "First agenda item approved; no further CCB escalation required"
+    ],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Mark the first agenda item as approved",
+        "owner": "John Higbee",
+        "due": "2026-07-09",
+        "confirmed": true
+      },
+      {
+        "action": "Send second agenda item as leadership awareness communication",
+        "owner": "John Higbee",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Orient John Higbee to the deal structure and fiscal calendar ahead of dashboard build",
+        "owner": "meeting counterpart",
+        "due": "2026-07-10",
+        "confirmed": false
+      },
+      {
+        "action": "Build single-page Steerco dashboard with EPR spend and forecast-vs-actual widgets",
+        "owner": "John Higbee",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "First agenda item formally approved by group"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      26
+    ],
+    "header_line": "7/9 ITC & FINANCE | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-09",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Cover standups and support the team while Brad is on vacation",
+        "owner": "Raj Kutty",
+        "due": "next week",
+        "confirmed": true
+      },
+      {
+        "action": "Ping Raj/James if anything comes up that needs attention",
+        "owner": "Andria",
+        "due": "next week, as needed",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      27
+    ],
+    "header_line": "7/13 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-07-13",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "P1 Oracle SR escalated for August retro UAT bug resolution; resolution status uncertain as of meeting",
+        "owner": "Kathleen Mazur",
+        "severity": "high"
+      },
+      {
+        "text": "Noam Coil UAT scheduling remains pending; critical dependency on Stuart completing resource planning and Cindy booking working session before invites can be distributed",
+        "owner": "Stuart/Cindy Higbee",
+        "severity": "medium"
+      },
+      {
+        "text": "August retro release notes contain incomplete fields (TBD placeholders) requiring coordination across three owners (Desi, Max, Steve) to populate accurate content",
+        "owner": "Desi, Max, Steve",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule UAT working session with Stuart to finalize UAT dates and resource allocation for Noam Coil",
+        "owner": "Cindy Higbee",
+        "due": "This week",
+        "confirmed": true
+      },
+      {
+        "action": "Send Noam Coil UAT invites using prior-cycle spreadsheet template once dates are confirmed",
+        "owner": "Cindy Higbee",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Add Carl and Veronica to tomorrow's 2 PM solution team call and prioritize them in agenda",
+        "owner": "Cindy Higbee",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Update August retro release notes with complete field values (replacing TBD placeholders)",
+        "owner": "Desi, Max, Steve",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Monitor P1 Oracle SR escalation to resolution",
+        "owner": "Kathleen Mazur",
+        "due": "This week",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      28
+    ],
+    "header_line": "7/14 Deployment Leads",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "deployment_leads",
+    "decisions": [
+      "Process and deployment teams merging under Carl and Veronica's leadership",
+      "Vijay's team retains DT/testing connection role despite reporting line change",
+      "Leadership directive: teams must prioritize whole business interests over org silos; siloed decision-making where 'loudest voice wins' explicitly not the model going forward"
+    ],
+    "risks": [
+      {
+        "text": "Non-compliant raw material affecting 330 formulas blocks UAT conversion; sales order conversion rate dropped to ~93% (below 95% threshold due to impacted materials and finished goods exclusions)",
+        "owner": "Business teams",
+        "severity": "high"
+      },
+      {
+        "text": "PMI workstream scope uncertainty—second-pass review identifying items without Coil contact and resource mapping gaps; November deployment readiness at risk",
+        "owner": "PMI workstream lead",
+        "severity": "medium"
+      },
+      {
+        "text": "EMEA OTM spot bid tendering process ownership unresolved (central vs. non-central question); blocks final deviation closure",
+        "owner": "Ginta & Stefano",
+        "severity": "medium"
+      },
+      {
+        "text": "US OTM strategy undefined; leadership strategy session planned but outcomes not yet available",
+        "owner": "Leadership",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Sales order conversion readiness",
+        "value": "~93%",
+        "context": "Below 95% threshold; driven by non-compliant raw material and associated finished goods exclusions from UAT load"
+      },
+      {
+        "metric": "Formulas blocked by non-compliant raw material issue",
+        "value": "330 formulas",
+        "context": "Cannot enter UAT conversion until remediation complete"
+      },
+      {
+        "metric": "Product master data UAT entry criteria",
+        "value": "Above threshold",
+        "context": "Status confirmed to meet UAT entry requirements"
+      },
+      {
+        "metric": "EMEA OTM deviations remaining open",
+        "value": "1 of multiple",
+        "context": "Only spot bid tendering ownership question remains; all other deviations processed and approved, ready for validation"
+      },
+      {
+        "metric": "November scope confidence (all workstreams except PMI)",
+        "value": "Confident",
+        "context": "Workstreams report ready for November deployment; PMI undergoing second-pass review with expected completion by end of week"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Post Jira links and updated stats (impacted raw materials count, finished goods count) for non-compliant raw material issue",
+        "owner": "Elizabeth",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Evaluate remediation options for non-compliant raw material to recover sales order conversion above 95%",
+        "owner": "Business teams",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Complete second-pass PMI scope review (identify items without Coil contact) and finalize resource mapping for November deployment",
+        "owner": "PMI workstream lead",
+        "due": "2026-07-18",
+        "confirmed": false
+      },
+      {
+        "action": "Align business on spot bid tendering process ownership (central vs. non-central) for EMEA OTM deviation",
+        "owner": "Ginta & Stefano",
+        "due": "TBD",
+        "confirmed": true
+      },
+      {
+        "action": "Share broader org structure details and changes with full team",
+        "owner": "Sindi/Carl/Veronica",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up on US OTM strategy session outcomes with leadership",
+        "owner": "Veronica/Carl",
+        "due": "after strategy session",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "EMEA OTM deviations (all except spot bid tendering): processed, approved, and ready for validation"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36
+    ],
+    "header_line": "7/14 BIOS Program Operations",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Two P1 defects remain open in August Retro: Redwood configuration setup (Deloitte testing, Oracle SR open) and STP-related issue (Oracle SR open with scheduled follow-up)",
+        "owner": "Oracle/Deloitte",
+        "severity": "high"
+      },
+      {
+        "text": "Non-compliant chemical impacts approximately 330 NOAM Coil formulas in UAT, creating data conversion risk requiring escalation and ongoing monitoring",
+        "owner": "NOAM Coil team",
+        "severity": "high"
+      },
+      {
+        "text": "Resource capacity constraints: significant overlap between NOAM Coil Hypercare, August Retro end-of-life support, and November Q4 UAT may impact Q4 release scope and timeline. Finance resources in particular are constrained",
+        "owner": "Deployment team",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro UAT Execution Completion",
+        "value": "98%",
+        "context": "5 remaining test cases scheduled for completion with 100% pass rate; closure expected July 15"
+      },
+      {
+        "metric": "August Quarterly Release Test Completion",
+        "value": "78%",
+        "context": "98% pass rate; 9 defects open (4 P2, 3 P3, 2 P4); all defects assigned and actively worked"
+      },
+      {
+        "metric": "October NOAM Coil SIT3 Test Completion",
+        "value": "91%",
+        "context": "96% pass rate; 3 additional end-to-end return process scenarios added to scope; defect resolution through July 24"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete 5 remaining August Retro test cases and formally close UAT execution",
+        "owner": "Sharat Kosuri / August Retro testing team",
+        "due": "2026-07-15",
+        "confirmed": true
+      },
+      {
+        "action": "Execute 3 newly scoped October NOAM Coil end-to-end scenarios (returns, intercompany, intracompany processes); finalize by end of day and begin execution next day",
+        "owner": "Soujanya Mullapudi / October NOAM Coil SIT3 team",
+        "due": "2026-07-15",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up with Oracle regarding P1 defects (STP issue and Redwood configuration setup); continue scheduled discussions",
+        "owner": "Shaina / Deloitte",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Clean up August Retro release notes to comply with new standards (resolve TBD placeholders, add benefits descriptions and success criteria)",
+        "owner": "Max, Steve, Desi",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Continue August Retro end-user training sessions with ongoing monitoring of attendance and participation",
+        "owner": "Training team",
+        "due": "2026-07-31",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize and review August Retro Hypercare plan with impacted stakeholders",
+        "owner": "(confirm owner)",
+        "due": "2026-07-14",
+        "confirmed": false
+      },
+      {
+        "action": "Resolve NOAM Coil UAT scheduling by securing remaining Finance resources and finalizing session schedule",
+        "owner": "Deployment team",
+        "due": "2026-07-18",
+        "confirmed": false
+      },
+      {
+        "action": "Escalate and monitor data conversion risks associated with non-compliant chemical impacting 330 NOAM Coil formulas",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Assess November Q4 release resource capacity and scope impacts given overlap with Hypercare and UAT activities",
+        "owner": "Deployment team",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      37
+    ],
+    "header_line": "7/14 PMI | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Created and approved 'NOAM Coil Candidate' label in JIRA to track feature candidates for October release (approved by Geoffrey)"
+    ],
+    "risks": [
+      {
+        "text": "Finite Scheduling (backlog) and Batch Management (to-do) items in non-active statuses; may indicate development delay relative to UAT timeline",
+        "owner": "Joe Khalife",
+        "severity": "medium"
+      },
+      {
+        "text": "Must close 3 additional P2 defects by next Friday to meet UAT exit criteria; risk of missed deadline impacts go-live readiness",
+        "owner": "Testing Team",
+        "severity": "high"
+      },
+      {
+        "text": "Open P3 and P4 test items being carried forward with documented workarounds rather than fixes; indicates incomplete quality coverage",
+        "owner": "Testing Team / Sharon",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "NOAM Coil Candidate features identified",
+        "value": "25",
+        "context": "24 from Sean's workstream, 1 from Caddie's; Joe's list still pending"
+      },
+      {
+        "metric": "Target pass rate for P3 and P4 items",
+        "value": "95%",
+        "context": "Any open items carried forward require documented workarounds"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Provide list of features not yet tagged to fixed version that may be NOAM Coil candidates",
+        "owner": "Joe Khalife",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up with Jeff regarding NOAM Coil candidate features (offline if needed)",
+        "owner": "Higbee / Steve",
+        "due": "next available opportunity",
+        "confirmed": true
+      },
+      {
+        "action": "Close 3 additional P2 defects to meet UAT exit criteria",
+        "owner": "Testing Team",
+        "due": "2026-07-18",
+        "confirmed": false
+      },
+      {
+        "action": "Document workarounds for open P3 and P4 items being carried forward",
+        "owner": "Testing Team / Sharon",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "header_line": "7/14 BIOS Solution Leads Meeting",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "solution_leads",
+    "decisions": [
+      "Process and Deployment organizations consolidated into vertically aligned teams responsible for process design through implementation and adoption"
+    ],
+    "risks": [
+      {
+        "text": "Inconsistency in monthly release governance, cadence understanding, and regression testing expectations across teams; previous governance practices not consistently followed or understood",
+        "owner": "LJ / Release Planning Leadership",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule follow-up discussions regarding monthly release cadence, release ownership, and regression testing coverage",
+        "owner": "LJ",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Log formal risk item related to release planning governance",
+        "owner": "Andria",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Engage Test Management to review regression testing coverage for monthly enhancements",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53
+    ],
+    "header_line": "7/14 Deployment Leads Meeting Notes 7.14.26",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "deployment_leads",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "P1 STP defect: inconsistent field editability across users with no clear workaround. Blocks release exit criteria pending Oracle support response or scope change decision.",
+        "owner": "STP/Testing Team",
+        "severity": "high"
+      },
+      {
+        "text": "Low end-user training participation: PMI training attendance only 30% with only 3 of 10 invited sites. May impact go-live readiness and user adoption.",
+        "owner": "Training/PMO",
+        "severity": "high"
+      },
+      {
+        "text": "COIL go-live readiness at risk from unnamed critical defect with unclear ownership and daily tracking accountability.",
+        "owner": "(confirm owner)",
+        "severity": "high"
+      },
+      {
+        "text": "Organizational restructuring may not prevent siloed decision-making if reporting-line changes override enterprise-wide perspective messaging.",
+        "owner": "Leadership/Carl/Veronica",
+        "severity": "medium"
+      },
+      {
+        "text": "Hypercare plans not finalized; stabilization of defects required before support model can be confirmed.",
+        "owner": "(confirm owner)",
+        "severity": "medium"
+      },
+      {
+        "text": "Physical inventory strategy for October go-live not finalized; audit and compliance risks unaddressed.",
+        "owner": "(confirm owner)",
+        "severity": "medium"
+      },
+      {
+        "text": "November resource planning and deployment scope not finalized; impacts readiness timeline.",
+        "owner": "(confirm owner)",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "PMI Training Attendance",
+        "value": "30% (3 of 10 sites)",
+        "context": "Initial end-user training participation; GSC leadership requested ongoing visibility"
+      },
+      {
+        "metric": "OTM Business-Process Deviations Open",
+        "value": "1 significant deviation",
+        "context": "Alignment discussions remaining; OTM readiness improving overall"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Resolve or determine disposition of August P1 STP defect pending Oracle Service Request response",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Monitor August end-user training attendance and distribute attendance heatmaps to business leadership",
+        "owner": "(confirm owner)",
+        "due": "ongoing",
+        "confirmed": false
+      },
+      {
+        "action": "Improve release-note quality and ensure compliance with established templates and governance requirements",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Clarify ownership and establish daily tracking of critical defect impacting COIL go-live readiness",
+        "owner": "(confirm owner)",
+        "due": "immediate",
+        "confirmed": false
+      },
+      {
+        "action": "Finalize physical inventory strategy for October go-live to minimize audit and compliance risks",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Provide additional analysis and statistics on non-compliant raw materials affecting October conversion readiness",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Finalize November resource planning and deployment scope",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Complete remaining OTM process deviation alignment discussions",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      54
+    ],
+    "header_line": "7/14 BIOS Program Management Sync",
+    "meeting_date": "2026-07-14",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "GRC will be integrated into BIOS rather than planned separately"
+    ],
+    "risks": [
+      {
+        "text": "Trust deficit at Steerco and leadership level; leaders not accepting green status reports at face value and demanding direct visibility into program health, driving unnecessary meeting overhead",
+        "owner": "Leadership/Steerco",
+        "severity": "high"
+      },
+      {
+        "text": "Siloed meetings and sidebar conversations creating communication gaps; misalignments surface later as escalations",
+        "owner": "Cross-team coordination",
+        "severity": "high"
+      },
+      {
+        "text": "GRC running in parallel with BIOS risks fragmented 'retro of all retros' scenario and integration issues",
+        "owner": "GRC/BIOS planning",
+        "severity": "high"
+      },
+      {
+        "text": "Looming disconnection risk across teams (Kristen's, Ian's, GTM) as new teams spin up without standardized cadence",
+        "owner": "Kristen, Ian, Matt Johnson/GTM",
+        "severity": "medium"
+      },
+      {
+        "text": "OTM/GTM relationship to BIOS undefined; improper integration risks requiring remediation later if not addressed upfront",
+        "owner": "OTM/GTM leadership",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Meet with Brian to discuss bringing GRC into BIOS and make the case for integration",
+        "owner": "Tim Higbee",
+        "due": "2026-07-15",
+        "confirmed": true
+      },
+      {
+        "action": "Facilitate conversation with Brian on how GRC fits into BIOS 4 structure",
+        "owner": "Tim Higbee",
+        "due": "2026-07-15",
+        "confirmed": true
+      },
+      {
+        "action": "Set up standard meeting cadence, status reporting framework, and work lines for all teams",
+        "owner": "Paul",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Prepare team for what GRC's involvement in BIOS will be when it comes in",
+        "owner": "Brian Yeager / Rajiv",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      55
+    ],
+    "header_line": "7/15 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-15",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "LJ Arrington confirmed as single point of contact for all testing concerns; Higbee will route testing issues through LJ with delegation to Sharat/Soujanya as needed"
+    ],
+    "risks": [
+      {
+        "text": "Andrea raised concern on large group call that was not fully addressed; historical pattern of forum concerns not being addressed promptly poses organizational/escalation risk",
+        "owner": "LJ Arrington",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule follow-up meeting with Andrea, Matt, and others to address outstanding concern",
+        "owner": "LJ Arrington",
+        "due": "ASAP before next large forum call",
+        "confirmed": true
+      },
+      {
+        "action": "If full group unavailable, proceed with whoever is available soonest",
+        "owner": "LJ Arrington",
+        "due": "next available slot given summer PTO",
+        "confirmed": true
+      },
+      {
+        "action": "Notify Higbee once meeting is scheduled",
+        "owner": "LJ Arrington",
+        "due": "upon scheduling",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      56
+    ],
+    "header_line": "7/16 BIOS Program Management Sync",
+    "meeting_date": "2026-07-16",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Performance testing targets should be based on best practices, not historical precedent",
+      "Team should withhold status communications to business users until performance testing strategy and goals are documented and validated"
+    ],
+    "risks": [
+      {
+        "text": "Performance test scenarios scope disputed—Deloitte performance testing lead (Manik) indicates limited to happy path only; client team (Vivek/David Maillet) disputes this; unresolved gap requiring investigation",
+        "owner": "Manik, Vivek, David Maillet",
+        "severity": "high"
+      },
+      {
+        "text": "No documented strategy or defined goals for performance testing; flagged as material organizational risk impacting execution credibility and business readiness",
+        "owner": "L J Arrington",
+        "severity": "high"
+      },
+      {
+        "text": "90 original performance scenarios reduced to 60 by client team; unclear whether current execution path still aligns with originally identified targets and business requirements",
+        "owner": "David Maillet, L J Arrington",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "UAT retro execution completion",
+        "value": "96%",
+        "context": "August release; one outstanding P1 bug being resolved; internal exit criteria review underway"
+      },
+      {
+        "metric": "Performance test scenarios scope reduction",
+        "value": "90 reduced to 60",
+        "context": "David Maillet's team reduction; alignment with original targets unconfirmed"
+      },
+      {
+        "metric": "SIT testing status",
+        "value": "on track to complete by EOD",
+        "context": "Remaining work shifting from execution to bug/defect resolution"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Research and verify actual performance test scenarios being executed; confirm whether happy path concern is valid or resolved",
+        "owner": "L J Arrington",
+        "due": "2026-07-17",
+        "confirmed": true
+      },
+      {
+        "action": "Document the performance testing strategy and clearly define goals/readiness criteria before sending any status to business users",
+        "owner": "L J Arrington",
+        "due": "before next status distribution",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure performance team is benchmarking against best-practice targets, not historical execution patterns; follow up with execution team",
+        "owner": "L J Arrington",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Offer support to L J Arrington on performance testing follow-up if needed",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      57
+    ],
+    "header_line": "7/16 Escalated RAID Input Alignment",
+    "meeting_date": "2026-07-16",
+    "meeting_type": "escalated_raid",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      58
+    ],
+    "header_line": "7/16 ITC & FINANCE | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-16",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Ping James if anything comes up requiring his attention before end of week",
+        "owner": "Raj Kutty",
+        "due": "as needed",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      59
+    ],
+    "header_line": "7/16 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-16",
+    "meeting_type": "business_readiness",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Hockey stick clustering of cutover tasks toward go-live; backlog growing through UAT phases with insufficient buffer — may miss go-live target",
+        "owner": "Business Readiness team",
+        "severity": "high"
+      },
+      {
+        "text": "Physical inventory load timing approaching go-live; items pulled late risk compounding with PTO and last-minute crunch",
+        "owner": "Business Readiness team",
+        "severity": "high"
+      },
+      {
+        "text": "UAT findings emerging late in cycle may create remediation bottleneck before go-live",
+        "owner": "Business Readiness team",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Continue site-by-site reconciliation conversations with Jim to confirm ownership alignment across all 2,000 cutover items",
+        "owner": "Beth Lotterer / Ian",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure cutover plan is further tailored per site (LA, Garland, Bowling Green, Kankakee) as site-specific details become known",
+        "owner": "Beth Lotterer / Business Readiness team",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Alert Carl and/or Brian (Pudlo) if reconciliation or business readiness interactions stall or slow down",
+        "owner": "Beth Lotterer / Ian",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Assess cutover task schedule for hockey-stick clustering; identify items that can be pulled earlier and build in 10–15% buffer for unknowns",
+        "owner": "TBD",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      60
+    ],
+    "header_line": "7/16 Escalated RAID Input Aligment BIOS",
+    "meeting_date": "2026-07-16",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "Ruled out November as a future deployment path"
+    ],
+    "risks": [
+      {
+        "text": "Coil dependency flagged as potential downstream impact if UIT deployment is pushed from original schedule date",
+        "owner": "Kyle Kriefall",
+        "severity": "high"
+      },
+      {
+        "text": "August quarterly deployment path feasibility and hypercare resourcing requirements unconfirmed",
+        "owner": "Program Management",
+        "severity": "medium"
+      },
+      {
+        "text": "Leadership rejection of delay request would force escalation to August quarterly with resource/hypercare implications",
+        "owner": "Kathleen Mazur / Kyle Kriefall",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Required testing window",
+        "value": "3-4 days",
+        "context": "Post-build testing duration needed before deployment close-out"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Share meeting notes and discussion summary with John",
+        "owner": "Sindi Morsches",
+        "due": "2026-07-16",
+        "confirmed": true
+      },
+      {
+        "action": "Seek leadership approval for deployment delay to Wednesday the 22nd",
+        "owner": "Kathleen Mazur / Kyle Kriefall",
+        "due": "2026-07-22",
+        "confirmed": false
+      },
+      {
+        "action": "Assess impact to coil workstream if deployment is pushed from original date",
+        "owner": "Kyle Kriefall",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "If delay is rejected, confirm August quarterly deployment feasibility and hypercare resourcing",
+        "owner": "",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      61
+    ],
+    "header_line": "7/17 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-17",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [
+      {
+        "metric": "SIT Testing Completion Status",
+        "value": "On track for EOD completion",
+        "context": "Remaining work focused on defect resolution; expected completion by end of day Friday 7/17"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Confirm SIT testing completion and defect resolution status",
+        "owner": "L J Arrington",
+        "due": "2026-07-17",
+        "confirmed": true
+      },
+      {
+        "action": "Regroup with full team (John, Michelle, Brian)",
+        "owner": "L J Arrington / Paul Clevenstine",
+        "due": "2026-07-21",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      62
+    ],
+    "header_line": "7/20 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-07-20",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [
+      {
+        "metric": "Formula management testing completion - August 2-3 release",
+        "value": "100%",
+        "context": "Late-approved change for item creation updates tested and passed; 1 P4 defect outstanding"
+      },
+      {
+        "metric": "UAT completion status",
+        "value": "100%",
+        "context": "Completed prior to late change addition; no blockers identified"
+      },
+      {
+        "metric": "Outstanding defects - August 2-3 release",
+        "value": "1 P4 bug",
+        "context": "From formula management late change; resolution target end of week"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Resolve P4 bug from August 2-3 formula management change",
+        "owner": "P Raghunathan/team",
+        "due": "2026-07-24",
+        "confirmed": true
+      },
+      {
+        "action": "Attend IPP working session and provide subject matter input for cleanup",
+        "owner": "Relevant invitees",
+        "due": "2026-07-21",
+        "confirmed": false
+      },
+      {
+        "action": "Resume program health report distribution",
+        "owner": "Sindi Morsches",
+        "due": "next week",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "Formula management testing for August 2-3 release",
+      "Late-approved change testing (item creation updates)",
+      "UAT completion"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      63
+    ],
+    "header_line": "7/20 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-20",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "~40–50 JIRA items marked with July deployment date but nothing was actually deployed; process breakdown or data alignment issue undiagnosed",
+        "owner": "Release Management",
+        "severity": "medium"
+      },
+      {
+        "text": "Release management accountability gap: unclear ownership of JIRA accuracy maintenance vs IPP schedule synchronization",
+        "owner": "John (pending assignment)",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Monitor P1 patch cycling issue in UAT retro release; escalate to John if unresolved",
+        "owner": "L J Arrington",
+        "due": "2026-07-22",
+        "confirmed": true
+      },
+      {
+        "action": "Brief John on Jira/release management gap (40–50 undeployed July items); get clarity on ownership assignment",
+        "owner": "L J Arrington / Paul Clevenstine",
+        "due": "2026-07-22",
+        "confirmed": true
+      },
+      {
+        "action": "Ask Brian and Carl whether offsite outputs impact Steerco materials for the 27th",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-21",
+        "confirmed": true
+      },
+      {
+        "action": "Incorporate offsite insights into 27th Steerco planning activities",
+        "owner": "Paul Clevenstine / team",
+        "due": "2026-07-27",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72
+    ],
+    "header_line": "7/20 August Q3 Training Material KT Session Meeting",
+    "meeting_date": "2026-07-20",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Discoverability challenges with historical training materials limit knowledge reuse and training efficiency",
+        "owner": "Training/Knowledge Management",
+        "severity": "medium"
+      },
+      {
+        "text": "Implementation work for Large initiatives surfaces late if not identified early during feature classification, surprising deployment teams",
+        "owner": "Project/Deployment Teams",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Share meeting recording and supporting resources with Andria",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up with Kristin Harper Kelly and Chris Kattelus regarding release note procedures and any remaining process questions",
+        "owner": "Product Teams",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79
+    ],
+    "header_line": "7/20 Deployment Leads Meeting",
+    "meeting_date": "2026-07-21",
+    "meeting_type": "deployment_leads",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Unresolved business process decisions on lot/sublot functionality and expiration-date handling; Sales and business groups still evaluating impacts on manufacturing operations",
+        "owner": "Business Stakeholders / Sales / Manufacturing",
+        "severity": "high"
+      },
+      {
+        "text": "Site readiness and recruitment activities lack clear ownership and accountability; visibility at site level identified as gap requiring active Business Readiness engagement",
+        "owner": "Business Readiness / Site Leadership",
+        "severity": "medium"
+      },
+      {
+        "text": "NOAM Coil UAT resource availability remains uncertain; teams still collecting participant availability information with scheduling target end of week",
+        "owner": "NOAM Coil UAT Leadership",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro PMI testing completion",
+        "value": "100%",
+        "context": "All testing activities completed; zero open testing defects"
+      },
+      {
+        "metric": "August Retro OTI UAT completion",
+        "value": "Complete",
+        "context": "UAT testing completed previous week; focus now on defect closure"
+      },
+      {
+        "metric": "August Retro training status",
+        "value": "In progress / On schedule",
+        "context": "End-user training began this week; EMEA training planned for next 1-2 weeks; progress viewed positively"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Close remaining August Retro release defects and monitor Oracle permanent fix for STP-related issue",
+        "owner": "Deployment Leads / STP Team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Finalize and schedule outstanding NOAM Coil UAT-related meetings",
+        "owner": "NOAM Coil UAT Leadership",
+        "due": "2026-07-25",
+        "confirmed": false
+      },
+      {
+        "action": "Resolve outstanding questions related to lot/sublot functionality, expiration-date handling, and business-process decisions",
+        "owner": "Business Stakeholders / Sales / Manufacturing",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Complete PMI November Q4 scope analysis and resource estimates",
+        "owner": "PMI Team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Align process owners and business stakeholders on November Q4 deployment scope recommendations",
+        "owner": "Program Leadership",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "August Retro UAT testing completed",
+      "PMI all testing activities completed with zero open testing defects",
+      "STP critical defect resolved with Oracle patch; issue downgraded from Critical to High Priority with workaround in place"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87
+    ],
+    "header_line": "7/21 BIOS Program Operations",
+    "meeting_date": "2026-07-21",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Oracle P1 defect in STP (Price limits not saving as blank values on blanket purchase agreements) blocking August release readiness; Oracle investigating but fix timeline unclear",
+        "owner": "Oracle",
+        "severity": "high"
+      },
+      {
+        "text": "Late requirements impacting OTI shipping documentation; pending decisions on change requests that could affect release progression",
+        "owner": "OTI team",
+        "severity": "medium"
+      },
+      {
+        "text": "Resource constraints in Tax and Inventory Management teams limiting November Q4 release scope; decisions pending on scope reduction",
+        "owner": "Tax and Inventory Management teams",
+        "severity": "high"
+      },
+      {
+        "text": "Scheduling challenges for vendor-supported NOAM Coil UAT activities with external PMI vendors; resource coordination outstanding",
+        "owner": "PMO",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Q3 Execution Progress",
+        "value": "87%",
+        "context": "Temporarily stalled due to dependencies on required data; clarity expected after Oracle discussions"
+      },
+      {
+        "metric": "August Q3 UAT Completion",
+        "value": "100%",
+        "context": "All UAT execution completed and tracking item approved for closure"
+      },
+      {
+        "metric": "August Retro Open Defects",
+        "value": "5 total (1 P2, remainder P3/P4)",
+        "context": "Two expected to close same day; workarounds exist for remaining defects"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Obtain Oracle fix for P1 defect (Price limits not saving as blank values on blanket purchase agreements)",
+        "owner": "Oracle",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize scheduling and send invitations for Super User Connect go-live support activities (target July 27)",
+        "owner": "C&T team",
+        "due": "2026-07-23",
+        "confirmed": true
+      },
+      {
+        "action": "Distribute NOAM Coil UAT invitations and finalize external vendor resource scheduling",
+        "owner": "PMO",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Resolve and make decisions on OTI shipping-document requirements and related change requests",
+        "owner": "OTI team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Assess November Q4 Inventory Management scope based on available development resources",
+        "owner": "Inventory Management team",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "August Q3 UAT execution (100% complete, tracking item approved for closure)",
+      "NOAM Coil User Roles and Access readiness activities"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95
+    ],
+    "header_line": "7/21 BIOS Solution Leads meeting",
+    "meeting_date": "2026-07-21",
+    "meeting_type": "solution_leads",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "NOAM Coil potential reporting/document-related work effort (~5 weeks development) may require change request and could push delivery into middle of UAT phase, impacting testing strategy and acceptance criteria if approved",
+        "owner": "NOAM Coil Leadership",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro Release Scope",
+        "value": "140 features",
+        "context": "Stable; UAT and defect resolution completed as of July 17"
+      },
+      {
+        "metric": "August Q3 Release Scope",
+        "value": "66 features",
+        "context": "Increased from 65; new feature: LATAM AR VAT Tax Override for Mexico"
+      },
+      {
+        "metric": "August Retro Retro-enabled Features",
+        "value": "41 features",
+        "context": "Count of features with Retro flag enabled in release"
+      },
+      {
+        "metric": "August Retro Finance Redwood Items",
+        "value": "14 items",
+        "context": "All identified finance items are Redwood-related"
+      },
+      {
+        "metric": "November Q4 Release Scope",
+        "value": "326 features",
+        "context": "Decreased from 333; approximately 44% Redwood composition"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete August Retro production readiness activities",
+        "owner": "August Retro Team",
+        "due": "2026-08-06",
+        "confirmed": false
+      },
+      {
+        "action": "Complete August Q3 UAT",
+        "owner": "August Q3 Team",
+        "due": "2026-07-24",
+        "confirmed": false
+      },
+      {
+        "action": "Begin August Q3 production readiness",
+        "owner": "August Q3 Team",
+        "due": "2026-08-03",
+        "confirmed": false
+      },
+      {
+        "action": "Complete NOAM Coil SIT 3 execution",
+        "owner": "NOAM Coil Team",
+        "due": "2026-07-24",
+        "confirmed": false
+      },
+      {
+        "action": "Conduct NOAM Coil SIT Exit",
+        "owner": "NOAM Coil Team",
+        "due": "2026-07-27",
+        "confirmed": false
+      },
+      {
+        "action": "Continue November Q4 build readiness activities",
+        "owner": "November Q4 Team",
+        "due": "2026-08-21",
+        "confirmed": false
+      },
+      {
+        "action": "Validate and update training trackers for August Retro and October NOAM Coil releases",
+        "owner": "Training Team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Finalize NOAM Coil report/document requirements decisions and obtain leadership approval",
+        "owner": "NOAM Coil Leadership/Workstream",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Verify and ensure deployment flags remain correctly identified across all releases",
+        "owner": "All Release Teams",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103
+    ],
+    "header_line": "7/21 Review of BDEV RAID and CR and IPP Framework",
+    "meeting_date": "2026-07-22",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Prepare refined analysis of RAID and CR items eligible for closure, grouped by release/fixed version and product area with supporting context and rationale",
+        "owner": "Brian",
+        "due": "next week",
+        "confirmed": true
+      },
+      {
+        "action": "Review proposed closure candidates during burn-down and governance discussions",
+        "owner": "Lead PjMs",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      104
+    ],
+    "header_line": "7/22 Program Management Sync - Working Group",
+    "meeting_date": "2026-07-22",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      105
+    ],
+    "header_line": "7/23 BIOS Program Management Sync",
+    "meeting_date": "2026-07-23",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Business/end users surface missing requirements only after FST (functional/system testing), resulting in rework. This is a recurring pattern affecting delivery efficiency.",
+        "owner": "Product/Deployment teams",
+        "severity": "high"
+      },
+      {
+        "text": "Governance unclear: Product owners/directors may not be formally reviewing test scenarios and data with actual business/end users before test cycles. Review scope and coordination with test factory not documented.",
+        "owner": "Product owner/director teams",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Complete audit of test scenarios/performance conditions to confirm mapping to requirements",
+        "owner": "LJ Arrington (with Sagar)",
+        "due": "at next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Coordinate with David and Venkat to update test scenarios/data before next execution, if changes needed from audit",
+        "owner": "LJ Arrington",
+        "due": "before next execution cycle",
+        "confirmed": true
+      },
+      {
+        "action": "Complete exit/return reviews for August release (both areas with defects)",
+        "owner": "LJ Arrington / team",
+        "due": "2026-07-25",
+        "confirmed": true
+      },
+      {
+        "action": "Look into how test factory coordinates with product owner/product teams on reviewing test conditions and data with business",
+        "owner": "LJ Arrington",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Reach out to Monica for insight on business review process for test cycles",
+        "owner": "LJ Arrington",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Reconvene group to discuss business readiness and escalate RAID items",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-23",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      106
+    ],
+    "header_line": "7/23 Escalated RAID Input Alignment",
+    "meeting_date": "2026-07-23",
+    "meeting_type": "escalated_raid",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Process/governance gap: No cross-track owner model assigned to flag required field updates across functional tracks (e.g., PMI). Root cause of testing scenario missed in SIT 2.",
+        "owner": "Program Management",
+        "severity": "medium"
+      },
+      {
+        "text": "Unclear SIT 3 formal closure criteria and decision on timing (immediate with caveat vs. right before UIT). Risk of technical debt or unresolved items between test phases.",
+        "owner": "SIT/UIT Lead",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Confirm scope of SIT 2 testing gap with Scott: multiple line items vs. multiple sales orders",
+        "owner": "Speaker",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Get context from Jeff on missed testing scenario before escalated rate meeting",
+        "owner": "Speaker",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Obtain John's decision on three-week fast-track option and SIT 3 closure approach",
+        "owner": "John",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Define acceptable volume/threshold for new requirements emerging from SIT phases",
+        "owner": "John",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm with John: SIT 3 closure timing decision (immediate with asterisk vs. right before UIT)",
+        "owner": "Speaker",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Send context message to sender and Matt explaining why field/requirement was missed",
+        "owner": "Speaker",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Present related change requests as combined solution at escalated rate meeting",
+        "owner": "Speaker",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Attempt to include Jeff in escalated rate meeting after remote testing concludes",
+        "owner": "Speaker",
+        "due": "2026-07-23",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      107
+    ],
+    "header_line": "7/23 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-23",
+    "meeting_type": "business_readiness",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "ICI handheld system problems at sites may delay SCADA system readiness ahead of go-live",
+        "owner": "Emily / Site teams",
+        "severity": "medium"
+      },
+      {
+        "text": "Blackout window timing not finalized; blocking detailed activity and resource planning required before go-live",
+        "owner": "Speaker (TBD)",
+        "severity": "high"
+      },
+      {
+        "text": "Sites anticipated to resist blackout period restrictions and attempt to continue production near cutover window to avoid downtime/losses",
+        "owner": "Site operations",
+        "severity": "medium"
+      },
+      {
+        "text": "Tracking manual examples recommendations incomplete; unclear if business readiness team has direct responsibility for site communication on this gap",
+        "owner": "Business readiness team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Confirm the blackout window timing so activities and resource needs can be finalized",
+        "owner": "Speaker (TBD)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Hold working session to define sales order-to-work order conversion process and next steps",
+        "owner": "Team",
+        "due": "2026-07-23",
+        "confirmed": true
+      },
+      {
+        "action": "Map activities and next steps granularly (beyond completion dates) and initiate site conversations on blackout needs",
+        "owner": "Rachelle Marciniak",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Build out recommendations on tracking manual examples",
+        "owner": "Speaker (TBD)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Clarify whether business readiness team is directly addressing blackout period needs/desires with sites",
+        "owner": "Business readiness team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Send out referenced update/document following the meeting",
+        "owner": "Speaker (TBD)",
+        "due": "2026-07-23",
+        "confirmed": false
+      },
+      {
+        "action": "Work with Brynn on Monday updates",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-27",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      108
+    ],
+    "header_line": "7/23 ITC & FINANCE | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-23",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Talk with Jenna about taking on the P3 item",
+        "owner": "James P Ferguson",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up with Andrea on finance burndown status, since she was absent from this session",
+        "owner": "Raj Kutty",
+        "due": "Before next burndown check-in",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      109,
+      110
+    ],
+    "header_line": "7/23 BIOS Escalated RAID",
+    "meeting_date": "2026-07-23",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "BDEV-62771 Shipping Document Field Alteration: Container Quantity (P1-Critical) - APPROVED",
+      "BDEV-62396 Removal of Fields from Packing Slip and Pick Slip: Expiration Date & Size Code (P1-Critical) - NOT APPROVED"
+    ],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Coordinate correction and clarification of Jira requirements for Parent Lot Visibility on Customer-Facing Documents",
+        "owner": "Chad Kusa, Matt Johnson",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Update effort estimates for Parent Lot Visibility on Customer-Facing Documents to reflect invoice requirements and possible ASN exclusion",
+        "owner": "(confirm owner)",
+        "due": "ASAP",
+        "confirmed": false
+      },
+      {
+        "action": "Begin development work for Container Count Calculation logic",
+        "owner": "Ashish Makkar with technical team",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Validate container-count and unit-of-measure conversion logic for Canada and other metric-country scenarios",
+        "owner": "Pete Peterman, Brandon Barta, Geof Kohler, Ashish Makkar",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize customer requirements regarding ASN and invoice parent-lot visibility; determine if ASN can remain a fast-follow",
+        "owner": "Jared Treadway",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Prepare Steer Co update and summary",
+        "owner": "Brian Yeager, John Myers",
+        "due": "2026-07-24",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      111
+    ],
+    "header_line": "7/24 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-24",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      112,
+      113
+    ],
+    "header_line": "7/27 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-07-27",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Pittsburgh staffing shortfall creates risk to training, UAT prep, and overall go-live readiness; gap magnitude (buffer vs. minimum required staffing) not yet determined",
+        "owner": "Pittsburgh site management",
+        "severity": "high"
+      },
+      {
+        "text": "Physical inventory timing not locked; critical gating dependency for NOAM go-live scheduling requiring alignment with commercial and supply chain on inventory build, customer pre-orders, and audit requirements",
+        "owner": "Commercial/Supply Chain/Jay",
+        "severity": "high"
+      },
+      {
+        "text": "Container count logic and lot number handling—critical open items from SIT3—unresolved; completion targeted in 3 weeks to avoid blocking UAT",
+        "owner": "Development Team",
+        "severity": "high"
+      },
+      {
+        "text": "November deployment scope not finalized; blocks right-sizing of change management and training activities",
+        "owner": "Brynn",
+        "severity": "medium"
+      },
+      {
+        "text": "NOAM go/no-go criteria not yet formalized",
+        "owner": "Veronica/Carl",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Lock official scope for November deployments with the deployment team",
+        "owner": "Brynn",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Right-size change management and training activities for November once scope is confirmed",
+        "owner": "Brynn",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Conduct readiness assessment with NOAM Coil super users and leaders",
+        "owner": "Brynn",
+        "due": "August",
+        "confirmed": true
+      },
+      {
+        "action": "Revamp expectations documentation for NOAM Coil super users with PMO/business readiness team",
+        "owner": "Brynn",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize end user training plan for NOAM Coil",
+        "owner": "Kristen",
+        "due": "2026-09-06",
+        "confirmed": true
+      },
+      {
+        "action": "Prepare and hold end user training / super user connect session",
+        "owner": "Brynn",
+        "due": "2026-08-10",
+        "confirmed": true
+      },
+      {
+        "action": "Gather cluster information and provide cluster status update",
+        "owner": "Shady",
+        "due": "2026-07-29",
+        "confirmed": true
+      },
+      {
+        "action": "Formalize go/no-go criteria for NOAM deployments",
+        "owner": "Veronica, Carl",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Identify potential dates for packaging and coil site visits",
+        "owner": "unattributed",
+        "due": "before September 1",
+        "confirmed": false
+      },
+      {
+        "action": "Complete development work on container count logic and lot number handling; test in two environments prior to UAT",
+        "owner": "Development Team",
+        "due": "2026-08-17",
+        "confirmed": true
+      },
+      {
+        "action": "Follow up with Stuart/Ross/Mike Rosso on Pittsburgh staffing gap",
+        "owner": "unattributed",
+        "due": "2026-08-04",
+        "confirmed": false
+      },
+      {
+        "action": "Obtain Jay's forward-looking demand vs. supply view and coordinate with commercial/supply chain to lock physical inventory date",
+        "owner": "Jay",
+        "due": "this week",
+        "confirmed": false
+      },
+      {
+        "action": "Prepare first customer communication on the ERP transition",
+        "owner": "Veronica",
+        "due": "2026-08-05",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      114
+    ],
+    "header_line": "7/27 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-27",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Radius team situation remains unresolved — team members are curious but nothing has been confirmed yet",
+        "owner": "Program leadership",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Decide whether Brian should be included in the 3:00 debrief call",
+        "owner": "John Myers",
+        "due": "2026-07-27",
+        "confirmed": true
+      },
+      {
+        "action": "Forward debrief call agenda/invite to Brian",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-27",
+        "confirmed": true
+      },
+      {
+        "action": "Continue developing the shape/structure of the program (per whiteboard exercise)",
+        "owner": "John Myers",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Revisit whether Jared should join the recurring program sync meeting",
+        "owner": "Kristalyn Yancy",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122
+    ],
+    "header_line": "7/28 BIOS Program Operations Meeting",
+    "meeting_date": "2026-07-28",
+    "meeting_type": "operations",
+    "decisions": [
+      "August Retro UAT exit approved by leadership; production go-live scheduled for week of August 4, 2026",
+      "Container Quantity Change Request on shipping documents approved by leadership",
+      "Lot Number/Parent Lot/Sublot requirement alignment approved for shipping documents",
+      "Release management governance restructured to single Jira fixed version per monthly release cycle"
+    ],
+    "risks": [
+      {
+        "text": "November Q4 release scope at risk due to resource constraints from overlapping NOAM Coil Hypercare activities and concurrent UAT timelines",
+        "owner": "Program management",
+        "severity": "high"
+      },
+      {
+        "text": "Multiple late-discovered requirements and enhancement requests identified during NOAM Coil super user training; go-live criticality assessments pending",
+        "owner": "NOAM Coil teams",
+        "severity": "medium"
+      },
+      {
+        "text": "NOAM Coil SIT3 completion dependent on closing all remaining defects before UAT begins; target completion dates must be formalized in Jira",
+        "owner": "NOAM Coil teams",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro Super User Connect attendance",
+        "value": "~70 attendees",
+        "context": "Go-live readiness session covering schedule, hypercare support plans"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Present SIT3 metrics to leadership and seek approval to exit NOAM Coil SIT3",
+        "owner": "Soujanya (Test Management)",
+        "due": "2026-07-28",
+        "confirmed": true
+      },
+      {
+        "action": "Close all remaining SIT3 bugs and document target completion dates in Jira before NOAM Coil UAT begins",
+        "owner": "NOAM Coil teams",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Review and finalize disposition of late change requests related to shipping documents",
+        "owner": "Leadership",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Identify July monthly release items requiring change requests to shift to other release schedules",
+        "owner": "All workstreams",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Refine and lock November Q4 release scope",
+        "owner": "All workstreams",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Review November Q4 communication, training, and super user engagement timelines",
+        "owner": "Brynn and Kathleen Mazur",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "August Retro UAT exit - successfully completed with leadership approval",
+      "Container Quantity Change Request - received leadership approval",
+      "Lot Number/Parent Lot/Sublot requirement alignment - achieved through cross-functional discussions",
+      "NOAM Coil SIT3 internal exit reviews - completed"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      123
+    ],
+    "header_line": "7/28 Monthly Release Testing Conversation",
+    "meeting_date": "2026-07-28",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "No monthly release scheduled for October (due to major go-live) or December (due to code freeze); monthly release cadence follows predictable pattern."
+    ],
+    "risks": [
+      {
+        "text": "Release management governance gap: no single owner monitoring monthly release activity across workstreams; currently handled informally by Sunil's team. Organization is seeking to hire dedicated release management role.",
+        "owner": "Program Management / Sunil's team",
+        "severity": "high"
+      },
+      {
+        "text": "IPP changes planned but not yet communicated to stakeholders, creating late-communication risk to solution leads before go-live.",
+        "owner": "John Myers",
+        "severity": "medium"
+      },
+      {
+        "text": "Finance and ITC teams unclear on release visibility point of contact; previous escalation to Shikant did not gain traction, indicating potential escalation path issues.",
+        "owner": "Finance, ITC teams",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Continue following up with Finance and ITC teams on status of their July features/monthly releases",
+        "owner": "Higbee Building/Room speaker",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Communicate Finance/ITC feature status updates back to John and LJ via chat",
+        "owner": "Higbee Building/Room speaker",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Determine best approach for assigning ownership of monthly release monitoring/tracking",
+        "owner": "John Myers",
+        "due": "TBD",
+        "confirmed": true
+      },
+      {
+        "action": "Review planned IPP changes before they're communicated to solution leads",
+        "owner": "John Myers",
+        "due": "Before next communication to solution leads",
+        "confirmed": true
+      },
+      {
+        "action": "Communicate IPP changes out to solution leads",
+        "owner": "Higbee Building/Room speaker",
+        "due": "TBD",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      124
+    ],
+    "header_line": "7/28 PMI | BIOS Burndown Report Review",
+    "meeting_date": "2026-07-28",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Coil scope item excluded from current scope; scope decision finalized based on technical constraints",
+      "No new change request required; will use existing CR for September timing instead of August",
+      "Stakeholder communication approach: frame as 'additional enhancement' rather than 'bug fix'; treat internally as non-blocking issue"
+    ],
+    "risks": [
+      {
+        "text": "No clear technical path for deployment to selectively include/exclude items from scoped-down go-live at code level; mechanism remains unresolved",
+        "owner": "deployment lead",
+        "severity": "high"
+      },
+      {
+        "text": "Edge case scenario discovered in requirements: multiple sales orders attached to different lots is possible but was not originally communicated to team; creates scope and defect risk",
+        "owner": "product/solution team",
+        "severity": "medium"
+      },
+      {
+        "text": "Client-side deployment organization structure is flat with individuals covering broad areas; structural gaps create communication and resource coverage risks during go-live",
+        "owner": "client deployment",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Start group chat with Aaron, Sarah, Patrick regarding September change and testing plan; confirm whether Krista should be included",
+        "owner": "Speaker",
+        "due": "immediately",
+        "confirmed": false
+      },
+      {
+        "action": "Review deployment org chart to identify additional stakeholders for group chat",
+        "owner": "Speaker",
+        "due": "before group chat",
+        "confirmed": false
+      },
+      {
+        "action": "Determine technical approach for deployment to selectively include/exclude items at code level for scoped-down go-live",
+        "owner": "Sean or deployment lead",
+        "due": "next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm testing plan with client team for sales-order/lot edge case scenario",
+        "owner": "Speaker",
+        "due": "next sync",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "September tagging finalized and change request updated during meeting"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      125,
+      126
+    ],
+    "header_line": "7/29 BIOS Deployment: Leads Meeting",
+    "meeting_date": "2026-07-29",
+    "meeting_type": "deployment_leads",
+    "decisions": [
+      "UAT schedule finalized: PDH first week on August 17; Manufacturing execution and OTC weeks 2-3 (August 24 - September 4); End-to-end process flow scenario targeted for week 4 (September 4 Wednesday)"
+    ],
+    "risks": [
+      {
+        "text": "North America Coil product formulation non-compliance issues require reformulation with uncertain timing impact on OTC and UAT data conversion readiness",
+        "owner": "Elizabeth",
+        "severity": "high"
+      },
+      {
+        "text": "Data conversion risks for North America Coil cutover including UAT data load sequencing and coordination gaps",
+        "owner": "Stuart / Veronica",
+        "severity": "high"
+      },
+      {
+        "text": "Sales order and associated data transfer approach for production cutover not yet planned; unclear timing and method with Shaun's team",
+        "owner": "Veronica / Sean",
+        "severity": "high"
+      },
+      {
+        "text": "Critical incident versus hypercare issue prioritization and escalation process not aligned; ticket management accountability gaps identified",
+        "owner": "Patti / Stuart",
+        "severity": "high"
+      },
+      {
+        "text": "Outstanding P2 and P3 tickets lack progress narratives and clear ownership; senior leadership visibility and escalation needed",
+        "owner": "Patti",
+        "severity": "medium"
+      },
+      {
+        "text": "Site engagement and UAT attendance uncertainties; escalation process clarity for hypercare support needed",
+        "owner": "Jim / Stuart / Jason",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Share end user training attendance information by site with Veronica and communicate expectations/support needs to site and operations leadership",
+        "owner": "Jason",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Provide update on formulation progress and risks including timing and impact on OTC and UAT data conversion",
+        "owner": "Elizabeth",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Discuss with Shaun's team options and timing for sales orders and data transfer approach for production cutover",
+        "owner": "Veronica / Sean",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Review with work stream leads and cluster leads to verify UAT test examples exist for all scenarios including BPAs and external drop ships; confirm item availability",
+        "owner": "Stuart",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Schedule follow-up meeting to finalize and align critical incident versus high-priority ticket handling process with clear escalation and accountability",
+        "owner": "Vijay / Patti",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Publish outstanding P2 and P3 ticket list, review for accountability, escalate tickets lacking progress or narrative to senior leadership",
+        "owner": "Patti",
+        "due": "",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      127
+    ],
+    "header_line": "7/29 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-29",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      128
+    ],
+    "header_line": "7/30 BIOS Program Management Sync",
+    "meeting_date": "2026-07-29",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Vivek (Keith) appointed as single point of accountability for Oracle Risk Management Cloud deployment across HR, Finance, and Supply Chain"
+    ],
+    "risks": [
+      {
+        "text": "Oracle Risk Management Cloud deployment lacks defined deployment model — Finance and HR lack formalized deployment mechanism and defer to ETG",
+        "owner": "Vivek (Keith) / Deployment leadership",
+        "severity": "high"
+      },
+      {
+        "text": "Deployment governance unresolved across three workstreams (HR, Finance, Supply Chain) — no consensus on separate vs. unified deployment approach",
+        "owner": "Program leadership",
+        "severity": "high"
+      },
+      {
+        "text": "Functional domain leaders (HCM/HRIS, Finance, Supply Chain stakeholders) lack clarity on project scope, their role, and security redesign workflow impacts",
+        "owner": "Kristen Hooks / Functional leadership",
+        "severity": "medium"
+      },
+      {
+        "text": "LATAM precedent: chaotic deployment caused by legacy DT team positioned late due to BIOS entanglement — risk of pattern repetition",
+        "owner": "Program team",
+        "severity": "high"
+      },
+      {
+        "text": "Sumit's three-week absence creates uncertainty during critical deployment planning and alignment phase",
+        "owner": "Sumit / Program team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule roadmap and dedicated planning/working sessions",
+        "owner": "Speaker (Higbee Bldg participant)",
+        "due": "next week",
+        "confirmed": false
+      },
+      {
+        "action": "Convene Carl, Veronica, Hollaberger, Vembek to align on deployment model and ownership across HR/Finance/Supply Chain (UAT, production, overall)",
+        "owner": "Speaker (Higbee Bldg participant)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Connect with Veronica regarding deployment ownership gap",
+        "owner": "Speaker (Higbee Bldg participant)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Set up call with VPs to discuss deployment approach and BIOS flow-down",
+        "owner": "Speaker (Higbee Bldg participant)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Send written recap of prior day's discussion (copying Anil, Karen, John, Brian)",
+        "owner": "Kristen Hooks",
+        "due": "2026-07-29",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm functional domain leaders (Virginia Wing/HRIS team) understand project scope, their role, and security redesign impacts on workflows",
+        "owner": "Kristen Hooks",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Reply to Kristen on whether to continue conversation and whether to revise approach (leaner vs. strong start)",
+        "owner": "Brian",
+        "due": "2026-07-30",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      129
+    ],
+    "header_line": "7/30 Escalated RAID Input Alignment",
+    "meeting_date": "2026-07-30",
+    "meeting_type": "escalated_raid",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "P1 business readiness risk currently unowned; unclear if resolution is being addressed in concurrent business readiness conflict discussion",
+        "owner": "Beth / Business Readiness Team",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Confirm whether business readiness conflict call with John has resolved the P1 risk; follow up with John if not",
+        "owner": "Meeting facilitator",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm Beth's availability and attendance to address the P1 business readiness risk",
+        "owner": "Meeting facilitator",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm Sunil is included and aware to address the clone/readiness process issue",
+        "owner": "Meeting facilitator",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Reach out to Beth and Sunil to ensure they attend the call to discuss their respective issues",
+        "owner": "Meeting facilitator",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Circle back with John on open tickets to determine if they need further discussion or can be approved",
+        "owner": "John",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Establish scripted, repeatable post-clone validation and readiness checks (instance readiness, integration, data validation) coordinated with DT leadership",
+        "owner": "DT Leadership",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      130
+    ],
+    "header_line": "7/30 BIOS Business Readiness Connect",
+    "meeting_date": "2026-07-30",
+    "meeting_type": "business_readiness",
+    "decisions": [
+      "Sales order to work order conversion process aligned for UAT testing"
+    ],
+    "risks": [
+      {
+        "text": "Meeting/mailbox setup issue for BIOS calls — missing 'join' and late-notification options on some meetings; appears related to shared mailbox configuration left from departed staff",
+        "owner": "Higbee Bldg. speaker/IT",
+        "severity": "high"
+      },
+      {
+        "text": "Conference room 6-820 display malfunction — audio working via soundbar but no video output",
+        "owner": "Facilities/IT",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Finalize PI/blackout period critical timeline and dates for site communication",
+        "owner": "Rachelle Marciniak",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Continue building out detailed resource plan",
+        "owner": "Ian Stewart",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Investigate and resolve BIOS meeting setup issue with shared mailbox configuration",
+        "owner": "Higbee Bldg. speaker",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Follow up on TV/display issue in conference room 6-820",
+        "owner": "Facilities/IT",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      131
+    ],
+    "header_line": "7/30 Bi-Weekly BIOS Leadership Meeting",
+    "meeting_date": "2026-07-30",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "EMEA consolidation removed from BIOS scope; inventory visibility to be handled through data/Palantir instead",
+      "BIOS to drive ERP replacement decisions (S4HANA, JDE, ProG) rather than deferring to Newton's plans",
+      "Oracle Risk Management Cloud project closure to be prioritized in roadmap"
+    ],
+    "risks": [
+      {
+        "text": "Strategic misalignment on enablement approach: Veronica/Carl assert data/insights alone cannot enable transactional execution without BIOS; Keith/Elise/Cal believe data fabric approach is sufficient. Scope reduction around EMEA consolidation may obscure rather than resolve this philosophical disagreement on BIOS necessity.",
+        "owner": "Leadership",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Schedule 2-3 roadmap working sessions (1-2 hours each) with Carl and Veronica",
+        "owner": "Rahul Desai and Paul",
+        "due": "within 3-4 days",
+        "confirmed": false
+      },
+      {
+        "action": "Create roadmap skeleton with placeholder pages on SharePoint",
+        "owner": "Rahul Desai",
+        "due": "before next working session",
+        "confirmed": true
+      },
+      {
+        "action": "Grant roadmap document access to all relevant team members",
+        "owner": "Rahul Desai",
+        "due": "concurrent with skeleton creation",
+        "confirmed": true
+      },
+      {
+        "action": "Add Oracle Risk Management Cloud project closure to roadmap",
+        "owner": "Rahul Desai",
+        "due": "before next working session",
+        "confirmed": false
+      },
+      {
+        "action": "Prepare Steering Committee talking points on EMEA consolidation scope decision and misaligned views",
+        "owner": "Brian",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Develop app simplification/rationalization topic with further detail",
+        "owner": "Team",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      132,
+      133
+    ],
+    "header_line": "7/30 BIOS Escalated RAID",
+    "meeting_date": "2026-07-30",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "BDEV-63290 Shipping Document Field Alteration: Customer Specific Label Requirements (P1-Critical) — Approved",
+      "BDEV-62976 Bowling Green Tint Paste Control Lab Change & PDH Configuration Change (P2-High) — Approved",
+      "BDEV-63220 Add Coil Sample Website Data to 2026.Oct for UAT Delivery (P2-High) — Not Approved; routed to Workstream Review pending time/effort estimation clarity",
+      "BDEV-63230 NOAM Coil Candidate Features Scope Addition (P2-High) — Conditional approval contingent on documented Dev39 Zephyr test evidence (test cases linked, pass/fail results, traceability)"
+    ],
+    "risks": [
+      {
+        "text": "Test data integrity risk: Data masking/scrambling applied to OTM development environments after cloning invalidates previously available test records, creating test-data readiness challenges that block product team testing capability",
+        "owner": "Sunil Setty + testing teams",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Work with Scott to understand testing product preparedness concerns and impacts from test data refresh; determine root cause of delays from last clone event",
+        "owner": "Sunil Setty + team (with Matt Johnson support)",
+        "due": "2026-08-07",
+        "confirmed": true
+      },
+      {
+        "action": "Identify what happened during last environment clone that caused delays",
+        "owner": "Sunil Setty with Jay Iyengar",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Schedule follow-up workstream meeting to clarify BDEV-63220 time and effort estimation details",
+        "owner": "Program Leadership",
+        "due": "2026-08-03",
+        "confirmed": false
+      },
+      {
+        "action": "Compile and document all BDEV-63230 feature candidates with associated Zephyr test cases, pass/fail execution results, and Dev39 test evidence before final approval",
+        "owner": "NOAM Coil team",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      134
+    ],
+    "header_line": "7/30 Review of BDEV RAID/CR",
+    "meeting_date": "2026-07-30",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Monitor status will only apply to RAID items with future (not overdue) due dates; items with overdue due dates require active follow-up rather than passive monitoring",
+      "Consensus to eliminate 'Fixed' status from RAID/CR workflow as confusing and redundant",
+      "Approved status for CRs/decisions will remain in effect until go-live, then transition to Done approximately one week after release"
+    ],
+    "risks": [
+      {
+        "text": "Risk of premature closure or stakeholder friction when reviewing inherited RAID items from prior owners where context and field-completion standards were not consistently documented",
+        "owner": "Team/Brian Pudlo",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "RAID/CR backlog items flagged for review and disposition",
+        "value": "301 items",
+        "context": "Stale-item review to determine closure, monitoring, escalation, refresh, or duplicate status"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Take initial pass through 301 flagged RAID/CR items; assign disposition status, comments, and correct ownership/reassignment where needed",
+        "owner": "Team/workstream leads",
+        "due": "next week",
+        "confirmed": false
+      },
+      {
+        "action": "Decide on and share storage location for RAID/CR disposition workbook with team",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Propose removal or consolidation of 'Fixed' status (and evaluate 'Approved' similarly) in RAID/CR workflow",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Locate and review prior RAID training documentation and workflow diagram from SharePoint to understand original design intent",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Flag any RAID/CR items not in current reviewer's remit and note the correct owner in workbook comments",
+        "owner": "Team",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Regroup with team to address questions and issues arising from initial disposition pass",
+        "owner": "Team/workstream leads",
+        "due": "next week",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      135
+    ],
+    "header_line": "7/31 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-31",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Scope expansion risk on AI classification tool — idea backlog growing beyond initial build requirements",
+        "owner": "John Myers",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Continue building the AI classification tool (ticket/bug triage)",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Finish sorting/cleaning PHR data",
+        "owner": "Brian Pudlo",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Organize golf outing/workshop for the team",
+        "owner": "John Myers",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Regular team check-in",
+        "owner": "Team",
+        "due": "2026-08-04",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      136
+    ],
+    "header_line": "8/3 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-08-03",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Clarify whether monthly release requires formal Change Request and relay answer to ITC",
+        "owner": "Raj Kutty",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Discuss CR/monthly release question further offline",
+        "owner": "Raj Kutty",
+        "due": "before next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Coordinate with Malathi on PV finished goods push impacts",
+        "owner": "Tim Hall",
+        "due": "this week",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize and send go-live communication for August go-live",
+        "owner": "Brynn Ruriani, Kathleen, Tara",
+        "due": "before August go-live",
+        "confirmed": true
+      },
+      {
+        "action": "Collect and review super user training attendance data",
+        "owner": "Kristin",
+        "due": "before next program health report",
+        "confirmed": false
+      },
+      {
+        "action": "Work with Carl on two newly logged CNT resource risks",
+        "owner": "Brynn Ruriani / Carl",
+        "due": "this week",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "End-user training for August go-live",
+      "Super user training"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      137
+    ],
+    "header_line": "8/3 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-08-03",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Cancelled standing meeting between John and Paul due to lack of topics",
+      "Team to position approach to operate largely insulated from upcoming JIRA changes while maintaining corporate alignment"
+    ],
+    "risks": [
+      {
+        "text": "Upcoming JIRA changes pose potential impact to program's technical approach and positioning",
+        "owner": "Brian",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Send working visual/document to program ops lead chat",
+        "owner": "Paul",
+        "due": "2026-08-03",
+        "confirmed": true
+      },
+      {
+        "action": "Sync with Brian on high-level architecture draft",
+        "owner": "Paul",
+        "due": "2026-08-04",
+        "confirmed": true
+      },
+      {
+        "action": "Provide John directional update on high-level architecture",
+        "owner": "Paul",
+        "due": "2026-08-04",
+        "confirmed": true
+      },
+      {
+        "action": "Hold 11:30am touchpoint with Brian to align on architecture/JIRA positioning",
+        "owner": "John",
+        "due": "2026-08-04",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "Standing meeting between John and Paul cancelled"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      138
+    ],
+    "header_line": "8/4 BIOS | 2027+ Roadmap Workshop",
+    "meeting_date": "2026-08-04",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Architecture timeline risk: if Keith's rationalization/architecture work stretches to first half 2027, will significantly slow broader program; ~4 month resolution is manageable threshold",
+        "owner": "Keith / Architecture team",
+        "severity": "high"
+      },
+      {
+        "text": "Rationalization impact expansion risk: functional consolidation scope broadening could pull OTM, CTMG, WMS workstreams into dependency with rationalization effort",
+        "owner": "Rationalization effort / functional consolidation leads",
+        "severity": "high"
+      },
+      {
+        "text": "Executive sponsorship blocker: organizational commitment ('presidents and Heidi's') required to formally resolve platform/direction decision; issue unresolved ~1 year despite senior architect involvement",
+        "owner": "Organizational leadership",
+        "severity": "high"
+      },
+      {
+        "text": "Platform decision blocker: Blue Yonder vs Oracle decision must be made before QAD replacement work proceeds; currently blocking application rationalization workstream",
+        "owner": "Rationalization effort",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Follow up with Veronica on outcome of Higbee conversation with Lynn Echo",
+        "owner": "Higbee",
+        "due": "Before next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Reconvene to continue BIOS/rationalization dependency discussion",
+        "owner": "Full group",
+        "due": "Next day",
+        "confirmed": false
+      },
+      {
+        "action": "Get clarity from Keith on timeline for architecture/rationalization work affecting OTM, CTMG, WMS",
+        "owner": "Higbee",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Determine platform decision (Blue Yonder vs Oracle) before proceeding with QAD replacement",
+        "owner": "Higbee",
+        "due": "Before QAD replacement work begins",
+        "confirmed": false
+      },
+      {
+        "action": "Attend upcoming CTMG meeting",
+        "owner": "Full group",
+        "due": "Immediately following call",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      139
+    ],
+    "header_line": "8/4 BIOS Program Operations",
+    "meeting_date": "2026-08-04",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Hazardous chemical remediation work (330 formulas, 559 finished goods) on slower timeline; may not complete UAT data refresh by Friday given volume, potentially delaying smoke testing window for October NOAM COR release",
+        "owner": "Tim Hall",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Formula push completion rate",
+        "value": "22,545 formulas (97.4% of total attempted)",
+        "context": "October NOAM COR release; meets UAT entry criteria"
+      },
+      {
+        "metric": "October NOAM COR transactional data loading progress",
+        "value": "~70% complete",
+        "context": "EJHP test environment; master data objects at 100%"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Determine cross-stream ownership of sourcing assignment/new UX feature with OTC",
+        "owner": "Desislava Ehrlich",
+        "due": "2026-08-04",
+        "confirmed": true
+      },
+      {
+        "action": "Complete transactional and master data loading into EJHP test environment for October NOAM COR release",
+        "owner": "Tim Hall",
+        "due": "2026-08-08",
+        "confirmed": true
+      },
+      {
+        "action": "Continue hazardous chemical-affected formulas/finished goods data remediation into UAT environment",
+        "owner": "Tim Hall",
+        "due": "2026-08-08",
+        "confirmed": true
+      },
+      {
+        "action": "Coordinate with GLS team on corrected formula pushes as fixes are completed",
+        "owner": "Tim Hall",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Reach out to Swathi for additional work definitions to update formula push completion percentage",
+        "owner": "Tim Hall",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Distribute meeting notes and action items to group",
+        "owner": "Sindi Morsches",
+        "due": "2026-08-04",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": [
+      "Formula push completed: 22,545 formulas successfully delivered (97.4% of attempted total), meeting UAT entry criteria",
+      "Master data objects for October NOAM COR release completed",
+      "November release ready: training materials, release notes, and retrospective planning finalized"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      140
+    ],
+    "header_line": "8/4 BIOS Solution Leads Meeting",
+    "meeting_date": "2026-08-04",
+    "meeting_type": "solution_leads",
+    "decisions": [
+      "NOAM COIL go-live confirmed for October 5th",
+      "NOAM COIL scope increase approved: 101 to 104 features (coil tint pastes, MTO parent lot on shipping documents, customer label requirements)"
+    ],
+    "risks": [],
+    "non_jira_metrics": [
+      {
+        "metric": "NOAM COIL feature scope",
+        "value": "104 features",
+        "context": "Increased from 101 features following CCB approvals for coil tint pastes, MTO parent lot on shipping documents, and customer label requirements"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Clear Finance/ITC change request backlog",
+        "owner": "Raj Kutty",
+        "due": "2026-08-07",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure all features and stories are in proper JIRA status (SIT testing or done)",
+        "owner": "All workstream teams",
+        "due": "2026-08-17",
+        "confirmed": true
+      },
+      {
+        "action": "Continue updating August and October training trackers (status, new vs. existing fields, assigned items)",
+        "owner": "All teams",
+        "due": "ongoing",
+        "confirmed": false
+      },
+      {
+        "action": "Validate dashboards, filters, boards, and automations referencing legacy fields for GEER cleanup impact",
+        "owner": "All teams",
+        "due": "after 2026-08-17",
+        "confirmed": false
+      },
+      {
+        "action": "Review the workstream report-out slide independently and raise questions/concerns with appropriate teams",
+        "owner": "All attendees",
+        "due": "before next sync",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      141,
+      142,
+      143,
+      144
+    ],
+    "header_line": "8/4 BIOS Program Management Sync",
+    "meeting_date": "2026-08-04",
+    "meeting_type": "deployment_leads",
+    "decisions": [
+      "Non-compliant materials will be made inactive in the system with plans to update and reactivate formulas as compliant replacements are developed"
+    ],
+    "risks": [
+      {
+        "text": "Hiring and training timelines for October NOAM Coil release may be too aggressive; multiple participants expressed concerns based on past experience",
+        "owner": "Business/Kathleen",
+        "severity": "high"
+      },
+      {
+        "text": "Physical inventory finalization is blocking completion of cutover tasks, plans, and end-user training",
+        "owner": "Business",
+        "severity": "high"
+      },
+      {
+        "text": "On-hand non-compliant inventory disposition (disposal vs. write-off) must be decided before August go-live; unclear costing and regulatory treatment",
+        "owner": "Business",
+        "severity": "high"
+      },
+      {
+        "text": "Resource backfill and transition process for existing staff moving to new October roles requires escalated alignment and clarification",
+        "owner": "Stuart/Business",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Q4 Release Feature Candidates Evaluated",
+        "value": "200",
+        "context": "November Q4 Release initial feature inventory review completed"
+      },
+      {
+        "metric": "Pittsburgh Operations Staffing Progress",
+        "value": "4 of 7 needed positions filled or about to start",
+        "context": "Site replenishment underway"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete August go-live communications and execute cutover activities",
+        "owner": "Kathleen",
+        "due": "2026-08-31",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize August hypercare training materials",
+        "owner": "Morgan",
+        "due": "2026-08-31",
+        "confirmed": true
+      },
+      {
+        "action": "Integrate two Deloitte Europe resources into hypercare plan with on-site support at Sheffield",
+        "owner": "Tara",
+        "due": "2026-08-31",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize and publish October UAT schedules and invitations",
+        "owner": "(confirm owner)",
+        "due": "2026-09-30",
+        "confirmed": false
+      },
+      {
+        "action": "Continue escalation and validation of October resource hiring and training plans",
+        "owner": "Kathleen",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize approach for non-compliant formulation inventory and production conversion strategy",
+        "owner": "Stuart/Sean/Brandon/Veronica",
+        "due": "2026-08-31",
+        "confirmed": false
+      },
+      {
+        "action": "Clarify expectations and planning for September 8 Executive Steering Committee site visit",
+        "owner": "(confirm owner)",
+        "due": "2026-09-08",
+        "confirmed": false
+      },
+      {
+        "action": "Complete November scope review and process alignment assessment",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Finalize OTM alignment across Product, Process, and Solution teams",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      145
+    ],
+    "header_line": "8/5 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-08-05",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Broader team including PJMs on program ops call not yet read in on go-live shift; still tracking to original date while leadership has moved it. Risk of execution misalignment and failed coordination if informal heads-up is not given before formal launch",
+        "owner": "John Myers / Brian Pudlo",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Finalize and issue go-live shift communication including updated roadmap",
+        "owner": "Michelle & Paul",
+        "due": "ASAP",
+        "confirmed": true
+      },
+      {
+        "action": "Decide whether to give PJMs/broader team early informal heads-up on go-live shift or wait for formal launch",
+        "owner": "Brian Pudlo / John Myers",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Hold off updating meeting cadence playbook content until go/no-go confirmed by John",
+        "owner": "John Myers",
+        "due": "before next sync",
+        "confirmed": true
+      },
+      {
+        "action": "Introduce new team member Alex Lazanich to team",
+        "owner": "Brian Pudlo / John Myers",
+        "due": "2026-08-12",
+        "confirmed": true
+      },
+      {
+        "action": "Share governance playbook and program materials with Alex Lazanich",
+        "owner": "John Myers",
+        "due": "before her start",
+        "confirmed": true
+      },
+      {
+        "action": "Ship Friday recap and week-ahead communication",
+        "owner": "Brian Pudlo",
+        "due": "2026-08-08",
+        "confirmed": true
+      },
+      {
+        "action": "Define valid vs. supplementary vs. invalid input sources for generated communications to ensure outputs stay grounded in verified sources of truth",
+        "owner": "Brian Pudlo",
+        "due": "next week",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm whether go/no-go criteria discussion with Jared, Stewart, and Jason has been scheduled",
+        "owner": "Brian Pudlo",
+        "due": "2026-08-05",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      146
+    ],
+    "header_line": "8/5 Monthly Release Schedule",
+    "meeting_date": "2026-08-05",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "September 2026 deployment on 30th aligned to Deloitte's cadence (one-time exception)",
+      "Effective October 2026 and onward, release cadence reverts to third Saturday of every month (except during major/quarterly releases)",
+      "Future Deloitte contract work must follow internal team's third-Saturday cadence, not Deloitte's own schedule (non-negotiable after current contract ends)",
+      "Tracker/document will be renamed to clearly distinguish Deloitte enhancements from Oracle enhancements",
+      "Cadence debate is closed and final — leadership has ended discussion on this topic"
+    ],
+    "risks": [
+      {
+        "text": "Finance August deliverables scope ambiguity — unclear whether features are in-scope or deprioritized as reporting-only work",
+        "owner": "Finance team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Communicate finalized September cadence decision to all affected teams",
+        "owner": "Higbee",
+        "due": "2026-08-08",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm October onward cadence reverts to third Saturday (except major/quarterly releases)",
+        "owner": "Higbee",
+        "due": "2026-09-30",
+        "confirmed": false
+      },
+      {
+        "action": "Rename tracker/document to clearly distinguish Deloitte enhancements from Oracle enhancements",
+        "owner": "Higbee",
+        "due": "next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm with Finance team whether August features are in-scope or out-of-scope reporting work",
+        "owner": "Higbee",
+        "due": "next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Ensure future Deloitte contract work aligns to internal team's third-Saturday cadence",
+        "owner": "Higbee",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "Long-running disagreement over September monthly release cadence"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      147
+    ],
+    "header_line": "8/5 OTI/OTM | BIOS Burndown Report Review",
+    "meeting_date": "2026-08-05",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "COIL target date miss (13th) is settled as non-actionable and will not be escalated"
+    ],
+    "risks": [
+      {
+        "text": "Four November features remain in backlog or analysis with only ~2 weeks to deadline; delivery pressure on team",
+        "owner": "Maxwell B O'Neal",
+        "severity": "high"
+      },
+      {
+        "text": "Redwood-related feature dependent on SME input from India; November delivery uncertain pending response",
+        "owner": "Maxwell B O'Neal / Steve",
+        "severity": "high"
+      },
+      {
+        "text": "OM team feature feasibility for November deadline still under assessment; may require scope reduction or rescheduling",
+        "owner": "OM team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "November backlog features requiring disposition",
+        "value": "4",
+        "context": "Two confirmed moving out; two undecided pending answers by tomorrow"
+      },
+      {
+        "metric": "Late-arriving COIL requirements in progress",
+        "value": "3",
+        "context": "Parent lot/sub-lot, container quantity, customer labels; daily progress, none P1"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Present CCB-bound feature for approval to move out of November",
+        "owner": "Maxwell B O'Neal",
+        "due": "2026-08-06",
+        "confirmed": true
+      },
+      {
+        "action": "Revisit late-created feature in OTC call and move out of November",
+        "owner": "Maxwell B O'Neal",
+        "due": "next week OTC call, moving out following Thursday",
+        "confirmed": true
+      },
+      {
+        "action": "Obtain SME input from India on Redwood-related feature November feasibility",
+        "owner": "Maxwell B O'Neal / Steve",
+        "due": "2026-08-06",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm OM feature feasibility for November deadline",
+        "owner": "OM team",
+        "due": "2026-08-06",
+        "confirmed": false
+      },
+      {
+        "action": "Continue daily monitoring of three COIL requirement bugs",
+        "owner": "Maxwell B O'Neal",
+        "due": "ongoing",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      148
+    ],
+    "header_line": "8/6 BIOS Program Management Sync",
+    "meeting_date": "2026-08-06",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Internal teams will receive the same positive messaging shared externally with business units",
+      "Steering committee will receive proactive updates with positive program news",
+      "24th meeting agenda will include spotlights on 156-enhancement tranche and program retrospective"
+    ],
+    "risks": [
+      {
+        "text": "Program communications bias filters out positive results; leadership only receives negative news, missing program wins",
+        "owner": "Program Communications / Leadership",
+        "severity": "medium"
+      },
+      {
+        "text": "Organizational mindset shift required from on-prem 'go live and move on' model to continuous monthly release delivery model",
+        "owner": "Program Leadership / Development Teams",
+        "severity": "medium"
+      },
+      {
+        "text": "GSC ADOs resistance to CLX/OTM replacement go-live timing during period of high business resource constraints",
+        "owner": "GSC ADOs",
+        "severity": "medium"
+      },
+      {
+        "text": "Business disruption when business units decline offered improvements but lack capacity to manage subsequent mandatory changes",
+        "owner": "Business Units",
+        "severity": "low"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Redwood enhancement deployment size",
+        "value": "156 enhancements",
+        "context": "Recent deployment successful; order management (PMI + STP) was largest and most impactful component; drove Oracle's fastest Redwood development cycle"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Develop program communications plan to highlight positive results and subsequent communication newsletter",
+        "owner": "John",
+        "due": "within 1-3 weeks",
+        "confirmed": true
+      },
+      {
+        "action": "Coordinate with Carl and Veronica on positive PR strategy",
+        "owner": "John",
+        "due": "before next comms push",
+        "confirmed": false
+      },
+      {
+        "action": "Add spotlight on 156-enhancement tranche to 24th meeting agenda",
+        "owner": "Paul / John",
+        "due": "2026-08-24",
+        "confirmed": false
+      },
+      {
+        "action": "Add spotlight on retrospective to 24th meeting agenda",
+        "owner": "Paul / John",
+        "due": "2026-08-24",
+        "confirmed": false
+      },
+      {
+        "action": "Share positive messaging with steering committee",
+        "owner": "John",
+        "due": "before next steering committee meeting",
+        "confirmed": false
+      },
+      {
+        "action": "Frame CLX replacement rationale (CLX being turned off) at COE meeting",
+        "owner": "Higbee",
+        "due": "next week",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      149
+    ],
+    "header_line": "8/6 Escalated RAID Input Alignment",
+    "meeting_date": "2026-08-06",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "P1 risk related to 'no amp coil' scenario performance/UAT testing determined to be workstream-level issue, not program-level escalation"
+    ],
+    "risks": [
+      {
+        "text": "Risk governance gap: Risk items escalated to CCB without technical pre-review by responsible lead; this escalated P1 was submitted without prior review by Brian",
+        "owner": "Program governance",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Follow up with Vijay and Sagar to identify the right owner to speak to the P1 risk item",
+        "owner": "Sindi",
+        "due": "before next meeting",
+        "confirmed": false
+      },
+      {
+        "action": "If follow-up reveals PMI dependency is blocking progress, share that update ahead of next meeting",
+        "owner": "Sindi",
+        "due": "before next meeting",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure Brian reviews P1 risk item prior to CCB submission",
+        "owner": "Sindi/Vijay/Sagar",
+        "due": "before next CCB submission",
+        "confirmed": false
+      },
+      {
+        "action": "Continue running change requests past John before escalating as RAID items (standing practice reaffirmed)",
+        "owner": "Team",
+        "due": "ongoing",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      150
+    ],
+    "header_line": "8/6 BIOS Business Readiness Connect",
+    "meeting_date": "2026-08-06",
+    "meeting_type": "business_readiness",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Site-level sign-off / paper trail process for go-live readiness not yet formalized; required for sites to confirm alignment and readiness before go-live",
+        "owner": "John, Paul",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Finish building out detailed go/no-go measurement criteria",
+        "owner": "John and TBD",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Review and approve top-level go/no-go criteria",
+        "owner": "Carl",
+        "due": "before next Steerco",
+        "confirmed": true
+      },
+      {
+        "action": "Get go/no-go criteria review session scheduled",
+        "owner": "John and Paul",
+        "due": "before next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Formalize site-level sign-off / paper trail process for go-live readiness",
+        "owner": "John and TBD",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Coordinate with Beth's team on Steerco content given roadmap focus",
+        "owner": "Paul",
+        "due": "2026-08-06",
+        "confirmed": true
+      },
+      {
+        "action": "Continue exception process for Barry 3PL super-user gap via Pete/Matt Carlson relationship",
+        "owner": "Pete",
+        "due": "Ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Prepare regular two status slides plus two staffing slides as backup material for Steerco",
+        "owner": "Beth's team",
+        "due": "2026-08-10",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      151
+    ],
+    "header_line": "8/6 BIOS | 2027+ Roadmap Workshop",
+    "meeting_date": "2026-08-06",
+    "meeting_type": "other",
+    "decisions": [
+      "Rebate management/national account database ownership transferred from ITC to OTI; front-end already moved to OTI",
+      "Discovery/requirements-gathering activity approved ahead of rebate management design phase",
+      "Vivek added to recurring BIOS roadmap meetings"
+    ],
+    "risks": [
+      {
+        "text": "Rebate management requirements gap — existing OTI requirements not robust; prior ITC assessment of national account database incomplete due to credit/collections lens vs. customer lens",
+        "owner": "OTI",
+        "severity": "high"
+      },
+      {
+        "text": "STP Oracle SR regression bug in production — intermittent reversion of user access to read-only status; escalated to critical; likely requires Oracle support",
+        "owner": "Oracle Support",
+        "severity": "high"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Talk to Kyle about rebate management/national account database requirements gap",
+        "owner": "Veronica",
+        "due": "next sync",
+        "confirmed": true
+      },
+      {
+        "action": "Add rebate management discovery activity to plan ahead of design phase",
+        "owner": "Higbee Building speaker",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Revise and share updated objectives/requirements deck",
+        "owner": "Higbee Building speaker",
+        "due": "within 24 hours",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm whether objectives slide usable to validate with Steerco",
+        "owner": "Brian, Carl, Veronica",
+        "due": "before next Steerco",
+        "confirmed": true
+      },
+      {
+        "action": "Escalate STP Oracle SR regression bug (read-only access) for Oracle support",
+        "owner": "Higbee Building speaker",
+        "due": "ASAP",
+        "confirmed": false
+      },
+      {
+        "action": "Add Vivek to future instances of recurring meeting",
+        "owner": "Higbee Building speaker",
+        "due": "next meeting onward",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      152,
+      153,
+      154,
+      155
+    ],
+    "header_line": "8/6 BIOS Escalated RAID",
+    "meeting_date": "2026-08-06",
+    "meeting_type": "escalated_raid",
+    "decisions": [
+      "Approved: BDEV-63779 - Accelerated delivery of 3 OTM features in September monthly release",
+      "Approved: BDEV-62509 - Delayed delivery of OTM features",
+      "Approved: BDEV-63672 - Enable RM InterorgTransfers for COIL",
+      "Approved: BDEV-63230 - NOAM COIL Candidate Features Scope Addition"
+    ],
+    "risks": [],
+    "non_jira_metrics": [
+      {
+        "metric": "Critical business scenarios requiring performance validation",
+        "value": "60+",
+        "context": "Across OTC, PMI, STP for NOAM COIL UAT and production-equivalent environments"
+      }
+    ],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      156
+    ],
+    "header_line": "8/7 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-08-07",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Aggressive hiring timeline (posting this week, 2-week interview window, then offer) creates risk of delaying new hire onboarding beyond end-September",
+        "owner": "Michelle D Doyle",
+        "severity": "high"
+      },
+      {
+        "text": "Decision on whether Brian receives a dedicated communications resource remains unresolved; impacts communications team structure and capacity planning",
+        "owner": "Carl",
+        "severity": "medium"
+      },
+      {
+        "text": "Change management director and manager role hiring has not been formally approved to proceed despite stated expectation",
+        "owner": "Michelle D Doyle",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "New hire onboarding realistic completion",
+        "value": "end-of-September 2026",
+        "context": "Revised from September 1st target; end-of-October acceptable per team"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Finalize decision on whether Brian receives a dedicated communications resource",
+        "owner": "Carl",
+        "due": "next sync",
+        "confirmed": false
+      },
+      {
+        "action": "Move forward with hiring for change management director and manager roles",
+        "owner": "Michelle D Doyle",
+        "due": "2026-09-30",
+        "confirmed": false
+      },
+      {
+        "action": "Post open hire/transfer roles to maintain end-of-September onboarding timeline",
+        "owner": "Michelle D Doyle",
+        "due": "this week",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm John's out-of-office status and availability before rescheduling remaining agenda items",
+        "owner": "Paul Clevenstine",
+        "due": "next business day",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      157
+    ],
+    "header_line": "8/10 Weekly BIOS PjM Standup Meeting",
+    "meeting_date": "2026-08-10",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Version rename execution deferred pending solution leads call approval on 2026-08-11; will proceed after call with follow-up email documenting caveats"
+    ],
+    "risks": [
+      {
+        "text": "Filters using contains/tilde text search will break when version field is renamed and require manual fixes by filter owners",
+        "owner": "Filter-owning teams",
+        "severity": "medium"
+      },
+      {
+        "text": "Dashboards with month/version names baked into titles require manual renaming after version field rename",
+        "owner": "Dashboard owners",
+        "severity": "low"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Query tool/system to identify fields and filters that do not automatically update when version is renamed",
+        "owner": "Tim Hall",
+        "due": "2026-08-10",
+        "confirmed": true
+      },
+      {
+        "action": "Raise version-rename plan and caveats at solution leads call",
+        "owner": "Higbee",
+        "due": "2026-08-11",
+        "confirmed": true
+      },
+      {
+        "action": "Collaborate with Brian and Sindi to prepare materials for solution leads call",
+        "owner": "Higbee",
+        "due": "2026-08-10",
+        "confirmed": true
+      },
+      {
+        "action": "Draft follow-up email to filter owners covering contains/tilde filter and dashboard-naming caveats",
+        "owner": "Higbee",
+        "due": "2026-08-11",
+        "confirmed": false
+      },
+      {
+        "action": "Double-check filter logic (contains/tilde vs exact match) against new version value for owned filters",
+        "owner": "Filter-owning teams",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Raise version-rename topic in deployment leads call",
+        "owner": "Higbee",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Execute fixed-version rename",
+        "owner": "Higbee",
+        "due": "2026-08-12",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      158
+    ],
+    "header_line": "8/10 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-08-10",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      159
+    ],
+    "header_line": "8/10 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-08-10",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [],
+    "non_jira_metrics": [],
+    "commitments": [],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168
+    ],
+    "header_line": "8/11 BIOS Program Operations Meeting Summary",
+    "meeting_date": "2026-08-11",
+    "meeting_type": "operations",
+    "decisions": [
+      "NOAM Coil go-live timeline shifted from October to November 5, 2026",
+      "Jira fixed-version naming convention changed from calendar-based (2026.Oct) to business initiative-based (2026.NOAMCoil); teams must update dashboards and filters accordingly",
+      "Sharat Kosuri to be included in future release governance discussions"
+    ],
+    "risks": [
+      {
+        "text": "P2 defect: Order Type field not retained on Order Entry page after Oracle 26 seed patch deployment overwrote previous fix; new Oracle service request opened for remediation",
+        "owner": "Sarah / Oracle team",
+        "severity": "medium"
+      },
+      {
+        "text": "One OTI NOAM Coil deliverable (third item) under schedule risk assessment against August 13 target completion date",
+        "owner": "Max O'Neal / OTI",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "NOAM Coil smoke test progress",
+        "value": "30% complete, 70 passed / 6 failed / 2 in progress / 1 not applicable",
+        "context": "Testing window: August 10-14, 2026"
+      },
+      {
+        "metric": "NOAM Coil smoke test pass rate",
+        "value": "92%",
+        "context": "70 passed of 76 applicable test cases (92% of completed testing)"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Continue NOAM Coil smoke testing execution",
+        "owner": "Sharat Kosuri",
+        "due": "2026-08-14",
+        "confirmed": true
+      },
+      {
+        "action": "Resolve Oracle order-type retention defect and complete retesting",
+        "owner": "Sarah and Oracle team",
+        "due": "2026-08-14",
+        "confirmed": true
+      },
+      {
+        "action": "Deploy Jira fixed-version naming changes (2026.Oct → 2026.NOAMCoil) and communicate to teams",
+        "owner": "Steve Kovalsick",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Complete NOAM Coil delta data updates",
+        "owner": "(confirm owner)",
+        "due": "2026-08-14",
+        "confirmed": false
+      },
+      {
+        "action": "Continue evaluation of November Q4 scope reduction CRs and obtain approvals",
+        "owner": "Raj Kutty / James Ferguson",
+        "due": "",
+        "confirmed": true
+      },
+      {
+        "action": "Update training schedules to align with revised November 5 go-live date",
+        "owner": "(confirm owner)",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "P3 defect fixed, retested, and closed",
+      "August Retro deployment went live successfully with minimal Hypercare issues and no critical incidents"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      169
+    ],
+    "header_line": "8/11 PMI | BIOS Burndown Report Review",
+    "meeting_date": "2026-08-11",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "New items from Aaron (including one related to LPN tracking) remain unreviewed and lack group consensus on how they fit into current workflows; risk of undefined process or scope impact if not addressed",
+        "owner": "PMO/Aaron",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Update feature statuses in the tracking queue",
+        "owner": "Facilitator",
+        "due": "2026-08-12",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm with Soma whether proposed data-change path for CR #63954 is feasible",
+        "owner": "Tony",
+        "due": "2026-08-12",
+        "confirmed": true
+      },
+      {
+        "action": "Have follow-up conversation to move CR #63954 toward a decision",
+        "owner": "Aaron",
+        "due": "2026-08-12",
+        "confirmed": true
+      },
+      {
+        "action": "Review the new, not-yet-reviewed item possibly related to LPN tracking",
+        "owner": "Facilitator / Joe",
+        "due": "2026-08-12",
+        "confirmed": false
+      },
+      {
+        "action": "Structure tomorrow's meeting with change requests (~30 min) first half and SCADA second half",
+        "owner": "Facilitator",
+        "due": "2026-08-12",
+        "confirmed": false
+      },
+      {
+        "action": "Flag any change-request topics needing more time and schedule separate meeting with relevant PJMs",
+        "owner": "Facilitator",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      170
+    ],
+    "header_line": "8/11 BIOS Solution Leads Meeting",
+    "meeting_date": "2026-08-11",
+    "meeting_type": "solution_leads",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "PlanView time tracking framework undefined—structure unclear whether by pod, work stream, product, or hybrid—blocking transparent forecasting and masking BIOS/OTM resource overlap",
+        "owner": "Higbee (Facilitator), Rob, Matt, Andria",
+        "severity": "medium"
+      },
+      {
+        "text": "Multi-role allocations (individuals in deployment + solution simultaneously) not accurately captured in PlanView, distorting true resource utilization visibility",
+        "owner": "Rob B Poptic",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [],
+    "commitments": [
+      {
+        "action": "Clarify PlanView tracking structure (pod vs. work stream vs. product) and BIOS/OTM overlap",
+        "owner": "Facilitator (Higbee)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Review accuracy of multi-role allocations in PlanView",
+        "owner": "Rob B Poptic",
+        "due": "",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      171
+    ],
+    "header_line": "8/11 BIOS Program Management Sync",
+    "meeting_date": "2026-08-11",
+    "meeting_type": "program_sync",
+    "decisions": [
+      "Consolidate meeting cadence to one dedicated forum per week, with related meetings building to single collective touchpoint involving Brian and Veronica",
+      "Retain existing Wednesday work stream calls and leads meetings unchanged",
+      "Designate Wednesday for contract discussions and governance topics"
+    ],
+    "risks": [
+      {
+        "text": "OTM-side concern (possibly invoicing-related) flagged by Pete Peterman; root cause unknown (training/hand-holding gap vs. solution-side issue); risk of escalation if unaddressed",
+        "owner": "Pete Peterman / Carl",
+        "severity": "high"
+      },
+      {
+        "text": "Deployment quality degradation: support requests per release exceeding goal of <7 per release",
+        "owner": "Vivek",
+        "severity": "high"
+      },
+      {
+        "text": "Calendar/meeting overload creating unsustainable operational pace and crowding out execution work",
+        "owner": "Program Team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "Support requests per deployment release",
+        "value": ">7 per release",
+        "context": "Goal is <7 per release; current state described as pain point"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Share preview of proposed new meeting cadence/one-pagers with small group before broader communication rollout",
+        "owner": "Facilitator (Higbee)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Forward Oracle Steer meeting invite (19th) to person who appears dropped from invite list",
+        "owner": "Facilitator (Higbee)",
+        "due": "2026-08-11",
+        "confirmed": false
+      },
+      {
+        "action": "Pull together information on OTM-side concern (possibly invoicing-related) raised by Pete Peterman to determine root cause",
+        "owner": "Carl / Facilitator (Higbee)",
+        "due": "",
+        "confirmed": false
+      },
+      {
+        "action": "Reply to Carl's email and copy relevant party (workaround for Carl's disabled email forwarding)",
+        "owner": "Facilitator (Higbee)",
+        "due": "2026-08-13",
+        "confirmed": false
+      },
+      {
+        "action": "Message Vivek regarding high number of support requests per deployment release",
+        "owner": "Facilitator (Higbee)",
+        "due": "2026-08-15",
+        "confirmed": false
+      },
+      {
+        "action": "Attend scheduled meeting with Shana",
+        "owner": "Facilitator (Higbee)",
+        "due": "2026-08-12",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      172,
+      173
+    ],
+    "header_line": "7/8 BIOS Program Operations",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "operations",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Physical inventory dates for NOAM Coil fall after go-live, creating operational risk to deployment execution",
+        "owner": "Kathleen Robertson & Business Teams",
+        "severity": "high"
+      },
+      {
+        "text": "HEARS data for top products remains outstanding with no confirmed completion date (original due June 26 missed); described as primary remaining blocker to full testing readiness with no resolution timeline",
+        "owner": "Data Team / HEARS Team",
+        "severity": "high"
+      },
+      {
+        "text": "Redwood performance patch validation not yet confirmed; Test Factory must coordinate with Scott Custer to close validation work",
+        "owner": "Test Factory Team",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro UAT Pass Rate",
+        "value": "95%",
+        "context": "Strong quality signal despite only 64% completion"
+      },
+      {
+        "metric": "August Q3 UAT Pass Rate",
+        "value": "95%",
+        "context": "Strong quality signal despite only 50% completion"
+      },
+      {
+        "metric": "August Retro UAT Completion",
+        "value": "64%",
+        "context": "Significant execution remains"
+      },
+      {
+        "metric": "August Q3 UAT Completion",
+        "value": "50%",
+        "context": "Significant execution remains"
+      },
+      {
+        "metric": "October NOAM Coil SIT3 Completion",
+        "value": "~30%",
+        "context": "Early stage with positive defect trending"
+      },
+      {
+        "metric": "October NOAM Coil SIT3 Open Defects",
+        "value": "~15",
+        "context": "No active P1s; suspected P1 was investigated and downgraded"
+      },
+      {
+        "metric": "October NOAM Coil SIT3 Active P1 Count",
+        "value": "0",
+        "context": "Positive signal following P1 investigation"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete U.S. site UAT for Discovery Non-Conformance enhancement",
+        "owner": "Desi Ehrlich / STP",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Escalate unresolved October NOAM Coil smoke-test defect to vendor",
+        "owner": "Soujanya / Testing Team",
+        "due": "Immediate",
+        "confirmed": true
+      },
+      {
+        "action": "Complete SIT3 execution for October release",
+        "owner": "Soujanya / Testing Team",
+        "due": "2026-07-24",
+        "confirmed": true
+      },
+      {
+        "action": "Coordinate with Scott Custer to confirm Redwood patch effectiveness",
+        "owner": "Test Factory Team",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Define in-scope validation scenarios for Redwood patch",
+        "owner": "Test Factory Team & Scott Custer",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Identify October NOAM Coil SIT3 test coverage for Redwood validation",
+        "owner": "Test Factory Team",
+        "due": "2026-07-11",
+        "confirmed": false
+      },
+      {
+        "action": "Deliver consolidated SIT1/SIT2/SIT3 unique test-case inventory to Stuart Hood",
+        "owner": "Soujanya / Testing Team",
+        "due": "Before October UAT",
+        "confirmed": true
+      },
+      {
+        "action": "Document open customer-service questions, answers, and screenshots in SharePoint",
+        "owner": "Kathleen Robertson",
+        "due": "Ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Document 3PL and toller processes in centralized SharePoint location",
+        "owner": "Kathleen Robertson & Team",
+        "due": "Ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Resolve physical inventory plan dates to align with pre-go-live operations",
+        "owner": "Kathleen Robertson & Business Teams",
+        "due": "Pending confirmation",
+        "confirmed": false
+      },
+      {
+        "action": "Build and publish NOAM Coil UAT participant schedule",
+        "owner": "Kathleen Robertson & Stuart Hood",
+        "due": "2026-08-24",
+        "confirmed": true
+      },
+      {
+        "action": "Complete HEARS data records for top products (new A, B, C part-number variants)",
+        "owner": "Data Team / HEARS Team",
+        "due": "TBD",
+        "confirmed": false
+      },
+      {
+        "action": "Update top products file with completed HEARS records",
+        "owner": "Tim Hall",
+        "due": "After HEARS data delivery",
+        "confirmed": true
+      },
+      {
+        "action": "Finalize Data Discovery Files (DDFs) and deliver to DT ED&I Data Team",
+        "owner": "ED&I Data Team",
+        "due": "2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Begin UAT data conversions for NOAM Coil",
+        "owner": "DT Data Team",
+        "due": "Week of 2026-07-14",
+        "confirmed": true
+      },
+      {
+        "action": "Obtain technical team decision on Monday vs. Thursday go-live for August Retro",
+        "owner": "Deployment Team / Kathleen Mazur",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Review and update at-risk IPP status items",
+        "owner": "All Activity Owners",
+        "due": "Immediate, ongoing",
+        "confirmed": true
+      },
+      {
+        "action": "Complete remaining EBR testing for August Q3",
+        "owner": "PMI Team / Steve Kovalsick",
+        "due": "2026-07-11",
+        "confirmed": false
+      }
+    ],
+    "closed_this_week": [
+      "Suspected October NOAM Coil SIT3 P1 investigated and downgraded to non-P1 status"
+    ]
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      174
+    ],
+    "header_line": "7/8 BIOS Solution Leads",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "solution_leads",
+    "decisions": [
+      "November Q4 scope finalized at 322 features (145 Redwood-related, 45% of scope); further additions require formal Change Request approval",
+      "NOAM Coil SIT3 confirmed with October 6 go-live as clear path; no escalated risks"
+    ],
+    "risks": [
+      {
+        "text": "September monthly release activities at risk of deprioritization amid concurrent Oracle and major-release work; June experienced similar issue resulting in missed deliverables",
+        "owner": "PMO",
+        "severity": "high"
+      },
+      {
+        "text": "Reporting accuracy compromised by teams not promptly moving features/stories to correct statuses (UAT Testing or Done)",
+        "owner": "Solution Teams",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "August Retro UAT features",
+        "value": "139",
+        "context": "Active execution and defect resolution through July 17"
+      },
+      {
+        "metric": "August Q3 UAT features",
+        "value": "65",
+        "context": "Active execution and defect resolution through July 24"
+      },
+      {
+        "metric": "November Q4 scope features",
+        "value": "322 (145 Redwood-related = 45%)",
+        "context": "Final scope with change request governance for additions"
+      },
+      {
+        "metric": "Retro deployment scope items",
+        "value": "177",
+        "context": "Ticked up from 176; teams must maintain deployment flags"
+      },
+      {
+        "metric": "NOAM Coil SIT3 launch date",
+        "value": "July 6, 2026",
+        "context": "Clear path to October 6 go-live"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Complete August Retro UAT execution and defect resolution",
+        "owner": "All Solution Teams",
+        "due": "2026-07-17",
+        "confirmed": true
+      },
+      {
+        "action": "Complete August Q3 UAT execution and defect resolution",
+        "owner": "Product Team",
+        "due": "2026-07-24",
+        "confirmed": true
+      },
+      {
+        "action": "Confirm closure of Dromont Dynamic Consumption testing activity",
+        "owner": "Mark Ekstrand",
+        "due": "2026-07-08",
+        "confirmed": true
+      },
+      {
+        "action": "Ensure September monthly release activities receive adequate visibility to prevent missed deliverables",
+        "owner": "Sindi/PMO",
+        "due": "Before September monthly release milestones",
+        "confirmed": true
+      },
+      {
+        "action": "Maintain Oracle-related and monthly release status updates in IPP",
+        "owner": "Sindi, Arjun, Soujanya",
+        "due": "Ongoing",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  },
+  {
+    "source_pdf": "Meeting_Extract_Test.pdf",
+    "page_range": [
+      175,
+      176
+    ],
+    "header_line": "7/8 BIOS Program Management Sync - Working Group",
+    "meeting_date": "2026-07-08",
+    "meeting_type": "program_sync",
+    "decisions": [],
+    "risks": [
+      {
+        "text": "Comms and change lead roles undefined; decision required on internal hire vs. outsource vs. redeploy before month-end deadline",
+        "owner": "Carl/Brian (facilitated by Higbee, Christine)",
+        "severity": "medium"
+      },
+      {
+        "text": "Interim resource arrangement for Man and Fred expires end of July with no finalized go-forward plan; deadline previously slipped once",
+        "owner": "Paul Clevenstine",
+        "severity": "medium"
+      }
+    ],
+    "non_jira_metrics": [
+      {
+        "metric": "February financial variance root cause",
+        "value": "$20.16M actual vs $3.8M forecast (variance driven by single PO milestone batch, not overspend)",
+        "context": "Four Deloitte invoices totaling $20.07M (99.6% of Feb actual) from PO USP01595656 ($55.3M total) shared Net Due Date 2026-02-09; 60-day payment terms on Dec invoicing caused concentration in Feb actuals"
+      }
+    ],
+    "commitments": [
+      {
+        "action": "Connect with Carl and Brian to clarify direction on comms and change lead roles (internal, outsourced, or redeployed resource)",
+        "owner": "Higbee",
+        "due": "2026-07-31",
+        "confirmed": false
+      },
+      {
+        "action": "Confirm Man and Fred's interim arrangement end date and finalize go-forward plan before expiration",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-31",
+        "confirmed": true
+      },
+      {
+        "action": "Keep broader group updated on decisions from ongoing discussions",
+        "owner": "Paul Clevenstine",
+        "due": "2026-07-08",
+        "confirmed": true
+      }
+    ],
+    "closed_this_week": []
+  }
+]

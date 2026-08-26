@@ -1,0 +1,79 @@
+{
+  "_comment": "Cross-source qualification engine configuration. Controls how IPP milestone completion % is compared against JIRA fix-version completion %.",
+  "version": "1.0.0",
+
+  "thresholds": {
+    "_comment": "Delta = (IPP completion %) - (JIRA done %). Positive = IPP ahead, negative = JIRA ahead.",
+    "aligned_delta_pct":        15.0,
+    "significant_gap_delta_pct": 30.0
+  },
+
+  "ipp_depth_primary":   2,
+  "ipp_depth_secondary": 4,
+
+  "min_ipp_rows":    3,
+  "min_jira_issues": 3,
+
+  "_ipp_terminal_statuses_comment": "IPP statuses that mean the milestone/sub-task is resolved (no further work expected).",
+  "ipp_terminal_statuses": [
+    "Complete",
+    "Not Applicable"
+  ],
+
+  "jira_status_categories": {
+    "_comment": "Terminal = done/resolved; no further work expected. In-progress = active. Backlog = not started.",
+    "terminal": [
+      "Done",
+      "Done / Change Implemented",
+      "Abandoned",
+      "Fixed"
+    ],
+    "in_progress": [
+      "In Progress",
+      "Analysis",
+      "UAT Testing",
+      "Ready for SIT",
+      "SIT Testing",
+      "Review",
+      "Refinement",
+      "Assessment",
+      "Ready for Development",
+      "Workstream Review",
+      "Ready for CCB",
+      "Endorser Review",
+      "Plan",
+      "Test",
+      "In Review",
+      "Monitor",
+      "Approved",
+      "Mitigate",
+      "Rejected"
+    ],
+    "backlog": [
+      "Backlog",
+      "New",
+      "To Do",
+      "Open"
+    ]
+  },
+
+  "signals": {
+    "_comment": "Qualification signals in priority order (highest first).",
+    "no_match":        "IPP release does not map to a JIRA fix version (no_match / label_only / unrecognized).",
+    "no_ipp_data":     "No IPP milestone rows found for this release.",
+    "no_jira_data":    "IPP data present but no JIRA issues found for the mapped fix version.",
+    "significant_gap": "|delta| > significant_gap_delta_pct — material disagreement between sources.",
+    "ipp_ahead":       "IPP shows more complete than JIRA (15% < delta <= 30%).",
+    "jira_ahead":      "JIRA shows more complete than IPP (-30% <= delta < -15%).",
+    "aligned":         "|delta| <= aligned_delta_pct — sources are broadly in agreement."
+  },
+
+  "_notes": [
+    "Direction field values: ipp_ahead | jira_ahead | aligned | null (when signal is no_match/no_ipp_data/no_jira_data).",
+    "IPP milestone completion % = terminal_milestones / total_milestones * 100.",
+    "JIRA done % = done_issues / total_issues * 100.",
+    "Multi-value JIRA fix_versions (e.g. '2026.Q4.Nov; 2026.Oct') handled via instr membership test.",
+    "Archive=Y rows excluded at ss_api_extract time and again at ss_pipeline canonicalisation.",
+    "Archive=Pending rows are counted but flagged separately; they ARE included in IPP totals."
+  ]
+}

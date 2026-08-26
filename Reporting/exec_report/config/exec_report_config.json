@@ -1,0 +1,74 @@
+{
+  "_comment": "PI Enablement Lite — Executive Report configuration. Controls which sources, sections, and audiences the exec_report.py script renders.",
+  "version": "1.0.0",
+
+  "engagement": {
+    "_comment": "Human-readable label shown in the report header.",
+    "program_name": "BIOS Program",
+    "engagement_label": "SW / BIOS"
+  },
+
+  "sources": {
+    "_comment": "Consumer-file token suffixes. These must match the suffix on the CSV files already on disk.",
+    "ss_consumer_token":   "sw_bios_bios_ipp",
+    "jira_consumer_token": "sw_bios",
+    "cs_consumer_token":   "sw_bios_bios_ipp"
+  },
+
+  "active_releases": {
+    "_comment": "Releases included in the executive release-health table. Omit retro, future, or non-versioned rows. Order controls table display order.",
+    "include": [
+      "August 2026",
+      "Q3 Aug 2026",
+      "November 2026",
+      "Q4 Nov 2026",
+      "Q1 Feb 2027",
+      "Q2 May 2027"
+    ],
+    "near_term": [
+      "August 2026",
+      "Q3 Aug 2026",
+      "November 2026"
+    ],
+    "display_name_overrides": {
+      "_comment": "Maps IPP release name (from Smartsheet) → human-facing label for the hub. Use when JIRA rename diverges from IPP naming (e.g. site-based vs calendar-based releases).",
+      "November 2026": "NOAM Coil Nov"
+    }
+  },
+
+  "sections": {
+    "_comment": "Toggle sections on or off. All true in V1.",
+    "executive_summary":   true,
+    "release_health":      true,
+    "escalation_radar":    true,
+    "decisions_needed":    true,
+    "data_integrity":      true,
+    "operational_pulse":   true,
+    "next_period_focus":   true
+  },
+
+  "thresholds": {
+    "significant_gap_pct":        30,
+    "stalling_velocity_threshold": -1.0,
+    "overdue_concern_count":       50,
+    "p1_p2_concern_count":         10,
+    "sla_breach_concern_count":    20,
+    "decisions_open_concern_days": 30,
+    "hygiene_concern_pct":         15
+  },
+
+  "ai": {
+    "_comment": "Controls for the Claude AI narrative layer (Phase 3). narrative_enabled=false means deterministic fallback prose is used.",
+    "narrative_enabled":  false,
+    "model":              "claude-haiku-4-5-20251001",
+    "max_tokens":         1200,
+    "temperature":        0.3,
+    "cache_narrative":    true
+  },
+
+  "outputs": {
+    "report_filename_prefix":  "exec_report",
+    "keep_latest_symlink":     true,
+    "payload_filename_prefix": "exec_report_payload"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/jira_engagement.schema.json",
+  "title": "JIRA Delivery Intelligence Engagement Config",
+  "type": "object",
+  "required": ["client", "account", "jira_api", "dynamic_fields", "required_field_validation", "issue_type_routes", "canonical_fields"],
+  "properties": {
+    "client": { "type": "string", "minLength": 1 },
+    "account": { "type": "string", "minLength": 1 },
+    "jira_api": {
+      "type": "object",
+      "required": ["enabled", "base_url", "auth", "reports"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "include_all_fields": { "type": "boolean" },
+        "base_url": { "type": "string", "minLength": 1 },
+        "search_path": { "type": "string", "minLength": 1 },
+        "auth": {
+          "type": "object",
+          "required": ["mode", "token_env"],
+          "properties": {
+            "mode": { "type": "string", "enum": ["basic_env", "bearer_env"] },
+            "username_env": { "type": "string" },
+            "token_env": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": true
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "timeout_seconds": { "type": "integer", "minimum": 1 },
+            "page_size": { "type": "integer", "minimum": 1 },
+            "max_attempts": { "type": "integer", "minimum": 1 },
+            "backoff_seconds": { "type": "integer", "minimum": 1 },
+            "max_backoff_seconds": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": true
+        },
+        "additional_fields": { "type": "array", "items": { "type": "string" } },
+        "reports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "enabled": { "type": "boolean" },
+              "jql": { "type": "string" },
+              "jql_baseline": { "type": "string" },
+              "jql_incremental": { "type": "string" },
+              "include_all_fields": { "type": "boolean" },
+              "include_all_fields_baseline": { "type": "boolean" },
+              "include_all_fields_incremental": { "type": "boolean" },
+              "expand": { "type": "array", "items": { "type": "string" } },
+              "fields": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "dynamic_fields": {
+      "type": "object",
+      "properties": {
+        "min_coverage": { "type": "number", "minimum": 0, "maximum": 1 },
+        "max_fields": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "required_field_validation": { "type": "object" },
+    "status_workflow": { "type": "object" },
+    "status_dwell_sla": { "type": "object" },
+    "volatility_and_reopen_intelligence": { "type": "object" },
+    "decision_governance": { "type": "object" },
+    "hygiene_rules": { "type": "object" },
+    "control_tower": { "type": "object" },
+    "contextual_fields_by_route": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "issue_type_routes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "closed_status_keywords": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "canonical_fields": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "artifacts": { "type": "object" },
+    "outputs": { "type": "object" },
+    "workspace": { "type": "object" },
+    "deployment": { "type": "object" }
+  },
+  "additionalProperties": true
+}

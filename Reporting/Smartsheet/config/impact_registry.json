@@ -1,0 +1,23 @@
+{
+  "field_impacts": {
+    "release":           ["Release Dashboard", "Executive Report — Releases",
+                          "Release Readiness", "Milestone Status",
+                          "Workstream Progress", "Team Progress"],
+    "team_responsible":  ["Team Progress", "Milestone Status", "Accountability Gaps"],
+    "status":            ["Release Dashboard", "Executive Report",
+                          "At-Risk / Overdue", "Qualify Progress"],
+    "activity_owner":    ["Accountability Gaps", "IPP Hygiene Console"],
+    "flags":             ["At-Risk / Overdue", "Executive Report — Risk"],
+    "depth":             ["Release Dashboard", "Milestone Status"],
+    "project_milestone": ["Milestone Status", "Executive Report — Milestones"],
+    "activity":          ["Milestone Status", "At-Risk / Overdue"],
+    "start_date":        ["Milestone Status", "At-Risk / Overdue"],
+    "end_date":          ["Milestone Status", "At-Risk / Overdue"]
+  },
+  "change_type_impacts": {
+    "mass_purge":       "All release-filtered views will show reduced row counts",
+    "release_shifted":  "Any view filtered or grouped by release label is affected",
+    "column_removed":   "All reports consuming this field will show blank or stale values",
+    "hierarchy_change": "Milestone grouping and child rollups may be incomplete"
+  }
+}

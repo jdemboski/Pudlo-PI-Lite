@@ -1,0 +1,143 @@
+{
+  "_comment": "Central AI model registry. Edit here to reroute any task without touching script code.",
+  "tasks": {
+    "extraction": {
+      "model": "claude-haiku-4-5-20251001",
+      "description": "Meeting notes extraction — fast, low cost"
+    },
+    "brief_generation": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 2048,
+      "description": "CCB full briefs, release hub narrative"
+    },
+    "ccb_selected_brief": {
+      "model": "claude-opus-4-8",
+      "description": "Selected CCB escalation items only — high-judgment, Opus-eligible"
+    },
+    "escalation_scoring": {
+      "model": "claude-opus-4-8",
+      "description": "RAID ESCALATE_TO_CCB scoring — Opus-eligible"
+    },
+    "per_release_insight": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 200,
+      "description": "Cached per-release insight bullets"
+    },
+    "narrative_audit": {
+      "model": "claude-haiku-4-5-20251001",
+      "description": "Adversarial fact-check of AI narrative"
+    },
+    "release_insights": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 1800,
+      "description": "On-demand release health bullet lists"
+    },
+    "ipp_hygiene_pov": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 150,
+      "description": "Per-finding hygiene POV draft"
+    },
+    "meeting_minutes_extraction": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 1024,
+      "description": "Per-session structured extraction"
+    },
+    "meeting_minutes_brief": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 512,
+      "description": "Per-session executive brief"
+    },
+    "delivery_insights": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 1200,
+      "description": "Delivery momentum narrative, feature highlights, critical item context for Intelligence page"
+    },
+    "ktk_insights": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 700,
+      "description": "Cross-cutting business insights: outcomes, people patterns, delivery progress across releases"
+    },
+    "release_blurbs": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 400,
+      "description": "One-sentence business-first standing summaries for release cards"
+    },
+    "release_narrative": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 600,
+      "description": "Per-release structured narrative: standing, closing_in, watch_item for release sub-pages"
+    },
+    "exec_report_narrative": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 600,
+      "description": "Executive summary prose"
+    },
+    "exec_report_focus": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 400,
+      "description": "Next period focus bullets"
+    },
+    "program_ops_release": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 256,
+      "description": "Per-release delivery narration"
+    },
+    "program_ops_program": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 400,
+      "description": "Cross-release program banner"
+    },
+    "health_report_section": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 1500,
+      "description": "Per-section health report authoring: top focus areas, accomplished, planned, RAID narratives"
+    },
+    "health_report_exec_summary": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 2000,
+      "description": "Health report executive summary and key takeaways — derived bottom-up from section payloads"
+    },
+    "health_report_nl_interpret": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 600,
+      "description": "Plain-English scope description → resolved JIRA filter dimensions"
+    },
+    "release_card_headline": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 100
+    },
+    "release_intelligence": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 800
+    },
+    "release_notable_changes": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 600
+    },
+    "platform_chat": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 900,
+      "description": "Platform UI chat grounded in local reporting data domains"
+    }
+  },
+  "opus_allowlist": ["ccb_selected_brief", "escalation_scoring"],
+  "raid_verdict_routing": {
+    "_comment": "Maps RAID verdict labels to task names.",
+    "ESCALATE_TO_CCB": "escalation_scoring",
+    "CCB_AWARENESS": "brief_generation",
+    "MONITOR_ONLY": "brief_generation"
+  },
+  "cost_rates": {
+    "_comment": "USD per million tokens. Update here when Anthropic reprices.",
+    "claude-haiku-4-5-20251001": {
+      "input": 0.80, "output": 4.00, "cache_write": 1.00, "cache_read": 0.08
+    },
+    "claude-sonnet-4-6": {
+      "input": 3.00, "output": 15.00, "cache_write": 3.75, "cache_read": 0.30
+    },
+    "claude-opus-4-8": {
+      "input": 15.00, "output": 75.00, "cache_write": 18.75, "cache_read": 1.50
+    }
+  },
+  "monthly_budget_usd": 75
+}

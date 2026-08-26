@@ -1,0 +1,920 @@
+"""
+generate_structural_findings.py — Deterministic intelligence generation
+================================================================================
+Replaces hand-authored (Claude-session) findings for the structural,
+mechanically-detectable categories with output computed directly from SQL.
+
+Why this exists
+----------------
+intelligence_latest.json was previously hand-written by a Claude Code session
+reading the DB and typing out findings + an `issue_filter` per finding. That
+meant "fresh insights every day" actually required a human to open a session
+and ask for a regeneration — nothing in the pipeline could do it unattended.
+It also meant an `issue_filter` could silently go stale: the finding gets
+rewritten to be about a new person/release/theme, but the filter underneath
+it still searches for whatever the *previous* version was about (see
+validate_intelligence.py check #5, added after exactly this failure mode was
+demonstrated).
+
+This script removes that dependency for everything that's actually
+mechanical: concentration risk, unowned escalations, stale decisions, and
+per-release stage bottlenecks. Each finding's `issue_filter` is derived from
+the exact same query parameters used to compute the finding, so it is
+*structurally* impossible for them to drift apart — there's no separate
+"remember to update the filter" step because there's no separate step at all.
+
+What this does NOT replace
+---------------------------
+Findings that require noticing a pattern nobody queried for — e.g. "a Quality
+Category field is being removed across 5 unrelated systems with no shared
+cutover date" — came from a human/Claude actually reading feature summaries
+and connecting them. No SQL query template produces that. Those stay as
+occasional manual additions (see `manual_findings` merge below), each dated,
+so the page never implies a manually-discovered insight is fresher than it
+is.
+
+Usage
+-----
+    python exec_report/scripts/generate_structural_findings.py --root .
+    python exec_report/scripts/generate_structural_findings.py --root . --dry-run
+
+Exit codes: 0 = wrote file, 1 = error, matches project convention.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+_DB_REL = "shared/db/reporting.db"
+_PAYLOAD_DIR = "exec_report/outputs/payloads"
+_INTELLIGENCE_REL = "exec_report/outputs/payloads/intelligence_latest.json"
+
+NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026", "Q3 Aug 2026", "August 2026"]
+
+_FUNNEL_STAGE_MAP = {
+    "Backlog": "backlog", "New": "backlog", "To Do": "backlog",
+    "Refinement": "backlog", "Analysis": "backlog", "Plan": "backlog",
+    "In Progress": "in_progress", "Ready for Development": "in_progress",
+    "Assessment": "in_progress", "Review": "in_progress",
+    "Workstream Review": "in_progress", "Endorser Review": "in_progress",
+    "Ready for SIT": "sit", "SIT Testing": "sit",
+    "UAT Testing": "uat", "Test": "uat",
+    "Done": "done", "Done / Change Implemented": "done",
+}
+_STAGE_LABELS = {"backlog": "Backlog", "in_progress": "In Progress", "sit": "SIT", "uat": "UAT", "done": "Done"}
+
+
+def _find_root(start: str = ".") -> Path:
+    p = Path(start).resolve()
+    for candidate in [p, *p.parents]:
+        if (candidate / "run_pipeline.ps1").exists():
+            return candidate
+    return p
+
+
+def _db_conn(root: Path) -> Optional[sqlite3.Connection]:
+    db = root / _DB_REL
+    if not db.exists():
+        return None
+    conn = sqlite3.connect(str(db))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _load_payload(root: Path) -> dict:
+    payload_dir = root / _PAYLOAD_DIR
+    if not payload_dir.exists():
+        return {}
+    files = sorted(payload_dir.glob("exec_report_payload_*.json"), reverse=True)
+    if not files:
+        return {}
+    try:
+        return json.loads(files[0].read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _release_map(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """ipp_release -> jira_fix_version for the given releases."""
+    placeholders = ",".join("?" for _ in releases)
+    rows = conn.execute(
+        f"SELECT ipp_release, jira_fix_version FROM release_mapping WHERE ipp_release IN ({placeholders})",
+        releases,
+    ).fetchall()
+    return {r["ipp_release"]: r["jira_fix_version"] for r in rows}
+
+
+def _funnel_by_release(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """release -> {backlog, in_progress, sit, uat, done, total}, real JIRA-status counts."""
+    placeholders = ",".join("?" for _ in releases)
+    rows = conn.execute(f"""
+        SELECT rm.ipp_release AS release_name, ifv.status, COUNT(*) AS n
+        FROM issue_fix_version ifv
+        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+        WHERE ifv.issue_type = 'Feature' AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+          AND rm.ipp_release IN ({placeholders})
+        GROUP BY rm.ipp_release, ifv.status
+    """, releases).fetchall()
+    out: dict = {}
+    for r in rows:
+        rel = r["release_name"]
+        bucket = _FUNNEL_STAGE_MAP.get(r["status"], "other")
+        d = out.setdefault(rel, {"backlog": 0, "in_progress": 0, "sit": 0, "uat": 0, "done": 0, "total": 0})
+        d[bucket] += r["n"]
+        d["total"] += r["n"]
+    return out
+
+
+def _top_assignee_by_release(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """release -> [(assignee, n), ...] sorted desc, for Feature issues in SIT/Ready-for-SIT/UAT."""
+    placeholders = ",".join("?" for _ in releases)
+    rows = conn.execute(f"""
+        SELECT rm.ipp_release AS release_name, ic.assignee AS assignee, COUNT(*) AS n
+        FROM issue_fix_version ifv
+        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+        JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+            AND ic.client = ifv.client AND ic.account = ifv.account
+        WHERE ifv.issue_type = 'Feature'
+          AND ifv.status IN ('SIT Testing', 'Ready for SIT', 'UAT Testing')
+          AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+          AND ic.assignee IS NOT NULL AND ic.assignee != ''
+          AND rm.ipp_release IN ({placeholders})
+        GROUP BY rm.ipp_release, ic.assignee
+        ORDER BY rm.ipp_release, n DESC
+    """, releases).fetchall()
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r["release_name"], []).append((r["assignee"], r["n"]))
+    return out
+
+
+# ── Finding generators ─────────────────────────────────────────────────────────
+# Each returns a finding dict, or None if the release doesn't clear the
+# threshold for this category. issue_filter is always built from the exact
+# same variables (release/assignee/stage) used to compute the finding.
+
+_OWNER_ROLE_BY_CATEGORY = {
+    "unowned-escalations": "CCB Chair",
+    "stale-decisions": "PMO Lead",
+    "concentration": "Release Manager",
+    "stage-bottleneck": "Release Manager",
+    "milestone-overdue": "PMO Lead",
+    "discovered-pattern": "Release Manager",
+}
+
+
+def gen_concentration_risk(release: str, fix_version: str, funnel: dict, top_assignees: list) -> Optional[dict]:
+    f = funnel.get(release)
+    if not f or f["total"] == 0 or not top_assignees:
+        return None
+    sit_uat_total = f["sit"] + f["uat"]
+    if sit_uat_total == 0:
+        return None
+    top_name, top_n = top_assignees[0]
+    share = top_n / f["total"]
+    if share < 0.20:
+        return None
+    sev = "CRITICAL" if share >= 0.30 else "WARNING"
+    return {
+        "id": f"auto-conc-{fix_version}",
+        "severity": sev,
+        "title": f"{release}: one person ({top_name}) is assigned {top_n} of {f['total']} features ({share:.0%})",
+        "body": (
+            f"{top_name} is assigned {top_n} of {release}'s {f['total']} features currently in SIT, "
+            f"Ready for SIT, or UAT Testing — {share:.0%} of the release's total scope. No single person "
+            f"can clear that share of a release alone without help."
+        ),
+        "release": release,
+        "metric": f"{top_name}: {top_n} of {f['total']} features ({share:.0%})",
+        "action": f"Assess whether {top_name}'s {release} queue can be redistributed or given additional support before the release gate.",
+        "evidence_items": [
+            {"label": f"{release} features in SIT/Ready-for-SIT/UAT", "detail": f"{sit_uat_total} of {f['total']}", "tag": "bottleneck"},
+            {"label": f"{top_name} — assigned features in this set", "detail": f"{top_n} ({share:.0%} of release)", "tag": "concentration"},
+        ],
+        "issue_filter": {"release": fix_version, "q": top_name, "type": "Feature"},
+        "auto_generated": True,
+        "category": "concentration",
+    }
+
+
+def gen_stage_bottleneck(release: str, fix_version: str, funnel: dict) -> Optional[dict]:
+    f = funnel.get(release)
+    if not f or f["total"] == 0:
+        return None
+    candidates = [(k, f[k]) for k in ("in_progress", "sit", "uat")]
+    stage, n = max(candidates, key=lambda kv: kv[1])
+    share = n / f["total"]
+    if share < 0.35:
+        return None
+    label = _STAGE_LABELS[stage]
+    return {
+        "id": f"auto-stage-{fix_version}",
+        "severity": "WARNING",
+        "title": f"{release}: {label} holds {share:.0%} of the release ({n} of {f['total']} features)",
+        "body": (
+            f"{n} of {release}'s {f['total']} features ({share:.0%}) are sitting in {label}. "
+            f"When one stage holds more than a third of a release's remaining scope, that stage — "
+            f"not overall scope — is the thing determining whether the release date holds."
+        ),
+        "release": release,
+        "metric": f"{n} of {f['total']} features in {label} ({share:.0%})",
+        "action": f"Confirm {label} throughput/capacity for {release} this week — this is the stage the release date now depends on.",
+        "evidence_items": [
+            {"label": f"{release} features in {label}", "detail": f"{n} of {f['total']} ({share:.0%})", "tag": "bottleneck"},
+        ],
+        "issue_filter": {"release": fix_version, "type": "Feature"},
+        "auto_generated": True,
+        "category": "stage-bottleneck",
+    }
+
+
+def gen_unowned_escalations(payload: dict) -> Optional[dict]:
+    er = payload.get("escalation_radar", {})
+    items = er.get("escalate_to_ccb", [])
+    unowned = [i for i in items if not (i.get("owner") or "").strip()]
+    if not unowned:
+        return None
+    unowned.sort(key=lambda i: -(i.get("severity_score") or 0))
+    top = unowned[:5]
+    keys = ", ".join(i.get("issue_key", "?") for i in top)
+    return {
+        "id": "auto-unowned-escalations",
+        "severity": "CRITICAL",
+        "title": f"{len(unowned)} board-level escalation(s) have no named owner",
+        "body": (
+            f"{len(unowned)} item(s) flagged ESCALATE_TO_CCB have no assigned owner: {keys}"
+            f"{' and others' if len(unowned) > 5 else ''}. These require an executive decision no "
+            f"project team can make on its own — until someone is named accountable, review cycles alone won't move them."
+        ),
+        "release": None,
+        "metric": f"{len(unowned)} unowned escalation(s), highest severity {top[0].get('severity_score','?')}",
+        "action": "Assign a named executive owner to each unowned escalation before the next CCB session.",
+        "evidence_items": [
+            {"key": i.get("issue_key"), "label": i.get("summary", ""), "detail": f"Severity {i.get('severity_score','?')} · Owner: unassigned", "tag": "unowned"}
+            for i in top
+        ],
+        "issue_filter": {"tab": "escalations"},
+        "auto_generated": True,
+        "category": "unowned-escalations",
+    }
+
+
+def gen_stale_decisions(payload: dict, threshold_days: int = 90) -> Optional[dict]:
+    dn = payload.get("decisions_needed", {})
+    items = dn.get("open_decisions", [])
+    stale = [i for i in items if (i.get("days_overdue") or 0) >= threshold_days]
+    if not stale:
+        return None
+    stale.sort(key=lambda i: -(i.get("days_overdue") or 0))
+    top = stale[:5]
+    oldest = top[0]
+    return {
+        "id": "auto-stale-decisions",
+        "severity": "WARNING",
+        "title": f"{len(stale)} open decision(s) unresolved for {threshold_days}+ days",
+        "body": (
+            f"The oldest open decision ({oldest.get('issue_key','?')}, {oldest.get('summary','')}) has been "
+            f"open {oldest.get('days_overdue','?')} days, owned by {oldest.get('owner','Unassigned')}. "
+            f"At this age these aren't pending — they're effectively abandoned, and the real risk is a "
+            f"downstream dependency landing on a decision nobody actually made."
+        ),
+        "release": None,
+        "metric": f"{oldest.get('days_overdue','?')}-day-old decision still open; {len(stale)} over {threshold_days} days unresolved",
+        "action": f"Close or formally defer any decision open more than {threshold_days} days by end of this sprint.",
+        "evidence_items": [
+            {"key": i.get("issue_key"), "label": i.get("summary", ""), "detail": f"{i.get('days_overdue','?')} days open · {i.get('owner','Unassigned')}", "tag": "stale"}
+            for i in top
+        ],
+        "issue_filter": {"tab": "decisions"},
+        "auto_generated": True,
+        "category": "stale-decisions",
+    }
+
+
+def _overdue_milestones_by_owner(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """release -> [(activity_owner, overdue_count), ...] sorted desc, from IPP data.
+    Note: activity_owner is often a raw comma-joined multi-name string as
+    recorded in Smartsheet — this reflects that faithfully rather than
+    guessing how to split it."""
+    placeholders = ",".join("?" for _ in releases)
+    rows = conn.execute(f"""
+        SELECT release, activity_owner, COUNT(*) AS n
+        FROM ss_ipp_row_current
+        WHERE flags LIKE '%late%' AND release IN ({placeholders})
+        GROUP BY release, activity_owner
+        ORDER BY release, n DESC
+    """, releases).fetchall()
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r["release"], []).append((r["activity_owner"], r["n"]))
+    return out
+
+
+def gen_milestone_overdue_concentration(conn: sqlite3.Connection, releases: list[str], threshold: int = 15) -> Optional[dict]:
+    """Milestones aren't JIRA issues, so this finding gets no issue_filter —
+    there's no honest query against issue_current that represents them."""
+    by_release = _overdue_milestones_by_owner(conn, releases)
+    hits = []
+    for release, owners in by_release.items():
+        if not owners:
+            continue
+        top_owner, n = owners[0]
+        if n >= threshold:
+            hits.append((release, top_owner, n))
+    if not hits:
+        return None
+    hits.sort(key=lambda h: -h[2])
+    total_overdue = sum(h[2] for h in hits)
+    releases_str = ", ".join(sorted({h[0] for h in hits}))
+    return {
+        "id": "auto-milestone-overdue",
+        "severity": "CRITICAL" if len(hits) > 1 else "WARNING",
+        "title": f"Overdue milestone concentration across {releases_str}: {total_overdue} items on {len(hits)} release(s), same team(s) each time",
+        "body": (
+            "One team/owner carries the largest share of overdue milestones in more than one near-term "
+            "release simultaneously: " +
+            "; ".join(f"{h[1]} — {h[2]} overdue in {h[0]}" for h in hits) +
+            ". A delivery that depends on the same people across multiple simultaneous releases has no "
+            "slack left to absorb further slippage."
+        ),
+        "release": hits[0][0],
+        "metric": "; ".join(f"{h[0]}: {h[2]} overdue ({h[1]})" for h in hits),
+        "action": "Assess whether the overdue-carrying team's workload can be redistributed across the affected releases, or whether milestones should be descoped/deferred.",
+        "evidence_items": [
+            {"label": f"Overdue milestones — {h[0]}", "detail": f"{h[2]} items · {h[1]}", "tag": "overdue"}
+            for h in hits
+        ],
+        # Intentionally no issue_filter: these are Smartsheet IPP milestones,
+        # not JIRA issues — a filter here would either be misleading (an
+        # unrelated query) or silently empty. See module docstring.
+        "auto_generated": True,
+        "category": "milestone-overdue",
+    }
+
+
+# ai_call is imported lazily inside generate_release_narratives so that the
+# Reporting root can be added to sys.path first.  It is declared here at
+# module level so tests can patch it via
+# "exec_report.scripts.generate_structural_findings.ai_call".
+try:
+    import sys as _sys
+    _rroot = str(Path(__file__).resolve().parents[2])
+    if _rroot not in _sys.path:
+        _sys.path.insert(0, _rroot)
+    from shared.scripts.ai_client import call as ai_call  # type: ignore[assignment]
+except Exception:
+    ai_call = None  # type: ignore[assignment]
+
+_HEADLINE_SYSTEM = (
+    "You write executive-level release status headlines. "
+    "Write ONE sentence, maximum 20 words. "
+    "The sentence must make a forward-looking judgment about the release trajectory — "
+    "what does the pattern of signals suggest will happen? "
+    "Prohibited: system tool names (IPP, JIRA, Smartsheet, CCB, SAP) and raw metric counts. "
+    "Business terms like UAT, go-live, cutover, and workstream are allowed. "
+    "If the data is insufficient for a meaningful judgment, respond with exactly: null"
+)
+
+
+def generate_release_narratives(root: Path, run_id: str | None = None) -> dict:
+    """Calls Sonnet once per active release to generate the card outcome headline.
+
+    Reads the hub cache written by release_hub.py. Returns a dict keyed by
+    release name. Returns {} if hub cache is missing or unreadable.
+    """
+    cache_path = root / "exec_report" / "outputs" / "release_pages" / ".hub_cache.json"
+    if not cache_path.exists():
+        return {}
+    try:
+        cache: dict = json.loads(cache_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+    narratives: dict = {}
+    for _key, rd in cache.items():
+        release = rd.get("release", "")
+        if not release:
+            continue
+
+        # Hub cache fields are flat on rd (no "update" nesting in current format)
+        _upd = rd.get("update", rd)  # flat-first: try update key, fall back to rd itself
+        at_risk: list = _upd.get("at_risk", [])
+        accomplished: list = _upd.get("accomplished", [])
+        key_ask: str | None = _upd.get("key_ask") or (rd.get("actions", [None])[0] if rd.get("actions") else None)
+        # health_label not stored in cache — infer from signal presence
+        health_label: str = rd.get("health_label") or ("At Risk" if at_risk else "On Track")
+
+        payload_parts = [f"Release: {release}", f"Health status: {health_label}"]
+        if at_risk:
+            payload_parts.append("At-risk signals: " + "; ".join(at_risk[:3]))
+        if accomplished:
+            payload_parts.append("Recent accomplishments: " + "; ".join(accomplished[:2]))
+        if key_ask:
+            payload_parts.append(f"Key ask from program team: {key_ask}")
+
+        messages = [{"role": "user", "content": "\n".join(payload_parts)}]
+
+        headline: str | None = None
+        try:
+            if ai_call is None:
+                raise RuntimeError("ai_call not available")
+            result = ai_call("release_card_headline", messages, system=_HEADLINE_SYSTEM, run_id=run_id)
+            if getattr(result, "ok", True):
+                raw = result.content.strip().strip('"').strip("'")
+                if raw.lower() == "null":
+                    headline = None
+                elif len(raw.split()) > 20:
+                    headline = None
+                else:
+                    headline = raw
+        except Exception:
+            headline = None
+
+        narratives[release] = {
+            "headline": headline,
+            "at_risk_bullets": at_risk,
+            "accomplished_bullets": accomplished,
+            "key_ask": key_ask,
+        }
+
+    return narratives
+
+
+# ── Delivery-intelligence DB helpers ─────────────────────────────────────────
+
+def _pressure_by_release(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """ipp_release -> pressure metrics from cs_jira_release_pressure (latest run_ts)."""
+    placeholders = ",".join("?" for _ in releases)
+    try:
+        rows = conn.execute(f"""
+            SELECT ipp_release, features_total, features_done, features_done_pct,
+                   features_late_stage, bugs_critical_open, cr_open, raid_escalated
+            FROM cs_jira_release_pressure
+            WHERE client='SW' AND account='BIOS'
+              AND ipp_release IN ({placeholders})
+              AND run_ts = (SELECT MAX(run_ts) FROM cs_jira_release_pressure
+                            WHERE client='SW' AND account='BIOS')
+        """, releases).fetchall()
+    except Exception:
+        return {}
+    return {r["ipp_release"]: dict(r) for r in rows}
+
+
+def _qual_signals(conn: sqlite3.Connection, releases: list[str]) -> dict:
+    """ipp_release -> qualification signals from the latest view."""
+    placeholders = ",".join("?" for _ in releases)
+    try:
+        rows = conn.execute(f"""
+            SELECT ipp_release, signal, ipp_completion_pct, jira_done_pct,
+                   delta_pct, ipp_at_risk
+            FROM cross_source_qualification_latest
+            WHERE client='SW' AND account='BIOS'
+              AND ipp_release IN ({placeholders})
+        """, releases).fetchall()
+    except Exception:
+        return {}
+    return {r["ipp_release"]: dict(r) for r in rows}
+
+
+def _near_done_features(conn: sqlite3.Connection, releases: list[str], limit: int = 15) -> list[dict]:
+    """Features in UAT or SIT — closest to the finish line across near-term releases."""
+    placeholders = ",".join("?" for _ in releases)
+    try:
+        rows = conn.execute(f"""
+            SELECT ifv.issue_key, ic.summary, ifv.status, ic.assignee, rm.ipp_release
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+                AND ic.client = ifv.client AND ic.account = ifv.account
+            WHERE ifv.issue_type = 'Feature'
+              AND ifv.status IN ('UAT Testing', 'SIT Testing', 'Ready for SIT')
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND rm.ipp_release IN ({placeholders})
+            ORDER BY
+              CASE ifv.status
+                WHEN 'UAT Testing' THEN 1 WHEN 'SIT Testing' THEN 2
+                WHEN 'Ready for SIT' THEN 3 ELSE 4 END,
+              ic.updated_at DESC
+            LIMIT ?
+        """, [*releases, limit]).fetchall()
+    except Exception:
+        return []
+    return [dict(r) for r in rows]
+
+
+def _critical_open_issues(conn: sqlite3.Connection, releases: list[str], limit: int = 12) -> list[dict]:
+    """Critical/high-priority open CRs and Defects across near-term releases."""
+    placeholders = ",".join("?" for _ in releases)
+    try:
+        rows = conn.execute(f"""
+            SELECT ifv.issue_key, ic.summary, ic.priority, ifv.issue_type,
+                   ifv.status, ic.assignee, rm.ipp_release
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+                AND ic.client = ifv.client AND ic.account = ifv.account
+            WHERE ifv.issue_type IN ('Change Request', 'Defect', 'Bug')
+              AND ic.priority IN ('Critical', 'Highest', '1 - Critical', '2 - High', 'High')
+              AND ifv.status NOT IN (
+                  'Done', 'Done / Change Implemented', 'Closed', 'Resolved', 'Rejected'
+              )
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND rm.ipp_release IN ({placeholders})
+            ORDER BY
+              CASE ic.priority
+                WHEN 'Critical' THEN 1 WHEN 'Highest' THEN 1 WHEN '1 - Critical' THEN 1
+                WHEN '2 - High' THEN 2 WHEN 'High' THEN 2 ELSE 3 END
+            LIMIT ?
+        """, [*releases, limit]).fetchall()
+    except Exception:
+        return []
+    return [dict(r) for r in rows]
+
+
+def generate_delivery_insights(
+    funnel: dict,
+    pressure: dict,
+    qual: dict,
+    near_done: list[dict],
+    critical: list[dict],
+    payload: dict,
+) -> Optional[dict]:
+    """AI delivery narrative: momentum + feature highlights + critical item context.
+    Returns None if AI is unavailable or data is insufficient."""
+    if ai_call is None:
+        return None
+
+    release_summaries = []
+    for rel in NEAR_TERM_RELEASES:
+        f = funnel.get(rel, {})
+        p = pressure.get(rel, {})
+        total = f.get("total") or 0
+        if not total:
+            continue
+        done_pct = p.get("features_done_pct")
+        if done_pct is None:
+            done_pct = round(f.get("done", 0) / total * 100) if total else 0
+        release_summaries.append({
+            "release": rel,
+            "features_done_pct": done_pct,
+            "features_near_done_uat_sit": f.get("sit", 0) + f.get("uat", 0),
+            "features_total": total,
+            "bugs_critical_open": p.get("bugs_critical_open") or 0,
+            "cr_open": p.get("cr_open") or 0,
+            "raid_escalated": p.get("raid_escalated") or 0,
+        })
+
+    escalated_raids = [
+        {"key": i.get("issue_key", ""), "summary": i.get("summary", ""),
+         "type": "RAID", "severity": i.get("severity_score")}
+        for i in (payload.get("escalation_radar", {}).get("escalate_to_ccb", []) or [])[:5]
+    ]
+
+    if not any(r["features_total"] for r in release_summaries):
+        return None
+
+    system = (
+        "You are a senior program delivery analyst. Return a JSON object with exactly three fields:\n"
+        "- delivery_momentum: 2-3 sentence paragraph on delivery trajectory. "
+        "Be specific — name releases, what is accelerating or stalling. Plain English, no JIRA/IPP acronyms.\n"
+        '- feature_highlights: array of 3-5 objects for features in UAT or SIT (nearest to completion). '
+        'Each: {"key":"BDEV-xxxxx","summary":"concise title","status":"UAT Testing|SIT Testing|...","release":"release name",'
+        '"context":"One sentence on why this feature matters for delivery — what gap it closes or what milestone it unlocks."}\n'
+        '- critical_item_context: array of top 3-5 critical open items threatening delivery. '
+        'Each: {"key":"BDEV-xxxxx","type":"RAID|CR|Defect","summary":"concise title",'
+        '"impact":"One sentence on what delivery outcome is at risk if this stays open."}\n'
+        "Return ONLY valid JSON. No preamble, no markdown fences."
+    )
+
+    try:
+        result = ai_call(
+            "delivery_insights",
+            [{"role": "user", "content": json.dumps({
+                "releases": release_summaries,
+                "near_done_features": near_done,
+                "critical_open_items": critical,
+                "escalated_raids": escalated_raids,
+            }, ensure_ascii=False)}],
+            system=system,
+        )
+        raw = result.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        insights = json.loads(raw)
+        if not isinstance(insights.get("delivery_momentum"), str):
+            return None
+        return insights
+    except Exception as exc:
+        print(f"[generate_structural_findings] delivery_insights unavailable: {exc}", flush=True)
+        return None
+
+
+def generate_ktk_insights(
+    funnel: dict,
+    top_assignees: dict,
+    pressure: dict,
+    qual: dict,
+    delivery_insights: Optional[dict],
+) -> Optional[list[dict]]:
+    """AI cross-cutting business insight bullets for the KTK panel.
+    Focuses on outcomes, people, and delivery dynamics — not hygiene items.
+    Falls back to title-copy when unavailable."""
+    if ai_call is None:
+        return None
+
+    release_picture = []
+    for rel in NEAR_TERM_RELEASES:
+        f = funnel.get(rel, {})
+        p = pressure.get(rel, {})
+        q = qual.get(rel, {})
+        total = f.get("total") or 0
+        if not total:
+            continue
+        done_pct = p.get("features_done_pct")
+        if done_pct is None:
+            done_pct = round(f.get("done", 0) / total * 100) if total else 0
+        release_picture.append({
+            "release": rel,
+            "features_done_pct": done_pct,
+            "features_near_done_uat_sit": f.get("sit", 0) + f.get("uat", 0),
+            "features_total": total,
+            "stage_distribution": {
+                "backlog": f.get("backlog", 0), "in_progress": f.get("in_progress", 0),
+                "sit": f.get("sit", 0), "uat": f.get("uat", 0), "done": f.get("done", 0),
+            },
+            "plan_vs_delivery_signal": q.get("signal", "unknown"),
+            "plan_completion_pct": q.get("ipp_completion_pct"),
+            "milestones_at_risk": q.get("ipp_at_risk"),
+            "critical_bugs_open": p.get("bugs_critical_open") or 0,
+            "change_requests_open": p.get("cr_open") or 0,
+        })
+
+    owner_concentration = []
+    for rel, assignees in top_assignees.items():
+        if not assignees:
+            continue
+        f = funnel.get(rel, {})
+        total = f.get("total") or 0
+        if not total:
+            continue
+        top_name, top_n = assignees[0]
+        owner_concentration.append({
+            "release": rel, "person": top_name,
+            "features_in_uat_sit": top_n, "release_total_features": total,
+            "share_pct": round(top_n / total * 100),
+        })
+
+    if not release_picture:
+        return None
+
+    context: dict = {"releases": release_picture, "owner_concentration": owner_concentration}
+    if delivery_insights and delivery_insights.get("delivery_momentum"):
+        context["delivery_momentum_already_shown"] = delivery_insights["delivery_momentum"]
+
+    system = (
+        "You are a senior program delivery analyst. Return a JSON array of 4-6 insight objects.\n"
+        'Each must have: "severity" (one of "critical","warning","info") and "text" (one sentence, max 35 words).\n\n'
+        "Focus on:\n"
+        "- Business outcomes: what is and is not on track to ship; which workstreams are at risk\n"
+        "- People patterns: who carries concentrated load across releases; single points of failure\n"
+        "- Delivery dynamics: velocity, stage concentration, what is accelerating or stalling\n"
+        "- Cross-release patterns: the same dynamic appearing in more than one release simultaneously\n\n"
+        "Exclude: hygiene items (unassigned fields, stale records, missing approvals), "
+        "simple count restatements, tool names (JIRA, IPP, Smartsheet, SAP).\n"
+        "Return ONLY a valid JSON array — no preamble, no markdown fences."
+    )
+
+    try:
+        result = ai_call(
+            "ktk_insights",
+            [{"role": "user", "content": json.dumps(context, ensure_ascii=False)}],
+            system=system,
+        )
+        raw = result.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        items = json.loads(raw)
+        if not isinstance(items, list) or not items:
+            return None
+        return [
+            {"severity": str(i.get("severity", "info")).lower(), "text": str(i.get("text", ""))}
+            for i in items if i.get("text")
+        ] or None
+    except Exception as exc:
+        print(f"[generate_structural_findings] ktk_insights unavailable: {exc}", flush=True)
+        return None
+
+
+def generate(root: Path, run_id: str | None = None) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        raise RuntimeError(f"DB not found under {root}")
+    payload = _load_payload(root)
+
+    rel_map = _release_map(conn, NEAR_TERM_RELEASES)
+    funnel = _funnel_by_release(conn, NEAR_TERM_RELEASES)
+    top_assignees = _top_assignee_by_release(conn, NEAR_TERM_RELEASES)
+
+    findings: list[dict] = []
+
+    # Cross-release structural findings (order = severity-ish priority)
+    esc = gen_unowned_escalations(payload)
+    if esc:
+        findings.append(esc)
+    dec = gen_stale_decisions(payload)
+    if dec:
+        findings.append(dec)
+
+    # Per-release structural findings
+    for release in NEAR_TERM_RELEASES:
+        fix_version = rel_map.get(release)
+        if not fix_version:
+            continue
+        conc = gen_concentration_risk(release, fix_version, funnel, top_assignees.get(release, []))
+        if conc:
+            findings.append(conc)
+        bottleneck = gen_stage_bottleneck(release, fix_version, funnel)
+        if bottleneck:
+            findings.append(bottleneck)
+
+    milestone = gen_milestone_overdue_concentration(conn, NEAR_TERM_RELEASES)
+    if milestone:
+        findings.append(milestone)
+
+    # Gather data for AI sections while DB is still open
+    pressure_data = _pressure_by_release(conn, NEAR_TERM_RELEASES)
+    qual_data = _qual_signals(conn, NEAR_TERM_RELEASES)
+    near_done = _near_done_features(conn, NEAR_TERM_RELEASES)
+    critical_items = _critical_open_issues(conn, NEAR_TERM_RELEASES)
+
+    conn.close()
+
+    # AI generation — runs after conn is closed; each fails gracefully to None
+    delivery_insights = generate_delivery_insights(
+        funnel, pressure_data, qual_data, near_done, critical_items, payload
+    )
+    ktk_ai = generate_ktk_insights(
+        funnel, top_assignees, pressure_data, qual_data, delivery_insights
+    )
+
+    # Merge in any manually-curated findings (discovered patterns a script
+    # can't derive) from a sidecar file, each carrying its own review date so
+    # the page never implies a manual insight is as fresh as the auto ones.
+    manual_path = root / _PAYLOAD_DIR / "manual_findings.json"
+    manual_findings = []
+    if manual_path.exists():
+        try:
+            manual_findings = json.loads(manual_path.read_text(encoding="utf-8"))
+        except Exception:
+            manual_findings = []
+
+    all_findings = findings + manual_findings
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # ── Derived sections (all computed from `all_findings`, so nothing here
+    #    can drift from the findings that produced it) ──────────────────────
+    sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
+    ranked = sorted(all_findings, key=lambda f: sev_rank.get(f.get("severity"), 3))
+
+    if ktk_ai:
+        key_things_to_know = ktk_ai
+    else:
+        key_things_to_know = [
+            {
+                "severity": f.get("severity", "INFO").lower(),
+                "text": f.get("title", ""),
+                "related_finding": f.get("id"),
+            }
+            for f in ranked[:6]
+        ]
+
+    recommended_actions = []
+    for i, f in enumerate(ranked):
+        if not f.get("action"):
+            continue
+        category = f.get("category", "")
+        owner = _OWNER_ROLE_BY_CATEGORY.get(category, "PMO Lead")
+        deadline = "immediate" if f.get("severity") == "CRITICAL" else "this week" if f.get("severity") == "WARNING" else "by next board"
+        recommended_actions.append({
+            "priority": i + 1,
+            "owner": owner,
+            "action": f["action"],
+            "deadline": deadline,
+        })
+
+    critical_releases = sorted({f["release"] for f in all_findings if f.get("release") and f.get("severity") == "CRITICAL"})
+    warning_releases = sorted({f["release"] for f in all_findings if f.get("release") and f.get("severity") == "WARNING"})
+    verdict_scope_releases = critical_releases or warning_releases
+    overall_verdict = "AT RISK" if critical_releases else ("WATCH" if warning_releases else "ON TRACK")
+    overall_color = "red" if overall_verdict == "AT RISK" else ("amber" if overall_verdict == "WATCH" else "green")
+
+    esc_finding = next((f for f in all_findings if f.get("category") == "unowned-escalations"), None)
+    dec_finding = next((f for f in all_findings if f.get("category") == "stale-decisions"), None)
+    nov_funnel = funnel.get("November 2026")
+    nov_uat_pct = None
+    if nov_funnel and nov_funnel["total"]:
+        nov_uat_pct = round(nov_funnel["uat"] / nov_funnel["total"] * 100)
+
+    kpi_context = {
+        "escalations": esc_finding["metric"] if esc_finding else "No unowned board-level escalations detected",
+        "decisions": dec_finding["metric"] if dec_finding else "No decisions open 90+ days",
+        "integrity_gaps": "Releases with planning/delivery discrepancy — see Delivery Overview",
+        "nov_uat_load": f"{nov_uat_pct}% of November features awaiting test sign-off" if nov_uat_pct is not None else "No November UAT data",
+    }
+
+    n_critical = sum(1 for f in all_findings if f.get("severity") == "CRITICAL")
+    n_warning = sum(1 for f in all_findings if f.get("severity") == "WARNING")
+    if verdict_scope_releases:
+        headline = (
+            f"{n_critical} critical and {n_warning} warning finding(s) detected across "
+            f"{', '.join(verdict_scope_releases)} as of {now} — generated directly from live JIRA and IPP data."
+        )
+    else:
+        headline = f"No critical or warning findings detected as of {now} — generated directly from live JIRA and IPP data."
+
+    release_narratives = generate_release_narratives(root, run_id=run_id)
+
+    result = {
+        "generated_by": "generate_structural_findings.py (deterministic)",
+        "generated_at": now,
+        "auto_finding_count": len(findings),
+        "manual_finding_count": len(manual_findings),
+        "headline": headline,
+        "overall_verdict": overall_verdict,
+        "overall_color": overall_color,
+        "verdict_scope": ", ".join(verdict_scope_releases) if verdict_scope_releases else None,
+        "kpi_context": kpi_context,
+        "key_things_to_know": key_things_to_know,
+        "key_findings": all_findings,
+        "recommended_actions": recommended_actions,
+        "release_narratives": release_narratives,
+    }
+    if delivery_insights is not None:
+        result["delivery_insights"] = delivery_insights
+    return result
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    root = _find_root(args.root)
+
+    try:
+        result = generate(root)
+    except Exception as exc:
+        print(f"[generate_structural_findings] ERROR: {exc}")
+        return 1
+
+    print(f"[generate_structural_findings] {result['auto_finding_count']} auto findings, "
+          f"{result['manual_finding_count']} manual findings merged.")
+
+    if args.dry_run:
+        print(json.dumps(result, indent=2))
+        return 0
+
+    out_path = root / _INTELLIGENCE_REL
+    # Merge into the existing file rather than clobber the other sections
+    # (release_narratives, release_blurbs) that this script doesn't generate.
+    existing = {}
+    if out_path.exists():
+        try:
+            existing = json.loads(out_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    # Clear AI-only sections that are date-anchored when the brief is from a
+    # different day — keeping stale "yesterday" changes would be misleading.
+    existing_date = (existing.get("generated_at") or "")[:10]
+    if existing_date != result["generated_at"][:10]:
+        existing.pop("key_changes_from_yesterday", None)
+        existing.pop("analysis_scope", None)
+    existing.update(result)
+
+    # Apply manual overrides LAST so hand-crafted values always win over auto.
+    # Edit exec_report/outputs/payloads/intelligence_manual_overrides.json to
+    # set headline, kpi_context, verdict_scope, or key_things_to_know without
+    # fear of the pipeline wiping them.  Commit that file — never commit
+    # intelligence_latest.json directly.
+    overrides_path = root / _PAYLOAD_DIR / "intelligence_manual_overrides.json"
+    if overrides_path.exists():
+        try:
+            overrides = json.loads(overrides_path.read_text(encoding="utf-8"))
+            if overrides:
+                existing.update(overrides)
+                print(f"[generate_structural_findings] Applied {len(overrides)} manual override field(s) from intelligence_manual_overrides.json")
+        except Exception as exc:
+            print(f"[generate_structural_findings] WARNING: could not read intelligence_manual_overrides.json: {exc}")
+
+    out_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+    print(f"[generate_structural_findings] Wrote {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

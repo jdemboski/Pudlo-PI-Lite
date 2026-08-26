@@ -1,0 +1,568 @@
+{
+  "_comment": "Program Health Report — generation config. Auto-discovered by hr_section_mapper. Edit to refine coverage.",
+  "program": {
+    "name": "BIOS",
+    "client": "sw",
+    "account": "bios"
+  },
+  "cadence": {
+    "frequency": "biweekly",
+    "anchor_weekday": 1,
+    "window_days": 14,
+    "last_cycle_date": "2026-08-25"
+  },
+  "sections": [
+    {
+      "id": "aug_2026_retro",
+      "label": "Aug 2026 Retro",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Aug 2026 Retro"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "august_2026",
+      "label": "August 2026",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "August 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Aug"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "august_retro_2026",
+      "label": "August Retro 2026",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "August Retro 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "bios_initiative",
+      "label": "BIOS Initiative",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "BIOS Initiative"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "february_2026",
+      "label": "February 2026",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "February 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Feb"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "november_2025",
+      "label": "November 2025",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "November 2025"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2025.Nov"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "november_2026",
+      "label": "November 2026",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "November 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Q4.Nov"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "october_2026",
+      "label": "October 2026",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "October 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Oct"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q1_feb_2026",
+      "label": "Q1 Feb 2026",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q1 Feb 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Q1.Feb"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q1_feb_2027",
+      "label": "Q1 Feb 2027",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q1 Feb 2027"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2027.Q1.Feb"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q2_may_2025",
+      "label": "Q2 May 2025",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q2 May 2025"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2025.Q2.May"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q2_may_2026",
+      "label": "Q2 May 2026",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q2 May 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Q2.May"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q2_may_2027",
+      "label": "Q2 May 2027",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q2 May 2027"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2027.Q2.May"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q3_aug_2025",
+      "label": "Q3 Aug 2025",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q3 Aug 2025"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2025.Q3.Aug"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q3_aug_2026",
+      "label": "Q3 Aug 2026",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q3 Aug 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Q3.Aug"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q4_nov_2025",
+      "label": "Q4 Nov 2025",
+      "enabled": false,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q4 Nov 2025"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2025.Q4.Nov"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "q4_nov_2026",
+      "label": "Q4 Nov 2026",
+      "enabled": true,
+      "section_type": "release",
+      "leader": "",
+      "ipp_release_filter": [
+        "Q4 Nov 2026"
+      ],
+      "ipp_team_filter": [],
+      "jira_fix_versions": [
+        "2026.Q4.Nov"
+      ],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_bios_initiatives",
+      "label": "Solution Workstream – BIOS Initiatives",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "BIOS Initiatives"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct",
+      "label": "Solution Workstream – C&T",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct_communications",
+      "label": "Solution Workstream – C&T: Communications",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T: Communications"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct_deployment_change",
+      "label": "Solution Workstream – C&T: Deployment Change",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T: Deployment Change"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct_ece",
+      "label": "Solution Workstream – C&T: ECE",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T: ECE"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct_process_change",
+      "label": "Solution Workstream – C&T: Process Change",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T: Process Change"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_ct_training",
+      "label": "Solution Workstream – C&T: Training",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "C&T: Training"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_data",
+      "label": "Solution Workstream – Data",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Data"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_deployment",
+      "label": "Solution Workstream – Deployment",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Deployment"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_deployment_cluster",
+      "label": "Solution Workstream – Deployment Cluster",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Deployment Cluster"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_deployment_hub",
+      "label": "Solution Workstream – Deployment Hub",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Deployment Hub"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_na",
+      "label": "Solution Workstream – N/A",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "N/A"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_product",
+      "label": "Solution Workstream – Product",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Product"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_program",
+      "label": "Solution Workstream – Program",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Program"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_retro",
+      "label": "Solution Workstream – Retro",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Retro"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_solution",
+      "label": "Solution Workstream – Solution",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Solution"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    },
+    {
+      "id": "ws_testing",
+      "label": "Solution Workstream – Testing",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [
+        "Testing"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": [],
+      "nl_scope_description": "",
+      "nl_scope_resolved": {}
+    }
+  ],
+  "raid_filter": {
+    "minimum_priority": "High",
+    "max_per_section": 5
+  },
+  "generation": {
+    "models": {
+      "section_draft": "health_report_section",
+      "exec_summary": "health_report_exec_summary"
+    },
+    "human_gates": {
+      "red_rag_change": true,
+      "exec_summary": true
+    }
+  }
+}
