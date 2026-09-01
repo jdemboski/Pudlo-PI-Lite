@@ -5235,7 +5235,79 @@ function _relDetailTab(tabId, btn) {
   if (panel) panel.classList.add('active');
 }
 
-function _loadTrendsTab(name) { /* Task 8 */ }
+function _loadTrendsTab(name) {
+  const panel = document.getElementById('rel-tab-trends');
+  if (!panel) return;
+
+  const funnel = (state.relFunnel||[]).find(f => f.release === name) || {};
+  const watch  = (state.watch||{})[name] || {};
+  const qual   = (state.qual||[]).find(q => q.ipp_release === name) || {};
+
+  const funnelHtml = (funnel.total||0) > 0
+    ? `<div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Feature Pipeline</div>
+        <div class="funnel-wrap" style="padding:0">${_renderFullFunnelRow(funnel, name)}</div>
+       </div>`
+    : '';
+
+  const ippPct    = Math.round(qual.ipp_completion_pct || 0);
+  const jiraPct   = Math.round(qual.jira_done_pct || 0);
+  const trendPts  = watch.trend_pts || null;
+  const trendHtml = trendPts
+    ? `<div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Completion Trend</div>
+        <div style="font-size:13px;color:var(--text-m);padding:8px 0">
+          IPP: <b style="color:var(--text)">${esc(String(ippPct))}%</b> &nbsp;·&nbsp;
+          JIRA Done: <b style="color:var(--text)">${esc(String(jiraPct))}%</b> &nbsp;·&nbsp;
+          Since last run: <b style="color:${trendPts.startsWith('+')?'var(--green)':'var(--red)'}">${esc(String(trendPts))}pp</b>
+        </div>
+       </div>`
+    : '';
+
+  panel.innerHTML = `
+    <div class="rel-features-grid">
+      ${funnelHtml}
+      ${trendHtml}
+    </div>
+    <p style="font-size:11px;color:var(--text-m);margin-top:8px">
+      Full trend charts available when release watch history snapshots are populated.
+    </p>`;
+}
+
+function _renderFullFunnelRow(f, releaseName) {
+  // Reuses the same rendering logic as buildPipelineFunnel but for a single release
+  const total = f.total || 1;
+  const STAGES = [
+    {key:'backlog',    label:'Backlog'},
+    {key:'in_progress',label:'In Progress'},
+    {key:'sit',        label:'SIT'},
+    {key:'uat',        label:'UAT'},
+    {key:'done',       label:'Done'},
+  ];
+  let bottleneckKey = null, bottleneckShare = 0;
+  for (const s of ['in_progress','sit','uat']) {
+    const share = f.total ? (f[s]||0) / f.total : 0;
+    if (share > bottleneckShare) { bottleneckShare = share; bottleneckKey = s; }
+  }
+  const isBottleneck = bottleneckShare >= 0.35;
+  const segs = STAGES.map(s => {
+    const n = f[s.key]||0; if (!n) return '';
+    const pct = f.total ? (n/f.total*100) : 0;
+    const warn = isBottleneck && s.key === bottleneckKey;
+    return `<div class="funnel-seg fseg-${s.key}${warn?' fseg-bottleneck':''}" style="width:${pct}%" title="${esc(s.label)}: ${n}"></div>`;
+  }).join('');
+  const legend = STAGES.filter(s=>(f[s.key]||0)>0).map(s =>
+    `<span class="funnel-legend-item"><span class="funnel-dot fseg-${s.key}"></span>${esc(s.label)} <b>${f[s.key]||0}</b></span>`
+  ).join('');
+  const bnTag = isBottleneck
+    ? `<span class="funnel-bottleneck-tag">&#9888; ${esc(STAGES.find(s=>s.key===bottleneckKey).label)} holds ${Math.round(bottleneckShare*100)}% of this release</span>`
+    : '';
+  return `<div class="funnel-release">
+    <div class="funnel-name-row">${bnTag}</div>
+    <div class="funnel-bar">${segs}</div>
+    <div class="funnel-legend">${legend}</div>
+  </div>`;
+}
 function _loadFeaturesTab(name) { /* Task 9 */ }
 function _loadRisksTab(name) { /* Task 10 */ }
 function _loadMilestonesTab(name) { /* Task 11 */ }
