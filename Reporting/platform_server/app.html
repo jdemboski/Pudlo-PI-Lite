@@ -2494,6 +2494,109 @@ function _renderKTK(intel) {
   return html;
 }
 
+function _renderZoneDivider() {
+  return `<div class="intel-zone-divider" style="margin:24px 0 16px">
+    <span class="intel-zone-label">Operational detail — for delivery teams</span>
+  </div>`;
+}
+
+function _renderReleaseStatus(intel) {
+  const mbr = intel.momentum_by_release;
+  if (!mbr || !Object.keys(mbr).length) return '';
+  let html = `<div class="section-label" style="margin-bottom:8px;padding-bottom:0;border:none">Release Status</div>
+    <div class="release-status-grid">`;
+  for (const [release, data] of Object.entries(mbr)) {
+    const v = (data.trajectory_verdict || 'UNKNOWN');
+    const vClass = v === 'AT RISK' ? 'v-red' : v === 'ON TRACK' ? 'v-green' : 'v-amber';
+    html += `<div class="release-status-card">
+      <div class="release-status-header">
+        <span class="release-status-name">${esc(release)}</span>
+        <span class="topbar-verdict ${vClass}" style="font-size:10px;padding:1px 6px">${esc(v)}</span>
+      </div>
+      <div class="release-status-summary">${esc(data.one_line_summary || '')}</div>
+    </div>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function _renderFeatureHighlights(intel) {
+  // Feature highlights: prefer top-level intel.feature_highlights (new), fallback to delivery_insights
+  const highlights = intel.feature_highlights
+    || (intel.delivery_insights && intel.delivery_insights.feature_highlights)
+    || [];
+  if (!highlights.length) return '';
+  let html = `<div class="delivery-sub-label">Near the finish line</div>
+    <div class="feat-highlight-list">`;
+  highlights.forEach(f => {
+    const isUat = (f.status || '').toLowerCase().includes('uat');
+    const chipClass = isUat ? 'feat-status-uat' : 'feat-status-sit';
+    const blockerHtml = f.blocker_warning
+      ? `<div class="feat-blocker-warning">⚠ ${esc(f.blocker_warning)}</div>` : '';
+    const outcomeText = f.business_outcome || f.context || '';
+    html += `<div class="feat-highlight-row">
+      <span class="feat-highlight-stripe"></span>
+      <div class="feat-highlight-body">
+        ${outcomeText ? `<div class="feat-outcome">${esc(outcomeText)}</div>` : ''}
+        ${blockerHtml}
+        <div class="feat-highlight-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="key-chip">${esc(f.key || '')}</span>
+          <span>${esc(f.release || '')}</span>
+          ${f.assignee ? `<span>· ${esc(f.assignee)}</span>` : ''}
+        </div>
+      </div>
+      <span class="feat-status-chip ${chipClass}">${esc(f.status || '')}</span>
+    </div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function _renderCriticalItems(intel) {
+  const critItems = intel.critical_item_context
+    || (intel.delivery_insights && intel.delivery_insights.critical_item_context)
+    || [];
+  if (!critItems.length) return '';
+  let html = `<div class="delivery-sub-label" style="margin-top:12px">Critical items — delivery impact</div>
+    <div class="critical-context-list">`;
+  critItems.forEach(c => {
+    const bc = c.blocks_count || 0;
+    const blocksHtml = bc > 0
+      ? `<div class="crit-blocks-chip" style="color:${bc > 2 ? 'var(--red)' : 'var(--amber)'}">Blocking ${bc} item${bc > 1 ? 's' : ''} downstream ↓</div>`
+      : '';
+    const exposureText = c.business_exposure || c.impact || '';
+    const releaseText = c.release || c.ipp_release || '';
+    html += `<div class="critical-impact-row">
+      <span class="critical-impact-stripe"></span>
+      <div class="critical-impact-body">
+        ${exposureText ? `<div class="crit-exposure">${esc(exposureText)}</div>` : ''}
+        ${blocksHtml}
+        <div class="feat-highlight-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="key-chip">${esc(c.key || '')}</span>
+          ${c.type ? `<span>${esc(c.type)}</span>` : ''}
+          ${releaseText ? `<span>· ${esc(releaseText)}</span>` : ''}
+        </div>
+      </div>
+    </div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function scrollToKTK(findingId, event) {
+  event.stopPropagation();
+  const panel = document.querySelector('.ktk-panel');
+  if (!panel) return;
+  panel.scrollIntoView({ behavior:'smooth', block:'start' });
+  const rows = panel.querySelectorAll('.ktk-row');
+  (state.intel.key_things_to_know || []).forEach((item, i) => {
+    if (item.related_finding === findingId && rows[i]) {
+      rows[i].classList.add('ktk-highlight');
+      setTimeout(() => rows[i].classList.remove('ktk-highlight'), 1500);
+    }
+  });
+}
+
 async function loadIntelligence() {
   const overviewPanel = document.getElementById('itab-overview');
 
@@ -2546,67 +2649,19 @@ async function loadIntelligence() {
   ov += _renderKTK(intel);
   ov += _renderKPISignals(intel);
 
-  // Delivery Insights — AI narrative: momentum, near-done features, critical item impact
-  // Positioned after KPIs so the reader has the governance numbers before the narrative detail.
-  const di = intel.delivery_insights;
-  if (di) {
-    ov += `<div class="delivery-insights">
-      <div class="delivery-insights-hdr">
-        <div class="section-label" style="margin:0;padding:0;border:none">Delivery Insights</div>
-        <div class="ai-badge" style="margin:0"><span class="ai-badge-dot"></span>Generated by Claude</div>
-      </div>`;
+  // Zone 2 — PMO Detail
+  ov += _renderZoneDivider();
+  ov += _renderReleaseStatus(intel);
 
-    if (di.delivery_momentum) {
-      ov += `<div class="delivery-momentum-card">
-        <p class="momentum-text">${esc(di.delivery_momentum)}</p>
-      </div>`;
-    }
-
-    const highlights = di.feature_highlights || [];
-    if (highlights.length) {
-      ov += `<div class="delivery-sub-label">Near the finish line</div>
-      <div class="feat-highlight-list">`;
-      highlights.forEach(f => {
-        const isUat = (f.status || '').toLowerCase().includes('uat');
-        const chipClass = isUat ? 'feat-status-uat' : 'feat-status-sit';
-        ov += `<div class="feat-highlight-row">
-          <span class="feat-highlight-stripe"></span>
-          <div class="feat-highlight-body">
-            <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <span class="key-chip">${esc(f.key||'')}</span>
-              <div class="feat-highlight-title">${esc(f.summary||'')}</div>
-            </div>
-            <div class="feat-highlight-meta">${esc(f.release||'')}${f.assignee?' · '+esc(f.assignee):''}</div>
-            ${f.context ? `<div class="feat-highlight-context">${esc(f.context)}</div>` : ''}
-          </div>
-          <span class="feat-status-chip ${chipClass}">${esc(f.status||'')}</span>
-        </div>`;
-      });
-      ov += `</div>`;
-    }
-
-    const critItems = di.critical_item_context || [];
-    if (critItems.length) {
-      ov += `<div class="delivery-sub-label" style="margin-top:12px">Critical items — delivery impact</div>
-      <div class="critical-context-list">`;
-      critItems.forEach(c => {
-        ov += `<div class="critical-impact-row">
-          <span class="critical-impact-stripe"></span>
-          <div class="critical-impact-body">
-            <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <span class="key-chip">${esc(c.key||'')}</span>
-              <div class="critical-impact-title">${esc(c.summary||'')}</div>
-            </div>
-            ${c.impact ? `<div class="critical-impact-text">${esc(c.impact)}</div>` : ''}
-          </div>
-          <span class="critical-type-chip">${esc(c.type||'')}</span>
-        </div>`;
-      });
-      ov += `</div>`;
-    }
-
-    ov += `</div>`;
-  }
+  // Delivery Insights: outcome-led feature highlights and critical items
+  ov += '<div class="delivery-insights">';
+  ov += '<div class="delivery-insights-hdr">';
+  ov += '<div class="section-label" style="margin:0;padding:0;border:none">Delivery Insights</div>';
+  ov += '<div class="ai-badge" style="margin:0"><span class="ai-badge-dot"></span>Generated by Claude</div>';
+  ov += '</div>';
+  ov += _renderFeatureHighlights(intel);
+  ov += _renderCriticalItems(intel);
+  ov += '</div>';
 
   // Delivery Overview — compact 2-column: pipeline funnel + test-load concentration
   // sharing the row instead of one chart eating the full width.
@@ -2723,12 +2778,18 @@ function buildOwnerRiskChart() {
 // ── Intelligence helpers ───────────────────────────────────────────────────────
 function renderFindingPreviewRow(f, idx) {
   const sev = f.severity || 'INFO';
+  const ktk = (state.intel && state.intel.key_things_to_know) || [];
+  const hasKtk = ktk.some(k => k.related_finding === f.id);
+  const ktkChip = hasKtk
+    ? `<span class="finding-ktk-chip" onclick="scrollToKTK('${esc(f.id)}', event)">◈ Pattern</span>`
+    : '';
   return `<div class="finding-preview-row sev-${esc(sev)}" onclick="jumpToFinding(${idx})">
     <span class="finding-preview-stripe"></span>
     <div class="finding-preview-body">
-      <div class="finding-preview-title">${esc(f.title||'')}</div>
-      <div class="finding-preview-metric">${escKeys(f.metric||'')}</div>
+      <div class="finding-preview-title">${esc(f.title || '')}</div>
+      <div class="finding-preview-metric">${escKeys(f.metric || '')}</div>
     </div>
+    ${ktkChip}
     <span class="finding-preview-arrow">→</span>
   </div>`;
 }
