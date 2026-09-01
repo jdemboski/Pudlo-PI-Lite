@@ -57,15 +57,10 @@
       "max_tokens": 900,
       "description": "Cross-session executive recap for selectable time windows"
     },
-    "delivery_insights": {
-      "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 1200,
-      "description": "Delivery momentum narrative, feature highlights, critical item context for Intelligence page"
-    },
-    "ktk_insights": {
-      "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 700,
-      "description": "Cross-cutting business insights: outcomes, people patterns, delivery progress across releases"
+    "intelligence_synthesis": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 4000,
+      "description": "Daily intelligence synthesis: executive brief, AI-curated KPI signals, KTK, momentum, feature highlights, critical items"
     },
     "release_blurbs": {
       "model": "claude-haiku-4-5-20251001",
