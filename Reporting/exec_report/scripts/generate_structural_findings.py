@@ -380,6 +380,30 @@ _HEADLINE_SYSTEM = (
     "If the data is insufficient for a meaningful judgment, respond with exactly: null"
 )
 
+_BVB_SYSTEM = (
+    "You are summarizing the business value of a software release. "
+    "Given a list of feature titles, write exactly 3-4 short bullets (each ≤12 words) "
+    "describing what business capabilities or outcomes will be delivered. "
+    "Focus on business value and user impact, not technical implementation. "
+    "Output ONLY a JSON array of strings. No preamble, no explanation."
+)
+
+_RSB_SYSTEM = (
+    "You are briefing a senior stakeholder on a software release. "
+    "Write 4-6 bullet points covering: feature delivery standing, open bug posture, "
+    "and RAID/CR status. Frame each bullet around business impact — avoid naming "
+    "people or quoting specific dates. "
+    "Output ONLY a JSON array of strings. No preamble."
+)
+
+_FPM_SYSTEM = (
+    "You are categorizing software features by product area. "
+    "Given a list of feature summaries and a set of existing product categories, "
+    "assign each feature to the most fitting category. If none fits, suggest a new "
+    "short category name (≤3 words). "
+    "Output ONLY a JSON object mapping feature issue_key to category string. No preamble."
+)
+
 _SYNTHESIS_SYSTEM = """You are a senior delivery partner writing a daily program intelligence brief \
 for a SW/BIOS ERP implementation. Two audiences read this: (1) an executive sponsor who needs to \
 know whether to escalate and what decision is required; (2) a delivery manager who will act today. \
@@ -667,14 +691,165 @@ def generate_release_narratives(root: Path, run_id: str | None = None) -> dict:
         except Exception:
             headline = None
 
+        # Query features for this release for value narratives
+        features_for_narr: list[dict] = []
+        conn_narr = _db_conn(root)
+        if conn_narr:
+            try:
+                frows = conn_narr.execute("""
+                    SELECT ifv.issue_key, ic.summary, ifv.status_class,
+                           json_extract(ic.extras_json, '$."Custom field (Product Line)"') AS product_line
+                    FROM issue_fix_version ifv
+                    JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+                    JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                    WHERE ifv.issue_type = 'Feature'
+                      AND rm.ipp_release = ?
+                      AND ic.active_flag = 1
+                      AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+                    LIMIT 30
+                """, [release]).fetchall()
+                features_for_narr = [dict(r) for r in frows]
+            except Exception:
+                pass
+            finally:
+                conn_narr.close()
+
+        feature_summaries = [f["summary"] for f in features_for_narr if f.get("summary")]
+
+        bvb = _generate_business_value_bullets(release, feature_summaries, run_id=run_id)
+
+        # Pressure data for summary bullets (reuse _pressure_by_release if conn available)
+        conn_p = _db_conn(root)
+        pressure_data: dict = {}
+        qual_data: dict = {}
+        if conn_p:
+            try:
+                pressure_data = _pressure_by_release(conn_p, [release]).get(release, {})
+                qual_data = _qual_signals(conn_p, [release]).get(release, {})
+            except Exception:
+                pass
+            finally:
+                conn_p.close()
+
+        rsb = _generate_release_summary_bullets(
+            release, features_for_narr, pressure_data, qual_data, run_id=run_id
+        )
+
+        uncategorized = [f for f in features_for_narr if not f.get("product_line")]
+        existing_cats = list({f["product_line"] for f in features_for_narr if f.get("product_line")})
+        fpm = _assign_product_categories(release, uncategorized, existing_cats, run_id=run_id)
+
         narratives[release] = {
             "headline": headline,
             "at_risk_bullets": at_risk,
             "accomplished_bullets": accomplished,
             "key_ask": key_ask,
+            "business_value_bullets": bvb,
+            "release_summary_bullets": rsb,
+            "feature_product_map": fpm,
         }
 
     return narratives
+
+
+def _parse_json_safe(text: str):
+    """Extract JSON from text that may be wrapped in fenced code blocks."""
+    import re as _re
+    text = text.strip()
+    m = _re.search(r'```(?:json)?\s*([\s\S]+?)\s*```', text)
+    if m:
+        text = m.group(1).strip()
+    try:
+        return json.loads(text)
+    except Exception:
+        return None
+
+
+def _generate_business_value_bullets(
+    release: str,
+    feature_summaries: list[str],
+    run_id: str | None = None,
+) -> list[str]:
+    if not feature_summaries:
+        return []
+    content = f"Release: {release}\nFeatures:\n" + "\n".join(f"- {s}" for s in feature_summaries[:20])
+    messages = [{"role": "user", "content": content}]
+    try:
+        if ai_call is None:
+            return []
+        result = ai_call("release_value_bullets", messages, system=_BVB_SYSTEM, run_id=run_id)
+        if not getattr(result, "ok", True):
+            return []
+        parsed = _parse_json_safe(result.content)
+        if isinstance(parsed, list):
+            return [str(b).strip() for b in parsed if str(b).strip()][:4]
+    except Exception:
+        pass
+    return []
+
+
+def _generate_release_summary_bullets(
+    release: str,
+    features: list[dict],
+    pressure: dict,
+    qual: dict,
+    run_id: str | None = None,
+) -> list[str]:
+    done = sum(1 for f in features if (f.get("status_class") or "") == "done")
+    total = len(features)
+    p = pressure or {}
+    q = qual or {}
+    content_parts = [
+        f"Release: {release}",
+        f"Feature delivery: {done}/{total} features done" + (f", {total-done} in flight" if total > done else ""),
+        f"Open critical bugs: {p.get('bugs_critical_open', 0)}",
+        f"Open CRs: {p.get('cr_open', 0)}, Escalated RAID: {p.get('raid_escalated', 0)}",
+        f"IPP completion: {q.get('ipp_completion_pct', 0):.0f}%, delivery done: {q.get('jira_done_pct', 0):.0f}%",
+    ]
+    messages = [{"role": "user", "content": "\n".join(content_parts)}]
+    try:
+        if ai_call is None:
+            return []
+        result = ai_call("release_summary_bullets", messages, system=_RSB_SYSTEM, run_id=run_id)
+        if not getattr(result, "ok", True):
+            return []
+        parsed = _parse_json_safe(result.content)
+        if isinstance(parsed, list):
+            return [str(b).strip() for b in parsed if str(b).strip()][:6]
+    except Exception:
+        pass
+    return []
+
+
+def _assign_product_categories(
+    release: str,
+    uncategorized: list[dict],
+    existing_categories: list[str],
+    run_id: str | None = None,
+) -> dict[str, str]:
+    """Returns {issue_key: category} for features missing product_line."""
+    if not uncategorized:
+        return {}
+    lines = [f"{f['issue_key']}: {f.get('summary','')}" for f in uncategorized[:25]]
+    cats_str = ", ".join(existing_categories) if existing_categories else "none yet"
+    content = (
+        f"Release: {release}\n"
+        f"Existing product categories: {cats_str}\n"
+        f"Features to categorize:\n" + "\n".join(lines)
+    )
+    messages = [{"role": "user", "content": content}]
+    try:
+        if ai_call is None:
+            return {}
+        result = ai_call("feature_product_map", messages, system=_FPM_SYSTEM, run_id=run_id)
+        if not getattr(result, "ok", True):
+            return {}
+        parsed = _parse_json_safe(result.content)
+        if isinstance(parsed, dict):
+            return {k: str(v) for k, v in parsed.items() if k and v}
+    except Exception:
+        pass
+    return {}
 
 
 # ── Delivery-intelligence DB helpers ─────────────────────────────────────────
