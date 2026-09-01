@@ -420,8 +420,11 @@ WEAK KTK EXAMPLE (do not write like this):
 
 Return ONLY valid JSON — no preamble, no markdown fences — matching this exact schema:
 {
-  "executive_brief": "<4 sentences: business framing of program state, top structural risk, \
-business consequence of that risk, decision or action required this week>",
+  "executive_brief": "<4 sentences. Sentence 1: what business capabilities are at stake in the \
+near-term releases — name the domains (e.g. Oracle manufacturing execution, EMEA finance, \
+supply chain) and the go-live sites they serve, not just release labels. Sentence 2: the top \
+structural delivery risk threatening those capabilities. Sentence 3: business consequence if \
+that risk materialises. Sentence 4: the specific executive decision or action required this week.>",
   "headline": "<one sharp sentence — the single most important thing today>",
   "kpi_signals": [
     {
@@ -443,7 +446,9 @@ business consequence of that risk, decision or action required this week>",
   "momentum_by_release": {
     "<release name>": {
       "trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
-      "one_line_summary": "<one sentence: what specifically controls this release's outcome>"
+      "one_line_summary": "<one sentence: name the business domains or capabilities this release \
+carries, then state what controls whether they ship — e.g. 'Oracle EMEA finance and coil \
+manufacturing capabilities depend on UAT throughput capacity clearing in the next 3 weeks.'>"
     }
   },
   "feature_highlights": [
@@ -476,7 +481,12 @@ kpi_signals: exactly 4. Clean values. Context explains consequence, not attribut
 
 key_things_to_know: 3-5 items, 40-50 words each. Different structural angle from the brief \
 each time. Start with the insight. End with what decision it requires. No individual names \
-already used in the brief.
+already used in the brief. At least one item should reference the business capabilities at \
+stake, not just delivery mechanics.
+
+momentum_by_release: every entry must name the business domains the release carries AND \
+what controls whether they ship. Not just "UAT throughput controls this release" — \
+"Oracle manufacturing and finance capabilities for NOAM Coil depend on UAT throughput capacity."
 
 feature_highlights: 2-4 domain groups. business_outcome is ONE sentence with active verb, \
 business language only. uat_count and sit_count are integers (required).
