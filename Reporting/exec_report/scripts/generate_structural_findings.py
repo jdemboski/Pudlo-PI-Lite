@@ -387,10 +387,12 @@ Write with authority. If something is a real risk, say so directly. Dense meanin
 the goal — not word count minimization, not exhaustive enumeration.
 
 SECTION MANDATES — each section has a distinct job:
-- executive_brief: the narrative. Frame the program's delivery state in business terms — not just \
-  stage counts, but what those counts mean for go-live readiness, team capacity, or business outcomes. \
-  4 sentences. May name one individual once to anchor a data point. Ends with the specific decision \
-  or action required this week.
+- executive_brief: the narrative. Two short paragraphs separated by \\n\\n. \
+  Paragraph 1 (2-3 sentences): what business capabilities are at stake across near-term releases, \
+  and the structural delivery risk threatening them. May name one person once to anchor data. \
+  Paragraph 2 (1-2 sentences): business consequence if the risk materialises, and the \
+  program-level decision that needs resolution — framed as what the program needs to resolve, \
+  not as an instruction to the executive.
 - key_things_to_know: cross-cutting delivery dynamics NOT already in the brief — each item surfaces \
   a different structural pattern, bottleneck, or governance gap. Write from the delivery insight \
   outward, not from the data inward. Start each item with the insight, not "The".
@@ -406,8 +408,17 @@ allocation issue, not individual performance. One person's name may appear in ex
 to anchor the data; after that use role or pattern framing ("UAT testing capacity", \
 "the milestone-carrying team"). Never frame an individual as the cause of the risk.
 
+TONE FOR DECISIONS: frame decisions as program-level choices that need resolution — not as \
+directives to the executive. Write "This week's unresolved program decision is whether to \
+redistribute UAT capacity" not "The executive sponsor must approve reallocation." \
+The executive knows the decision applies to them; you do not need to address them directly.
+
+PROHIBITED in executive_brief: RAID hygiene metrics (individual ticket ages, decision counts, \
+open decisions lists) — those belong in Findings. The brief covers delivery trajectory and \
+business stakes, not governance hygiene details.
 PROHIBITED everywhere: hedge language ("may", "could potentially"), generic program conclusions, \
-"The" as the first word of a KTK item, raw x-of-y counts as KPI values.
+"The" as the first word of a KTK item, raw x-of-y counts as KPI values, prescriptive language \
+("must approve", "force-close", "mandate") directed at the executive.
 PROHIBITED in KTK + KPI context: individual names already named in executive_brief.
 
 STRONG KTK EXAMPLE (40-50 words, starts with insight, ends with decision):
@@ -420,11 +431,10 @@ WEAK KTK EXAMPLE (do not write like this):
 
 Return ONLY valid JSON — no preamble, no markdown fences — matching this exact schema:
 {
-  "executive_brief": "<4 sentences. Sentence 1: what business capabilities are at stake in the \
-near-term releases — name the domains (e.g. Oracle manufacturing execution, EMEA finance, \
-supply chain) and the go-live sites they serve, not just release labels. Sentence 2: the top \
-structural delivery risk threatening those capabilities. Sentence 3: business consequence if \
-that risk materialises. Sentence 4: the specific executive decision or action required this week.>",
+  "executive_brief": "<Two paragraphs separated by \\n\\n. Paragraph 1: business capabilities at \
+stake across near-term releases (name the domains and sites), and the top structural risk. \
+Paragraph 2: business consequence if the risk materialises, and the program-level decision \
+framed as a choice — not a directive. No RAID hygiene details (ticket counts, decision ages).>",
   "headline": "<one sharp sentence — the single most important thing today>",
   "kpi_signals": [
     {

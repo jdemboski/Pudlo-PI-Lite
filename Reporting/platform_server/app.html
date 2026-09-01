@@ -826,6 +826,9 @@ a { color: var(--accent); }
 .exec-brief-block { background:var(--accent-dim); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:var(--pi-r-md,10px); margin-bottom:18px; overflow:hidden; }
 .exec-brief-header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px 8px; border-bottom:1px solid var(--border); }
 .exec-brief-text { font-size:14px; line-height:1.75; color:var(--text); padding:14px 16px; }
+.exec-brief-para { margin:0 0 10px; }
+.exec-brief-para:last-child { margin-bottom:0; }
+.exec-brief-para-lead { font-weight:500; color:var(--text); }
 .copy-brief-btn { font-size:11px; padding:3px 10px; border:1px solid var(--accent); border-radius:var(--r-sm,6px); background:transparent; cursor:pointer; color:var(--accent); font-weight:600; transition:background var(--pi-duration-fast,120ms); }
 .copy-brief-btn:hover { background:var(--accent); color:#fff; }
 .ktk-expand-link { font-size:12px; color:var(--accent); cursor:pointer; padding:8px 16px; display:block; }
@@ -2466,7 +2469,11 @@ function _renderExecBrief(intel) {
       </div>
       <button class="copy-brief-btn" onclick="copyBrief(this,${JSON.stringify(brief)})">Copy</button>
     </div>
-    <div class="exec-brief-text">${esc(brief)}</div>
+    <div class="exec-brief-text">${
+      brief.split('\n\n').map((para, i) =>
+        `<p class="exec-brief-para${i === 0 ? ' exec-brief-para-lead' : ''}">${esc(para.trim())}</p>`
+      ).join('')
+    }</div>
   </div>`;
 }
 
