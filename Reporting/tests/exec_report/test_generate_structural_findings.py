@@ -345,3 +345,98 @@ def test_critical_open_issues_no_downstream_gives_zero():
     assert len(result) == 1
     assert result[0]["blocks_count"] == 0
     assert result[0]["description"] is None
+
+
+# ── Task-5: _validate_synthesis and generate_intelligence_synthesis ────────────
+
+from unittest.mock import MagicMock, patch
+
+
+VALID_SYNTHESIS = {
+    "executive_brief": "The program is at risk.",
+    "headline": "November UAT is the gate.",
+    "kpi_signals": [
+        {"label": "A", "value": "1", "signal": "red", "context": "ctx", "related_finding": None, "delta": None},
+        {"label": "B", "value": "2", "signal": "amber", "context": "ctx", "related_finding": None, "delta": None},
+        {"label": "C", "value": "3", "signal": "green", "context": "ctx", "related_finding": None, "delta": None},
+        {"label": "D", "value": "4", "signal": "red", "context": "ctx", "related_finding": None, "delta": None},
+    ],
+    "key_things_to_know": [
+        {"severity": "critical", "text": "x" * 50, "related_finding": "f1"},
+        {"severity": "warning", "text": "y" * 50, "related_finding": "f2"},
+        {"severity": "info", "text": "z" * 50, "related_finding": "f3"},
+    ],
+    "momentum_by_release": {"November 2026": {"trajectory_verdict": "AT RISK", "one_line_summary": "At risk."}},
+    "feature_highlights": [],
+    "critical_item_context": [],
+}
+
+
+def test_validate_synthesis_accepts_valid():
+    from generate_structural_findings import _validate_synthesis
+    assert _validate_synthesis(VALID_SYNTHESIS) == []
+
+
+def test_validate_synthesis_rejects_missing_key():
+    from generate_structural_findings import _validate_synthesis
+    bad = {**VALID_SYNTHESIS}
+    del bad["executive_brief"]
+    errors = _validate_synthesis(bad)
+    assert any("executive_brief" in e for e in errors)
+
+
+def test_validate_synthesis_rejects_wrong_signal_count():
+    from generate_structural_findings import _validate_synthesis
+    bad = {**VALID_SYNTHESIS, "kpi_signals": VALID_SYNTHESIS["kpi_signals"][:3]}
+    errors = _validate_synthesis(bad)
+    assert any("4" in e for e in errors)
+
+
+def test_validate_synthesis_rejects_bad_signal_color():
+    from generate_structural_findings import _validate_synthesis
+    bad_sigs = [dict(s) for s in VALID_SYNTHESIS["kpi_signals"]]
+    bad_sigs[0]["signal"] = "purple"
+    bad = {**VALID_SYNTHESIS, "kpi_signals": bad_sigs}
+    errors = _validate_synthesis(bad)
+    assert any("red/amber/green" in e for e in errors)
+
+
+def test_validate_synthesis_rejects_ktk_out_of_range():
+    from generate_structural_findings import _validate_synthesis
+    bad = {**VALID_SYNTHESIS, "key_things_to_know": VALID_SYNTHESIS["key_things_to_know"][:1]}
+    errors = _validate_synthesis(bad)
+    assert any("3-5" in e for e in errors)
+
+
+def _make_ai_result(content: str):
+    r = MagicMock()
+    r.content = content
+    return r
+
+
+def test_synthesis_returns_parsed_on_valid_response():
+    from generate_structural_findings import generate_intelligence_synthesis
+    with patch("generate_structural_findings.ai_call", return_value=_make_ai_result(json.dumps(VALID_SYNTHESIS))):
+        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+    assert result["headline"] == "November UAT is the gate."
+
+
+def test_synthesis_retries_on_invalid_json_then_succeeds():
+    from generate_structural_findings import generate_intelligence_synthesis
+    call_count = {"n": 0}
+    def fake_ai(*args, **kwargs):
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return _make_ai_result("{bad json}")
+        return _make_ai_result(json.dumps(VALID_SYNTHESIS))
+    with patch("generate_structural_findings.ai_call", side_effect=fake_ai):
+        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+    assert result is not None
+    assert call_count["n"] == 2
+
+
+def test_synthesis_returns_none_on_two_failures():
+    from generate_structural_findings import generate_intelligence_synthesis
+    with patch("generate_structural_findings.ai_call", return_value=_make_ai_result("{bad json}")):
+        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+    assert result is None

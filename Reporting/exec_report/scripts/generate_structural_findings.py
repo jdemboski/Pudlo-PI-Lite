@@ -380,6 +380,166 @@ _HEADLINE_SYSTEM = (
     "If the data is insufficient for a meaningful judgment, respond with exactly: null"
 )
 
+_SYNTHESIS_SYSTEM = """You are writing a daily intelligence brief for a SW/BIOS ERP program. \
+Two audiences read this: (1) an executive sponsor who has 60 seconds and needs to know whether \
+to escalate; (2) a delivery manager who will take action today. The brief must serve both without \
+asking either to read content meant for the other.
+
+PROHIBITED in every field: restating counts already visible in data ("71 features in UAT"), \
+hedge language ("this may be a concern", "could potentially"), conclusions applying to any program \
+("delivery momentum is important"), generic role labels without names ("the team", "stakeholders"). \
+Every sentence must be specific to this program, these releases, these people.
+
+EXAMPLE — weak key_things_to_know item:
+"November 2026 has features concentrated with one assignee."
+
+EXAMPLE — strong key_things_to_know item:
+"Sean Denihan is the November release gate — 41% of UAT scope is on him and there is no buffer \
+pipeline. If he slows down, the release date moves. Assess whether his queue can be redistributed \
+before the UAT exit review."
+
+EXAMPLE — weak business_outcome:
+"Closes Oracle Cloud integration gap for Canadian receivables operations."
+
+EXAMPLE — strong business_outcome:
+"Finance teams can process Canadian bank receipts directly in Oracle, eliminating the manual \
+reconciliation workaround that currently runs in parallel and creates month-end close risk."
+
+Return ONLY valid JSON — no preamble, no markdown fences — matching this exact schema:
+{
+  "executive_brief": "<3-5 sentences: program verdict, top risk, decision required now>",
+  "headline": "<one sharp sentence — the single most important thing to know right now>",
+  "kpi_signals": [
+    {
+      "label": "<metric name — you choose, not fixed>",
+      "value": "<formatted, e.g. '41%' or '183' or '87 days'>",
+      "signal": "<'red'|'amber'|'green'>",
+      "context": "<one sentence — not a count restatement>",
+      "related_finding": "<finding id string or null>",
+      "delta": "<e.g. '+6% since last run' or null>"
+    }
+  ],
+  "key_things_to_know": [
+    {"severity": "<'critical'|'warning'|'info'>", "text": "<50-60 words, answer: what decision does this drive>", "related_finding": "<finding id — required>"}
+  ],
+  "momentum_by_release": {
+    "<release name>": {"trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>", "one_line_summary": "<one sentence>"}
+  },
+  "feature_highlights": [
+    {"key": "<BDEV-XXXXX>", "summary": "<JIRA title>", "status": "<status>", "release": "<release>",
+     "business_outcome": "<1-2 sentences: what does the business gain when this ships? Name the team, process, or workaround eliminated.>",
+     "blocker_warning": "<'Blocked by BDEV-XXXXX — summary' or null>"}
+  ],
+  "critical_item_context": [
+    {"key": "<BDEV-XXXXX>", "type": "<RAID|CR|Defect>", "summary": "<JIRA title>",
+     "business_exposure": "<1-2 sentences: what specific business outcome is at risk and which release if this stays open?>",
+     "blocks_count": 0}
+  ]
+}
+
+kpi_signals MUST have exactly 4 items. Choose the 4 metrics that best characterise today's \
+delivery risk — not the same 4 every day. Candidate dimensions (illustrative): UAT/SIT \
+concentration by person, features per stage per release, days to next milestone gate, open \
+blocker count, stale decisions age, escalation count, week-over-week movement. If delta_context \
+is provided and a signal label matches a previous entry, compute delta text.
+
+key_things_to_know: 3-5 items, 50-60 words each, every item requires related_finding.
+
+feature_highlights: business_outcome writes for a VP who has never opened JIRA. \
+critical_item_context: business_exposure names the specific release and business consequence."""
+
+
+def _validate_synthesis(data: dict) -> list:
+    errors = []
+    for key in ("executive_brief", "headline", "kpi_signals", "key_things_to_know",
+                "momentum_by_release", "feature_highlights", "critical_item_context"):
+        if key not in data:
+            errors.append(f"Missing required key: {key}")
+    sigs = data.get("kpi_signals", [])
+    if len(sigs) != 4:
+        errors.append(f"kpi_signals must have exactly 4 items, got {len(sigs)}")
+    for i, s in enumerate(sigs):
+        for f in ("label", "value", "signal", "context"):
+            if f not in s:
+                errors.append(f"kpi_signals[{i}] missing: {f}")
+        if s.get("signal") not in ("red", "amber", "green"):
+            errors.append(f"kpi_signals[{i}].signal must be red/amber/green, got {s.get('signal')!r}")
+    ktk = data.get("key_things_to_know", [])
+    if not (3 <= len(ktk) <= 5):
+        errors.append(f"key_things_to_know must have 3-5 items, got {len(ktk)}")
+    for i, item in enumerate(ktk):
+        for f in ("severity", "text", "related_finding"):
+            if f not in item:
+                errors.append(f"key_things_to_know[{i}] missing: {f}")
+    return errors
+
+
+def _ktk_fallback(findings: list) -> list:
+    """Deterministic KTK from top 4 findings — used when AI synthesis is unavailable."""
+    sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
+    ranked = sorted(findings, key=lambda f: sev_rank.get(f.get("severity"), 3))
+    return [
+        {
+            "severity": f.get("severity", "INFO").lower(),
+            "text": f.get("title", ""),
+            "related_finding": f.get("id"),
+        }
+        for f in ranked[:4]
+    ]
+
+
+def generate_intelligence_synthesis(
+    findings: list,
+    release_picture: list,
+    owner_concentration: list,
+    near_done_features: list,
+    critical_open_items: list,
+    milestone_gates: list,
+    prev_kpi_by_label: dict,
+    previous_verdict,
+) -> dict | None:
+    context: dict = {
+        "findings": findings,
+        "release_picture": release_picture,
+        "owner_concentration": owner_concentration,
+        "near_done_features": near_done_features,
+        "critical_open_items": critical_open_items,
+        "milestone_gates": milestone_gates,
+    }
+    if prev_kpi_by_label:
+        context["delta_context"] = {
+            "previous_kpi_signals": prev_kpi_by_label,
+            "previous_verdict": previous_verdict,
+        }
+
+    user_content = json.dumps(context)
+
+    for attempt in range(2):
+        try:
+            result = ai_call(
+                "intelligence_synthesis",
+                [{"role": "user", "content": user_content}],
+                system=_SYNTHESIS_SYSTEM,
+                thinking={"type": "enabled", "budget_tokens": 4000},
+            )
+            parsed = json.loads(result.content)
+            errors = _validate_synthesis(parsed)
+            if not errors:
+                return parsed
+            # On retry, embed errors into context so the model can self-correct
+            retry_context = dict(context)
+            retry_context["_fix_these_errors"] = errors
+            user_content = json.dumps(retry_context)
+        except Exception as exc:  # AIUnavailableError, JSONDecodeError, KeyError, etc.
+            print(
+                f"[generate_structural_findings] synthesis attempt {attempt + 1} failed: {exc}",
+                flush=True,
+            )
+            if attempt == 1:
+                return None
+
+    return None
+
 
 def generate_release_narratives(root: Path, run_id: str | None = None) -> dict:
     """Calls Sonnet once per active release to generate the card outcome headline.
