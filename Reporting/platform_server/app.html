@@ -370,6 +370,29 @@ a { color: var(--accent); }
   margin: auto -16px -16px; padding: 8px 14px;
   display: flex; align-items: center; gap: 6px; }
 .rel-ask-arrow { color: var(--text-m); font-size: 11px; }
+/* ── Redesigned card: CTA ask row ───────────────────────────────────── */
+.rel-cta {
+  font-size: 11px; font-weight: 600; color: var(--text);
+  background: var(--surface-2); border-left: 3px solid var(--accent);
+  border-radius: var(--r-sm); padding: 8px 10px; margin: 8px 0;
+  display: flex; align-items: flex-start; gap: 6px; line-height: 1.45;
+}
+.rel-cta-arrow { color: var(--accent); font-size: 13px; flex-shrink: 0; }
+
+/* ── Two-segment completion bar ─────────────────────────────────────── */
+.rel-two-seg-wrap { margin: 8px 0 4px; }
+.rel-two-seg-track {
+  height: 8px; border-radius: 4px; background: var(--border);
+  overflow: hidden; display: flex;
+}
+.rel-two-seg-done { height: 100%; border-radius: 4px 0 0 4px; transition: width .4s ease; }
+.rel-two-seg-remaining { height: 100%; flex: 1; }
+.rel-two-seg-meta {
+  display: flex; justify-content: space-between;
+  font-size: 10px; color: var(--text-m); margin-top: 3px;
+}
+.rel-projection { font-size: 10px; color: var(--text-m); font-style: italic; }
+.rel-projection.miss { color: var(--amber); font-weight: 600; }
 /* ── Zone 1: Since Yesterday ─────────────────────────────────────────── */
 .rel-yesterday { margin-bottom: 16px; }
 .rel-yday-hdr { font-size: 8px; font-weight: 800; text-transform: uppercase;
@@ -3574,142 +3597,104 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
   opts = opts || {};
   const isFuture = opts.isFuture || false;
 
-  const p    = pressureMap[r.ipp_release] || {};
-  const w    = watchMap[r.ipp_release];
-  const sig  = r.signal || 'no_match';
-  const nav  = (state.narratives || {})[r.ipp_release] || {};
-
-  const apiRel = (state.releaseHrefs || []).find(x => x.release === r.ipp_release);
-  const health = apiRel?.health ||
+  const apiRel  = (state.releaseHrefs || []).find(x => x.release === r.ipp_release);
+  const sig     = r.signal || 'no_match';
+  const health  = apiRel?.health ||
     (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
-  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track'
-    : health === 'blue' ? 'Watch' : 'Caution';
+  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
+  const nav     = (state.narratives || {})[r.ipp_release] || {};
+  const href    = hrefMap[r.ipp_release] || apiRel?.href || '';
+  const isNear  = apiRel?.near_term || false;
 
-  const ipp    = apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0;
-  const isNear = apiRel?.near_term || false;
-  const href   = hrefMap[r.ipp_release] || apiRel?.href;
-  const delta  = apiRel?.completion_delta_str || '';
-  const ippColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
-
-  const isGood = health === 'green';
-
-  // Days-to-go badge (active cards only)
-  let daysHtml = '';
-  if (!isFuture) {
+  // Element 1: Verdict strip badges (consolidated)
+  const daysHtml = (() => {
+    if (isFuture) return '';
     const relDate = _parsedReleaseDate(r.ipp_release);
-    if (relDate) {
-      const days = Math.ceil((relDate - new Date()) / 86400000);
-      if (days >= 0 && days <= 120) daysHtml = `<span class="rel-days-badge">${days}d</span>`;
-    }
-  }
+    if (!relDate) return '';
+    const days = Math.ceil((relDate - new Date()) / 86400000);
+    return (days >= 0 && days <= 120)
+      ? `<span class="rel-days-badge">${days}d</span>` : '';
+  })();
+  const nearBadge = isNear ? '<span class="near-term-badge" style="margin-left:4px">Near-term</span>' : '';
+  const delta = apiRel?.completion_delta_str || '';
+  const trendBadge = _trendBadge(delta);
 
-  // Sonnet headline from narratives
-  const headlineText = nav.headline || '';
-  const headlineEl = headlineText
-    ? `<div class="pi-card-headline">&ldquo;${esc(headlineText)}&rdquo;</div>`
+  // Element 2: AI headline (plain sentence, no quotes)
+  const headline = (nav.headline || '').trim();
+  const headlineEl = headline
+    ? `<div style="font-size:12px;color:var(--text-2);line-height:1.45;margin:6px 0 4px">${esc(headline)}</div>`
     : '';
 
-  const driftLine = (w && w.drift_severity)
-    ? `<div class="rel-drift-label ${w.drift_severity === 'CRITICAL' ? 'drift-critical' : ''}">Signal changed since last run</div>`
-    : '';
-
-  // Data quality icon — show when there is a significant data integrity gap
-  const dqEl = (sig === 'significant_gap')
-    ? `<span class="pi-dq-icon" data-tip="Release planning and delivery data are misaligned — program ops is investigating. Contact program ops for status." title="Data quality note">⚠</span>`
-    : '';
-
-  // Build match tokens for this release — handles "November 2026" → also matches "Nov 2026"
-  const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
-    july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
-  const relLower = (r.ipp_release || '').toLowerCase();
-  let relAbbr = relLower;
-  for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
-
+  // Element 3: Key ask CTA (from best-matched escalation)
   function _relMatch(text) {
+    const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
+      july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
+    const relLower = (r.ipp_release || '').toLowerCase();
+    let relAbbr = relLower;
+    for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
     const t = (text || '').toLowerCase().replace(/\*\*/g, '');
     return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
   }
-
-  // Primary signal: escalation items with business-consequence framing (brief_situation field)
-  const matchedEscs = (state.escalations || []).filter(e =>
+  const bestEsc = (state.escalations || []).find(e =>
     _relMatch(e.brief_situation) || _relMatch(e.summary) || _relMatch(e.brief_action_required)
   );
-
-  // Bullet count: 4 (At Risk) / 3 (Caution) / 2 (On Track), capped at 2 for future cards
-  const maxBullets = isFuture ? 2 : (health === 'red' ? 4 : health === 'amber' ? 3 : 2);
-
-  let bulletsHtml = '';
-  if (!isGood && matchedEscs.length > 0) {
-    bulletsHtml = `<ul class="rel-bullets">${matchedEscs.slice(0, maxBullets).map(e => {
-      const sit = (e.brief_situation || '').replace(/\*\*/g, '').trim();
-      const short = sit.length > 200 ? sit.slice(0, 200).replace(/[^.]*$/, '').trimEnd() || sit.slice(0, 200) + '…' : sit;
-      return `<li class="rel-bullet-item risk">${esc(short)}</li>`;
-    }).join('')}</ul>`;
-  } else if (!isGood) {
-    // Fallback: KTK signals that mention this release
-    const ktkForRelease = (state.ktk || []).filter(k => _relMatch(k.text)).slice(0, maxBullets);
-    if (ktkForRelease.length > 0) {
-      bulletsHtml = `<ul class="rel-bullets">${ktkForRelease.map(k =>
-        `<li class="rel-bullet-item risk">${esc(k.text)}</li>`).join('')}</ul>`;
-    }
-  } else if (isGood && nav.accomplished_bullets && Array.isArray(nav.accomplished_bullets)) {
-    // ON TRACK: show accomplished bullets from narrative
-    const accomplishedBullets = nav.accomplished_bullets.slice(0, maxBullets);
-    if (accomplishedBullets.length > 0) {
-      bulletsHtml = `<ul class="rel-bullets">${accomplishedBullets.map(b =>
-        `<li class="rel-bullet-item">${esc(b)}</li>`).join('')}</ul>`;
-    }
-  }
-
-  // Key ask: first action from best-matched escalation
-  const bestEsc = matchedEscs[0];
   const escAsk = bestEsc
     ? (bestEsc.brief_action_required || '').replace(/\*\*/g, '')
         .match(/(?:1\.|(?:\(1\)))\s*(.*?)(?:\.\s*Owner:|$)/s)?.[1]?.replace(/\s+/g, ' ').trim() || ''
     : '';
-  const askHtml = escAsk
-    ? `<div class="rel-ask"><span class="rel-ask-arrow">→</span>${esc(escAsk.slice(0, 180))}</div>`
+  const ctaEl = escAsk
+    ? `<div class="rel-cta"><span class="rel-cta-arrow">→</span>${esc(escAsk.slice(0, 160))}</div>`
     : '';
 
-  // Completion bar
-  const pct = Math.round(ipp);
+  // Element 4: Two-segment completion bar
+  const pct = Math.round(apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0);
+  const doneColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
   const deltaNum = delta ? (delta.match(/([+-]?\d+)/) || [])[1] : null;
   const deltaInt = deltaNum !== null ? parseInt(deltaNum) : null;
-  const deltaBarStr = deltaInt === null ? '<span>→ flat</span>'
-    : deltaInt > 0 ? `<span class="pi-delta-up">↑ +${deltaInt}pp</span>`
-    : deltaInt < 0 ? `<span class="pi-delta-down">↓ ${deltaInt}pp</span>`
-    : '<span>→ flat</span>';
-  const barColorClass = health === 'red' ? 'red' : health === 'amber' ? 'amber' : '';
-  const barEl = `<div class="pi-completion-bar-wrap">
-    <div class="pi-completion-bar-track">
-      <div class="pi-completion-bar-fill ${barColorClass}" style="width:${pct}%"></div>
+  const deltaBarStr = deltaInt === null ? '→ flat'
+    : deltaInt > 0 ? `↑ +${deltaInt}pp` : deltaInt < 0 ? `↓ ${deltaInt}pp` : '→ flat';
+
+  // Projected completion
+  let projEl = '';
+  if (!isFuture && deltaInt !== null && deltaInt !== 0) {
+    const relDate = _parsedReleaseDate(r.ipp_release);
+    if (relDate) {
+      const weeksLeft = Math.max(0, Math.ceil((relDate - new Date()) / (7 * 86400000)));
+      const projected = Math.min(100, Math.round(pct + (deltaInt * weeksLeft)));
+      const isMiss = projected < 95;
+      projEl = `<div class="rel-projection${isMiss?' miss':''}">
+        at this pace: ~${projected}% by go-live${isMiss?' — may fall short':''}
+      </div>`;
+    }
+  }
+
+  const twoSegBar = `<div class="rel-two-seg-wrap">
+    <div class="rel-two-seg-track">
+      <div class="rel-two-seg-done" style="width:${pct}%;background:${doneColor}"></div>
+      <div class="rel-two-seg-remaining"></div>
     </div>
-    <div class="pi-completion-meta"><span>${pct}% complete</span>${deltaBarStr}</div>
+    <div class="rel-two-seg-meta">
+      <span>${pct}% complete · ${deltaBarStr}</span>
+    </div>
+    ${projEl}
   </div>`;
 
-  const wBadge = watchBadgeHtml(w);
   const cardClass = `release-card health-${health}${isFuture ? ' pi-rel-future-card' : ''}`;
 
-  return `<div class="${cardClass}" onclick="openRelease('${esc(r.ipp_release)}','${href||''}')" data-release="${esc(r.ipp_release)}" data-health="${health}">
+  return `<div class="${cardClass}" onclick="openRelease('${esc(r.ipp_release)}','${esc(href)}')"
+    data-release="${esc(r.ipp_release)}" data-health="${health}">
     <div class="rel-verdict">
       <div class="rel-card-top">
         <div class="rel-card-hdr">
           <span class="rel-verdict-label">${healthLabel}</span>
-          ${wBadge}
-          ${daysHtml}
-          ${_trendBadge(delta)}
-          ${isNear ? '<span class="near-term-badge" style="margin-left:4px">Near-term</span>' : ''}
-          ${dqEl}
+          ${daysHtml}${trendBadge}${nearBadge}
         </div>
       </div>
     </div>
     <div class="release-name">${esc(r.ipp_release)}</div>
-    ${driftLine}
     ${headlineEl}
-    <div class="pi-viz-slot" id="viz-${(r.ipp_release||'').replace(/[^a-z0-9]/gi, '-').toLowerCase()}"></div>
-    ${bulletsHtml}
-    ${barEl}
-    ${askHtml}
+    ${ctaEl}
+    ${twoSegBar}
   </div>`;
 }
 
