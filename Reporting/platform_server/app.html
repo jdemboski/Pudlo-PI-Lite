@@ -3949,130 +3949,103 @@ function _injectCardVisualizations(vizMap) {
   }
 }
 
-function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
-  opts = opts || {};
-  const isFuture = opts.isFuture || false;
+function _renderMiniFunnel(f) {
+  const total = f.total || 1;
+  const STAGES = [
+    {key:'backlog',    label:'Backlog'},
+    {key:'in_progress',label:'In Progress'},
+    {key:'sit',        label:'SIT'},
+    {key:'uat',        label:'UAT'},
+    {key:'done',       label:'Done'},
+  ];
+  let bottleneckKey = null, bottleneckShare = 0;
+  for (const s of ['in_progress','sit','uat']) {
+    const share = total ? (f[s]||0) / total : 0;
+    if (share > bottleneckShare) { bottleneckShare = share; bottleneckKey = s; }
+  }
+  const isBottleneck = bottleneckShare >= 0.35;
 
-  const apiRel  = (state.releaseHrefs || []).find(x => x.release === r.ipp_release);
-  const sig     = r.signal || 'no_match';
-  const health  = apiRel?.health ||
-    (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
-  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
-  const nav     = (state.narratives || {})[r.ipp_release] || {};
-  const href    = hrefMap[r.ipp_release] || apiRel?.href || '';
-  const isNear  = apiRel?.near_term || false;
+  const segs = STAGES.map(s => {
+    const n = f[s.key] || 0;
+    const pct = total ? (n / total * 100).toFixed(1) : 0;
+    if (pct <= 0) return '';
+    const warn = isBottleneck && s.key === bottleneckKey;
+    return `<div class="funnel-seg fseg-${s.key}${warn?' fseg-bottleneck':''}" style="width:${pct}%" title="${s.label}: ${n}"></div>`;
+  }).join('');
 
-  // Element 1: Verdict strip badges (consolidated)
-  const daysHtml = (() => {
-    if (isFuture) return '';
-    const relDate = _parsedReleaseDate(r.ipp_release);
-    if (!relDate) return '';
-    const days = Math.ceil((relDate - new Date()) / 86400000);
-    return (days >= 0 && days <= 120)
-      ? `<span class="rel-days-badge">${days}d</span>` : '';
-  })();
-  const nearBadge = isNear ? '<span class="near-term-badge" style="margin-left:4px">Near-term</span>' : '';
-  const delta = apiRel?.completion_delta_str || '';
-  const trendBadge = _trendBadge(delta);
+  const legend = STAGES.filter(s => (f[s.key]||0) > 0).map(s =>
+    `<span class="funnel-legend-item"><span class="funnel-dot fseg-${s.key}"></span>${s.label} <b>${f[s.key]||0}</b></span>`
+  ).join('');
 
-  // Element 2: AI headline (plain sentence, no quotes)
-  const headline = (nav.headline || '').trim();
-  const headlineEl = headline
-    ? `<div style="font-size:12px;color:var(--text-2);line-height:1.45;margin:6px 0 4px">${esc(headline)}</div>`
+  const bnTag = isBottleneck
+    ? `<span style="font-size:10px;color:var(--amber);margin-left:8px">⚠ ${STAGES.find(s=>s.key===bottleneckKey).label} bottleneck</span>`
     : '';
 
-  // Element 3: Key ask CTA (from best-matched escalation)
-  function _relMatch(text) {
-    const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
-      july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
-    const relLower = (r.ipp_release || '').toLowerCase();
-    let relAbbr = relLower;
-    for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
-    const t = (text || '').toLowerCase().replace(/\*\*/g, '');
-    return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
-  }
-  const bestEsc = (state.escalations || []).find(e =>
-    _relMatch(e.brief_situation) || _relMatch(e.summary)
-  );
-  const escAsk = bestEsc
-    ? (bestEsc.brief_action_required || '').replace(/\*\*/g, '')
-        .match(/(?:1\.|(?:\(1\)))\s*(.*?)(?:\.\s*Owner:|$)/s)?.[1]?.replace(/\s+/g, ' ').trim() || ''
-    : '';
-  const ctaEl = escAsk
-    ? `<div class="rel-cta"><span class="rel-cta-arrow">→</span>${esc(escAsk.slice(0, 160))}</div>`
-    : '';
-
-  // Fallback bullets when no AI headline and no CTA ask
-  let fallbackBullets = '';
-  if (!headlineEl && !ctaEl && health !== 'green') {
-    const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
-      july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
-    const relLower = (r.ipp_release || '').toLowerCase();
-    let relAbbr = relLower;
-    for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
-    const matched = (state.escalations || []).filter(e => {
-      const t = ((e.brief_situation||'')+(e.summary||'')).toLowerCase().replace(/\*\*/g,'');
-      return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
-    }).slice(0, 2);
-    if (matched.length) {
-      fallbackBullets = `<ul class="rel-bullets">${matched.map(e => {
-        const sit = (e.brief_situation||'').replace(/\*\*/g,'').trim();
-        const short = sit.length > 120 ? sit.slice(0,120).replace(/[^.]*$/,'').trimEnd()||sit.slice(0,120)+'…' : sit;
-        return `<li class="rel-bullet-item risk">${esc(short)}</li>`;
-      }).join('')}</ul>`;
-    }
-  }
-
-  // Element 4: Two-segment completion bar
-  const pct = Math.round(apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0);
-  const doneColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
-  const deltaNum = delta ? (delta.match(/([+-]?\d+)/) || [])[1] : null;
-  const deltaInt = deltaNum !== null ? parseInt(deltaNum) : null;
-  const deltaBarStr = deltaInt === null ? '→ flat'
-    : deltaInt > 0 ? `↑ +${deltaInt}pp` : deltaInt < 0 ? `↓ ${deltaInt}pp` : '→ flat';
-
-  // Projected completion
-  let projEl = '';
-  if (!isFuture && deltaInt !== null && deltaInt !== 0) {
-    const relDate = _parsedReleaseDate(r.ipp_release);
-    if (relDate) {
-      const weeksLeft = Math.max(0, Math.ceil((relDate - new Date()) / (7 * 86400000)));
-      const projected = Math.min(100, Math.round(pct + (deltaInt * weeksLeft)));
-      const isMiss = projected < 95;
-      projEl = `<div class="rel-projection${isMiss?' miss':''}">
-        at this pace: ~${projected}% by go-live${isMiss?' — may fall short':''}
-      </div>`;
-    }
-  }
-
-  const twoSegBar = `<div class="rel-two-seg-wrap">
-    <div class="rel-two-seg-track">
-      <div class="rel-two-seg-done" style="width:${pct}%;background:${doneColor}"></div>
-      <div class="rel-two-seg-remaining"></div>
-    </div>
-    <div class="rel-two-seg-meta">
-      <span>${pct}% complete · ${deltaBarStr}</span>
-    </div>
-    ${projEl}
+  return `<div style="margin:8px 0 2px">
+    <div class="funnel-bar">${segs}</div>
+    <div class="funnel-legend" style="margin-top:5px">${legend}${bnTag}</div>
   </div>`;
+}
 
-  const cardClass = `release-card health-${health}${isFuture ? ' pi-rel-future-card' : ''}`;
+function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
+  const name = r.ipp_release;
+  const apiRel = (state.releaseHrefs||[]).find(x => x.release === name) || {};
+  const narrative = state.narratives?.[name] || {};
+  const pressure = pressureMap?.[name] || {};
+  const watch = watchMap?.[name] || {};
+  const funnel = (state.relFunnel||[]).find(f => f.release === name) || {};
 
-  return `<div class="${cardClass}" onclick="openRelease('${esc(r.ipp_release)}','${esc(href)}')"
-    data-release="${esc(r.ipp_release)}" data-health="${health}">
-    <div class="rel-verdict">
-      <div class="rel-card-top">
-        <div class="rel-card-hdr">
-          <span class="rel-verdict-label">${healthLabel}</span>
-          ${daysHtml}${trendBadge}${nearBadge}
+  const sig = r.signal || 'no_match';
+  const health = apiRel.health ||
+    (sig==='significant_gap'?'red': (sig==='aligned'||sig==='ipp_ahead')?'green':'amber');
+  const healthLabel = {red:'At Risk',amber:'Caution',green:'On Track',grey:'No Data'}[health]||'Caution';
+
+  const raidN = pressure.raid_open || 0;
+  const crN   = pressure.cr_open   || 0;
+  const riskParts = [raidN && `${raidN} RAID`, crN && `${crN} CRs`].filter(Boolean);
+  const riskChip = riskParts.length
+    ? `<span class="rel-risk-chip">${riskParts.join(' · ')}</span>` : '';
+
+  const bullets = narrative.business_value_bullets || [];
+  const bulletsHtml = bullets.length
+    ? `<ul class="rel-value-bullets">${bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
+    : '';
+
+  const funnelHtml = (funnel.total||0) > 0 ? _renderMiniFunnel(funnel) : '';
+
+  const pct   = r.ipp_completion_pct || 0;
+  const delta = watch.trend_pts || '';
+  const deltaHtml = delta
+    ? `<span style="font-size:11px;margin-left:6px;color:${delta.startsWith('+')?'var(--green)':'var(--red)'}">${delta}pp</span>` : '';
+
+  const HEALTH_BG = {
+    red:   'background:oklch(0.520 0.200 22 / 0.9)',
+    amber: 'background:oklch(0.570 0.150 68 / 0.9)',
+    green: 'background:oklch(0.440 0.160 142 / 0.9)',
+    grey:  'background:oklch(0.510 0.018 222 / 0.6)',
+  };
+  const HEALTH_BAR = {red:'var(--red)',amber:'var(--amber)',green:'var(--green)',grey:'var(--border)'};
+  const bgStyle = HEALTH_BG[health] || HEALTH_BG.amber;
+  const barColor = HEALTH_BAR[health] || HEALTH_BAR.amber;
+
+  return `
+    <div class="release-card rel-card-v2" data-release="${esc(name)}" onclick="openRelease('${esc(name)}')">
+      <div class="rel-verdict" style="${bgStyle};padding:8px 16px 10px;margin:-16px -16px 12px;border-radius:8px 8px 0 0">
+        <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:oklch(1 0 0 / 0.85)">${healthLabel}</span>
+        ${riskChip}
+      </div>
+      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px">${esc(name)}</div>
+      ${bulletsHtml}
+      ${funnelHtml}
+      <div style="margin-top:8px">
+        <div class="rel-two-seg-track">
+          <div class="rel-two-seg-done" style="width:${pct}%;background:${barColor}"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-m);margin-top:4px">
+          ${pct}% complete${deltaHtml}
         </div>
       </div>
-    </div>
-    <div class="release-name">${esc(r.ipp_release)}</div>
-    ${headlineEl}
-    ${ctaEl}${fallbackBullets}
-    ${twoSegBar}
-  </div>`;
+    </div>`;
 }
 
 function _reRenderReleases() {
@@ -4121,13 +4094,13 @@ function _buildReleaseSectionsHtml(activeRels, futureRels, pressureMap, watchMap
   let out = _renderCollapsibleSection(
     'active',
     'Active Releases <span class="pi-badge">' + activeRels.length + '</span>',
-    '<div class="release-grid">' + activeHtml + '</div>'
+    '<div class="rel-grid">' + activeHtml + '</div>'
   );
   if (futureRels.length) {
     out += _renderCollapsibleSection(
       'future',
       'Future Releases <span class="pi-badge">' + futureRels.length + '</span>',
-      '<div class="release-grid pi-rel-future">' + futureHtml + '</div>'
+      '<div class="rel-grid pi-rel-future">' + futureHtml + '</div>'
     );
   }
   return out;
