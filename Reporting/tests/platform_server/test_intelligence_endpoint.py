@@ -555,3 +555,73 @@ def test_milestones_empty_for_unknown_release():
         assert resp.json() == []
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def _make_root_with_raid_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT PRIMARY KEY, issue_type TEXT, summary TEXT,
+            status TEXT, priority TEXT, route_bucket TEXT,
+            active_flag INTEGER DEFAULT 1, resolved_at TEXT
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, issue_type TEXT, fix_version_name TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE hygiene_finding (
+            issue_key TEXT, client TEXT, account TEXT,
+            pov_text TEXT
+        );
+        INSERT INTO issue_current VALUES
+            ('BIOS-200','RAID - Risk','Training scope unclear','Open','P1','raid',1,NULL),
+            ('BIOS-201','RAID - Action','Escalate vendor contract','Closed','P2','raid',0,
+             date('now','-5 days')),
+            ('BIOS-202','Change Request','Add new payroll module','Open','P2','change',1,NULL),
+            ('BIOS-203','RAID - Risk','Old closed issue','Closed','P3','raid',0,
+             date('now','-60 days'));
+        INSERT INTO issue_fix_version VALUES
+            ('BIOS-200','RAID - Risk','Nov2026','SW','BIOS'),
+            ('BIOS-201','RAID - Action','Nov2026','SW','BIOS'),
+            ('BIOS-202','Change Request','Nov2026','SW','BIOS'),
+            ('BIOS-203','RAID - Risk','Nov2026','SW','BIOS');
+        INSERT INTO release_mapping VALUES
+            ('November 2026','Nov2026','SW','BIOS');
+        INSERT INTO hygiene_finding VALUES
+            ('BIOS-200','SW','BIOS','Training scope gap creates delivery risk for Q4.');
+    """)
+    conn.close()
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel = root / "exec_report" / "outputs" / "payloads"
+    intel.mkdir(parents=True)
+    (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_release_raid_returns_active_and_recent_closed():
+    root = _make_root_with_raid_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-raid?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "raid" in body and "crs" in body
+        raid_keys = {r["issue_key"] for r in body["raid"]}
+        assert "BIOS-200" in raid_keys       # active
+        assert "BIOS-201" in raid_keys       # closed within 30 days
+        assert "BIOS-203" not in raid_keys   # too old (60 days)
+        bios200 = next(r for r in body["raid"] if r["issue_key"] == "BIOS-200")
+        assert bios200["pov_text"] == "Training scope gap creates delivery risk for Q4."
+        assert len(body["crs"]) == 1
+        assert body["crs"][0]["issue_key"] == "BIOS-202"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

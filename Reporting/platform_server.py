@@ -546,6 +546,59 @@ def _load_release_milestones(root: Path, release: str) -> list:
         conn.close()
 
 
+def _load_release_raid(root: Path, release: str) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"raid": [], "crs": []}
+    try:
+        raid_rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.issue_type, ic.summary, ic.status,
+                ic.priority, ic.active_flag, ic.resolved_at,
+                hf.pov_text
+            FROM issue_current ic
+            JOIN issue_fix_version ifv ON ifv.issue_key = ic.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            LEFT JOIN hygiene_finding hf
+              ON hf.issue_key = ic.issue_key
+              AND hf.client = 'SW' AND hf.account = 'BIOS'
+            WHERE ic.issue_type LIKE 'RAID - %'
+              AND rm.ipp_release = ?
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND (
+                ic.active_flag = 1
+                OR (ic.active_flag = 0 AND ic.resolved_at >= date('now', '-30 days'))
+              )
+            ORDER BY ic.active_flag DESC, ic.priority
+        """, [release]).fetchall()
+
+        cr_rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.issue_type, ic.summary, ic.status,
+                ic.priority, ic.active_flag, ic.resolved_at
+            FROM issue_current ic
+            JOIN issue_fix_version ifv ON ifv.issue_key = ic.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE ic.route_bucket = 'change'
+              AND rm.ipp_release = ?
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND (
+                ic.active_flag = 1
+                OR (ic.active_flag = 0 AND ic.resolved_at >= date('now', '-30 days'))
+              )
+            ORDER BY ic.active_flag DESC, ic.priority
+        """, [release]).fetchall()
+
+        return {
+            "raid": [dict(r) for r in raid_rows],
+            "crs": [dict(r) for r in cr_rows],
+        }
+    except Exception:
+        return {"raid": [], "crs": []}
+    finally:
+        conn.close()
+
+
 def _load_release_watch(root: Path) -> dict:
     """Per-release 'what changed / what's drifting' data for the Releases card
     grid — previously only visible one click deeper on the Dashboard/Hub, or
@@ -4285,6 +4338,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/milestones")
     async def api_data_milestones(release: str):
         return _load_release_milestones(root, release)
+
+    # ── /api/data/release-raid ───────────────────────────────────────────────
+
+    @app.get("/api/data/release-raid")
+    async def api_data_release_raid(release: str):
+        return _load_release_raid(root, release)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
