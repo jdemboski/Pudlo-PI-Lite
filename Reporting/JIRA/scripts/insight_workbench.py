@@ -492,6 +492,18 @@ def is_p1_or_p2_priority(priority):
     return False
 
 
+def is_ready_for_ccb_status(status):
+    return "ready for ccb" in ((status or "").strip().lower())
+
+
+def is_ccb_cr_candidate(priority, status):
+    return is_p1_or_p2_priority(priority) or is_ready_for_ccb_status(status)
+
+
+def should_force_include_ccb_cr(packet):
+    return is_ready_for_ccb_status(packet.get("status", ""))
+
+
 
 def due_date_within_window(due_date, now_utc, stale_days, lookahead_days):
     due_dt = parse_jira_datetime(due_date)
@@ -1449,8 +1461,7 @@ def is_active_status(status_text, config=None, route=None):
 
 
 def is_p1_ready_for_ccb(packet):
-    status_text = (packet.get("status", "") or "").strip().lower()
-    return priority_bucket(packet.get("priority", "")) == "p1" and "ready for ccb" in status_text
+    return priority_bucket(packet.get("priority", "")) == "p1" and is_ready_for_ccb_status(packet.get("status", ""))
 
 
 def write_queue_file(queue_csv, stamp, packets, batch_size):
@@ -1605,13 +1616,16 @@ def fetch_issue_context_rows(conn, client, account, limit):
 
 
 def fetch_cr_review_context_rows(conn, client, account, limit):
-    """Optimized fetch for CR review: only retrieves Change Request items with P1/P2 priority.
-    Eliminates expensive per-issue DB aggregation on thousands of items that will be filtered."""
+    """Optimized fetch for CR review: retrieves Change Requests that are either
+    P1/P2 priority or already in Ready for CCB status."""
     where_clauses = [
         "ic.client = ?",
         "ic.account = ?",
         "ic.route_bucket = 'change'",
-        "(ic.priority LIKE 'P1%' OR ic.priority LIKE 'P2%' OR ic.priority LIKE 'P0%')",
+        "("
+        "ic.priority LIKE 'P1%' OR ic.priority LIKE 'P2%' OR ic.priority LIKE 'P0%' "
+        "OR LOWER(COALESCE(ic.status, '')) LIKE '%ready for ccb%'"
+        ")",
     ]
     params = [client, account]
     where_sql = " AND ".join(where_clauses)
@@ -2201,8 +2215,8 @@ def export_cr_review_pack(
                 skipped_reason_counts["not_change_request"] = skipped_reason_counts.get("not_change_request", 0) + 1
                 continue
 
-            if not is_p1_or_p2_priority(packet.get("priority", "")):
-                skipped_reason_counts["priority_not_p1_or_p2"] = skipped_reason_counts.get("priority_not_p1_or_p2", 0) + 1
+            if not is_ccb_cr_candidate(packet.get("priority", ""), packet.get("status", "")):
+                skipped_reason_counts["not_p1_or_p2_or_ready_for_ccb"] = skipped_reason_counts.get("not_p1_or_p2_or_ready_for_ccb", 0) + 1
                 continue
 
             due_ok, days_to_due_window = due_date_within_window(
@@ -2211,7 +2225,7 @@ def export_cr_review_pack(
                 stale_days=stale_past_days,
                 lookahead_days=near_term_lookahead_days,
             )
-            status_is_ready_for_ccb = "ready for ccb" in (packet.get("status", "") or "").lower()
+            status_is_ready_for_ccb = is_ready_for_ccb_status(packet.get("status", ""))
             if not due_ok and not status_is_ready_for_ccb:
                 skipped_reason_counts["due_date_not_near_term"] = skipped_reason_counts.get("due_date_not_near_term", 0) + 1
                 continue
@@ -2219,8 +2233,12 @@ def export_cr_review_pack(
             selected = True
             reason = "meets_cr_priority_and_due_window"
             if selection_mode == "smart":
-                selected, smart_reason, context_hash_value = should_select_packet(packet, state_map.get(packet["issue_key"]), now_utc)
-                reason = f"{reason}|{smart_reason}"
+                if should_force_include_ccb_cr(packet):
+                    selected = True
+                    reason = f"{reason}|ready_for_ccb_status"
+                else:
+                    selected, smart_reason, context_hash_value = should_select_packet(packet, state_map.get(packet["issue_key"]), now_utc)
+                    reason = f"{reason}|{smart_reason}"
             packet["selection_reason"] = reason
             packet["context_hash"] = context_hash_value
             packet["days_to_due_window"] = days_to_due_window

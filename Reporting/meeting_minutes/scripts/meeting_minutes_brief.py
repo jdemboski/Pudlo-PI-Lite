@@ -97,6 +97,27 @@ def _get_max_tokens(reporting_root: Path) -> int:
         return 512
 
 
+def _normalize_minutes_theme(theme: str) -> str:
+    normalized = " ".join(str(theme or "").strip().lower().split())
+    if not normalized:
+        return ""
+    theme_map = [
+        (("testing", "uat", "sit", "validation", "sign-off"), "Testing and business readiness"),
+        (("deployment", "cutover", "hypercare", "go-live"), "Deployment and cutover readiness"),
+        (("timeline", "schedule", "deadline", "timing", "date shift"), "Timeline and milestone pressure"),
+        (("resource", "capacity", "staffing", "hiring"), "Staffing and capacity constraints"),
+        (("dependency", "blocker"), "Cross-team dependencies and blockers"),
+        (("scope", "feature", "backlog", "prioritization", "change request"), "Scope changes and prioritization"),
+        (("cross-team", "cross team", "cross-functional", "coordination", "alignment"), "Cross-team coordination and alignment"),
+        (("meeting", "communication", "operating rhythm", "cadence"), "Operating rhythm and communication"),
+        (("cost", "budget", "funding"), "Cost and funding pressure"),
+    ]
+    for needles, label in theme_map:
+        if any(needle in normalized for needle in needles):
+            return label
+    return normalized
+
+
 # ---------------------------------------------------------------------------
 # Part 1: Per-session brief
 # ---------------------------------------------------------------------------
@@ -389,10 +410,14 @@ def _detect_theme_frequency(
         except (json.JSONDecodeError, ValueError):
             continue
 
+        seen_for_session = set()
         for theme in themes:
-            theme = (theme or "").strip()
+            theme = _normalize_minutes_theme(theme)
             if not theme:
                 continue
+            if theme in seen_for_session:
+                continue
+            seen_for_session.add(theme)
             theme_counts[theme] += 1
             theme_sessions[theme].append(session_id)
 
@@ -424,6 +449,43 @@ def _detect_theme_frequency(
             ),
         })
 
+    return patterns
+
+
+def _detect_recurring_meetings(
+    conn: sqlite3.Connection,
+    lookback_days: int,
+) -> list:
+    """Detect recurring meeting series based on normalized series_key values."""
+    rows = conn.execute(
+        """
+        SELECT series_key, recurring_cadence, COUNT(*) AS cnt, json_group_array(id) AS session_ids
+        FROM meeting_session
+        WHERE series_key IS NOT NULL
+          AND TRIM(series_key) != ''
+          AND session_date >= date('now', ? || ' days')
+        GROUP BY series_key, recurring_cadence
+        HAVING COUNT(*) >= 2
+        ORDER BY cnt DESC, series_key
+        """,
+        (f"-{lookback_days}",),
+    ).fetchall()
+
+    detected_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    patterns = []
+    for series_key, cadence, count, session_ids_raw in rows:
+        cadence_label = (cadence or "recurring").strip()
+        patterns.append({
+            "id": shared_lib.sha256_str("meeting_series:" + str(series_key)),
+            "pattern_type": "recurring_meeting",
+            "pattern_label": f"Recurring meeting: {series_key} ({count} sessions)",
+            "occurrence_count": count,
+            "affected_sessions": session_ids_raw or "[]",
+            "affected_owners": json.dumps([]),
+            "severity": "INFO",
+            "detected_at": detected_at,
+            "summary_text": f"{series_key} appears as a recurring {cadence_label} meeting series with {count} captured sessions.",
+        })
     return patterns
 
 
@@ -501,8 +563,10 @@ def _write_patterns(conn: sqlite3.Connection, patterns: list) -> None:
             INSERT INTO meeting_action_item_pattern
                 (id, pattern_type, description, occurrences, sessions_involved, detected_at, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(pattern_type, description) DO UPDATE SET
-                occurrences = MAX(meeting_action_item_pattern.occurrences, excluded.occurrences),
+            ON CONFLICT(id) DO UPDATE SET
+                pattern_type = excluded.pattern_type,
+                description = excluded.description,
+                occurrences = excluded.occurrences,
                 sessions_involved = excluded.sessions_involved,
                 detected_at = excluded.detected_at
             """,
@@ -550,6 +614,11 @@ def _run_pattern_detection(conn: sqlite3.Connection, config: dict) -> int:
     owner_patterns = _detect_owner_accumulation(conn, lookback_days, owner_min)
     print(f"[{SCRIPT_NAME}] Pattern C (owner_accumulation): {len(owner_patterns)} found", flush=True)
     all_patterns.extend(owner_patterns)
+
+    # D: Recurring meeting series
+    recurring_meetings = _detect_recurring_meetings(conn, lookback_days)
+    print(f"[{SCRIPT_NAME}] Pattern D (recurring_meeting): {len(recurring_meetings)} found", flush=True)
+    all_patterns.extend(recurring_meetings)
 
     if all_patterns:
         _write_patterns(conn, all_patterns)

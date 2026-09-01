@@ -79,11 +79,45 @@ from insight_workbench import (  # noqa: E402
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 _DEFAULT_MODEL = get_model("brief_generation")  # resolved from shared/config/ai_models.json
+_EXCEPTION_LABEL = "Additional item for review"
+_EXCEPTION_NOTE = (
+    "Included by session request as an additional item for review alongside the standard CCB scope."
+)
 
 # Max chars of description/comments to include after text extraction
 # keeps each issue's cr_data block to ~1,500-3,000 tokens
 _MAX_DESC_CHARS  = 2000
 _MAX_COMMENT_CHARS = 3000
+
+
+def _normalize_issue_key(value: str) -> str:
+    return re.sub(r"\s+", "", (value or "").strip().upper())
+
+
+def _format_atlassian_date_node(node: dict) -> str:
+    attrs = node.get("attrs", {}) if isinstance(node, dict) else {}
+    timestamp = attrs.get("timestamp")
+    if timestamp in (None, ""):
+        return ""
+    try:
+        ts_int = int(timestamp)
+    except (TypeError, ValueError):
+        return str(timestamp).strip()
+    try:
+        return datetime.fromtimestamp(ts_int / 1000, tz=timezone.utc).strftime("%b %d, %Y")
+    except (OSError, OverflowError, ValueError):
+        return str(timestamp).strip()
+
+
+def _inclusion_metadata(issue_key: str, exception_issue_keys: set[str]) -> Optional[dict]:
+    if _normalize_issue_key(issue_key) not in exception_issue_keys:
+        return None
+    return {
+        "mode": "exception",
+        "label": _EXCEPTION_LABEL,
+        "note": _EXCEPTION_NOTE,
+        "source": "explicit_session_request",
+    }
 
 
 # ── Atlassian document JSON → plain text ─────────────────────────────────────
@@ -99,6 +133,10 @@ def _extract_atlassian_text(node, depth: int = 0) -> list:
         text = node.get("text", "")
         if text.strip():
             parts.append(text)
+    elif node_type == "date":
+        formatted = _format_atlassian_date_node(node)
+        if formatted:
+            parts.append(formatted)
     elif node_type in ("hardBreak", "rule"):
         parts.append("\n")
     elif node_type in ("bulletList", "orderedList"):
@@ -146,6 +184,105 @@ def atlassian_to_text(raw_value) -> str:
         parts = _extract_atlassian_text(raw_value)
         return "\n".join(p for p in parts if p.strip())
     return str(raw_value).strip()
+
+
+def _strip_markdown_json_fences(raw: str) -> str:
+    cleaned = re.sub(r"^```json?\s*", "", (raw or "").strip(), flags=re.MULTILINE)
+    cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE)
+    return cleaned
+
+
+def _extract_json_string_field(text: str, field_name: str) -> str:
+    marker = f'"{field_name}"'
+    start = text.find(marker)
+    if start < 0:
+        return ""
+    colon = text.find(":", start + len(marker))
+    if colon < 0:
+        return ""
+    i = colon + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i >= len(text) or text[i] != '"':
+        return ""
+    i += 1
+    buf: list[str] = []
+    escaped = False
+    while i < len(text):
+        ch = text[i]
+        if escaped:
+            buf.append(ch)
+            escaped = False
+        elif ch == "\\":
+            buf.append(ch)
+            escaped = True
+        elif ch == '"':
+            break
+        else:
+            buf.append(ch)
+        i += 1
+    else:
+        return ""
+    try:
+        return json.loads('"' + "".join(buf) + '"')
+    except json.JSONDecodeError:
+        return ""
+
+
+def _extract_json_object_field(text: str, field_name: str) -> dict:
+    marker = f'"{field_name}"'
+    start = text.find(marker)
+    if start < 0:
+        return {}
+    colon = text.find(":", start + len(marker))
+    if colon < 0:
+        return {}
+    i = colon + 1
+    while i < len(text) and text[i].isspace():
+        i += 1
+    if i >= len(text) or text[i] != "{":
+        return {}
+    obj_start = i
+    depth = 0
+    in_string = False
+    escaped = False
+    while i < len(text):
+        ch = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        else:
+            if ch == '"':
+                in_string = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        parsed = json.loads(text[obj_start:i + 1])
+                    except json.JSONDecodeError:
+                        return {}
+                    return parsed if isinstance(parsed, dict) else {}
+        i += 1
+    return {}
+
+
+def _parse_brief_response(raw: str) -> tuple[dict, str, str]:
+    cleaned = _strip_markdown_json_fences(raw)
+    try:
+        parsed = json.loads(cleaned)
+        record_data = parsed.get("record", {})
+        brief_md = parsed.get("brief", "")
+        return record_data if isinstance(record_data, dict) else {}, brief_md, ""
+    except Exception as exc:
+        record_data = _extract_json_object_field(cleaned, "record")
+        brief_md = _extract_json_string_field(cleaned, "brief") or raw
+        return record_data, brief_md, str(exc)
 
 
 def _truncate(text: str, max_chars: int) -> str:
@@ -401,6 +538,12 @@ ITEMS IN SCOPE TABLE — Key | Feature | Status:
   Status cell as a parenthetical — not as a separate sentence.
   If additional linked items exist beyond 5, add: "> Plus N additional linked items — see record."
 
+RELATED ISSUES AND DEPENDENCIES:
+  Always include this section when any linked issue materially affects the recommendation.
+  Use a short table: Key | Type | Status | Why it matters.
+  Focus on live dependencies, predecessor CRs, active RAID items, and downstream delivery items.
+  Status values must be business-readable, not raw system codes.
+
 CCB DECISION POINTS:
   State the decision(s) and condition(s) the board must resolve in this meeting or
   designate explicitly as post-meeting actions. Use as many as the situation requires —
@@ -488,7 +631,7 @@ All JIRA keys referenced in the CR data must appear by key — never summarise a
       }}
     ]
   }},
-  "brief": "## {issue_key} \\u2014 <short title from summary>\\n*<10-15 word editorial descriptor: the operational stakes of this decision and what changes in the program — not JIRA metadata fields>*\\n\\n### Change Summary\\n<3-5 sentences. Open with the program situation, not 'This CR requests...'. Include endorsement with short date and role context on first mention of each person. State the critical gap in the final sentence if one exists. A board member who has never seen this ticket should understand the situation after reading this.>\\n\\n### Items in Scope\\n| Key | Feature | Status |\\n|---|---|---|\\n| `KEY` | Name | Status — include Signal if flagged |\\n\\n<Include linked delivery items (features, RAIDs) that gate this decision as rows with a signal flag. Remaining informational links go in a footnote: \\u003e Plus N additional linked items — see record.>\\n\\n### CCB Decision Points\\n1. <action statement — primary board vote or most urgent condition>  \\n   **Owner:** <First Last (role)> \\u00b7 **By:** <date or trigger>\\n\\n### \\u2705 Recommended Decision: Approve\\n<OR: ### \\u23f8 Recommended Decision: Defer>\\n<1-3 sentences. Sentence 1: Approve or Defer + single controlling reason. Sentence 2: conditions with named owners and dates. Cross-reference related items by key if they share a team or constraint.>"
+  "brief": "## {issue_key} \\u2014 <short title from summary>\\n*<10-15 word editorial descriptor: the operational stakes of this decision and what changes in the program — not JIRA metadata fields>*\\n\\n### Change Summary\\n<3-5 sentences. Open with the program situation, not 'This CR requests...'. Include endorsement with short date and role context on first mention of each person. State the critical gap in the final sentence if one exists. A board member who has never seen this ticket should understand the situation after reading this.>\\n\\n### Items in Scope\\n| Key | Feature | Status |\\n|---|---|---|\\n| `KEY` | Name | Status — include Signal if flagged |\\n\\n<Include linked delivery items (features, RAIDs) that gate this decision as rows with a signal flag. Remaining informational links go in a footnote: \\u003e Plus N additional linked items — see record.>\\n\\n### Related Issues and Dependencies\\n| Key | Type | Status | Why it matters |\\n|---|---|---|---|\\n| `KEY` | RAID: Risk | Mitigate | One-sentence explanation of how the item affects the recommendation or timing. |\\n\\n### CCB Decision Points\\n1. <action statement — primary board vote or most urgent condition>  \\n   **Owner:** <First Last (role)> \\u00b7 **By:** <date or trigger>\\n\\n### Recommended Decision: Approve\\n<OR: ### Recommended Decision: Defer>\\n<1-3 sentences. Sentence 1: Approve or Defer + single controlling reason. Sentence 2: conditions with named owners and dates. Cross-reference related items by key if they share a team or constraint.>"
 }}
 """).strip()
 
@@ -542,6 +685,11 @@ CCB ACTION REQUIRED — 2–3 numbered items maximum:
   Format: [Action statement — one sentence.]
            Owner: [First Last (role on first mention)] · By: [date or "This meeting"]
   Prioritize by urgency. Do not exceed 3 items.
+
+RELATED ISSUES AND DEPENDENCIES:
+  Include this section whenever linked CRs, RAID items, or delivery items shape the posture.
+  Use a short table: Key | Type | Status | Why it matters.
+  Name the practical consequence plainly: same resource constraint, gating dependency, unresolved risk, etc.
 
 CCB POSTURE — 2–3 sentences:
   Sentence 1: The factual threshold being crossed — exposure score, days past EOL, P1 status,
@@ -608,7 +756,7 @@ All JIRA keys referenced in the RAID data must appear by key — never summarise
       "<JIRA key of a related RAID or CR that shares the same team, dependency, or risk — used for cross-referencing in the brief posture line>"
     ]
   }},
-  "brief": "## {issue_key} \\u2014 <short title from summary>\\n**RAID: {raid_type} \\u00b7 {priority} \\u00b7 {status}{escalate_flag} \\u00b7 Severity <N> \\u00b7 Exposure Score: <N>**\\n\\n### Situation\\n<2-4 sentences: what this risk/issue is, how it arose, current trajectory. Quantify: days past due, sites affected, teams impacted, revenue at risk. Name any linked CRs or features by key if they are part of the situation. State explicitly if nothing is documented or no owner has responded.>\\n\\n### CCB Action Required\\n1. <concrete action the board or named owner must take — name linked JIRA keys if the action depends on their status>  \\n   **Owner:** <named person> \\u00b7 **By:** <date or trigger>\\n\\n### \\u26a0\\ufe0f CCB Posture: Escalate to CCB\\n<1-3 sentences. State the rule or threshold being crossed. If a related item shares the same team or dependency, cross-reference it here: 'Review alongside BDEV-52155 — same Tax Solution team, same capacity constraint.' If status is uncertain, flag: 'Verify current status before escalating.'>"
+  "brief": "## {issue_key} \\u2014 <short title from summary>\\n*<10-15 word descriptor of the operational exposure and why this matters now>*\\n\\n### Situation\\n<2-4 sentences: what this risk/issue is, how it arose, current trajectory. Quantify: days past due, sites affected, teams impacted, revenue at risk. Name any linked CRs or features by key if they are part of the situation. State explicitly if nothing is documented or no owner has responded.>\\n\\n### Related Issues and Dependencies\\n| Key | Type | Status | Why it matters |\\n|---|---|---|---|\\n| `KEY` | Change Request | In Progress | One-sentence explanation of how the linked item affects this RAID posture. |\\n\\n### CCB Action Required\\n1. <concrete action the board or named owner must take — name linked JIRA keys if the action depends on their status>  \\n   **Owner:** <named person> \\u00b7 **By:** <date or trigger>\\n\\n### CCB Posture: Escalate to CCB\\n<1-3 sentences. State the rule or threshold being crossed. If a related item shares the same team or dependency, cross-reference it here: 'Review alongside BDEV-52155 — same Tax Solution team, same capacity constraint.' If status is uncertain, flag: 'Verify current status before escalating.'>"
 }}
 """).strip()
 
@@ -842,6 +990,7 @@ def run_issue(
     conn, client: str, account: str, issue_key: str,
     model: str, api_key: Optional[str], use_cli: bool, dry_run: bool,
     output_dir: str,
+    inclusion: Optional[dict] = None,
 ) -> dict:
     """Generate and save a CCB brief for one issue. Returns result dict."""
     # Get issue metadata
@@ -912,7 +1061,7 @@ def run_issue(
             task="brief_generation",
             messages=[{"role": "user", "content": user_prompt}],
             system=_SYSTEM_PROMPT,
-            max_tokens=2000,
+            max_tokens=2800,
         )
         raw = ai_result.content
     except AIUnavailableError as exc:
@@ -922,49 +1071,9 @@ def run_issue(
 
     elapsed = (datetime.now(timezone.utc) - t0).total_seconds()
 
-    # Parse response
-    record_data = {}
-    brief_md = ""
-    parse_error = ""
-    try:
-        # Strip any accidental markdown fences
-        cleaned = re.sub(r"^```json?\s*", "", raw.strip(), flags=re.MULTILINE)
-        cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE)
-        parsed = json.loads(cleaned)
-        record_data = parsed.get("record", {})
-        brief_md    = parsed.get("brief", "")
-    except Exception as exc:
-        parse_error = str(exc)
-        brief_md = raw  # save raw if JSON parse fails
-
-    # Write outputs
-    os.makedirs(output_dir, exist_ok=True)
-    brief_path  = os.path.join(output_dir, f"{issue_key}_brief.md")
-    record_path = os.path.join(output_dir, f"{issue_key}_record.json")
-
-    with open(brief_path, "w", encoding="utf-8") as fh:
-        fh.write(f"<!-- Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} | "
-                 f"model={model} | tokens_in≈{total_tokens_est} -->\n\n")
-        fh.write(brief_md)
-
-    with open(record_path, "w", encoding="utf-8") as fh:
-        json.dump({
-            "issue_key": issue_key, "model": model, "elapsed_s": round(elapsed, 1),
-            "input_tokens_est": total_tokens_est, "parse_error": parse_error,
-            "record": record_data,
-        }, fh, indent=2)
-
-    status_str = "ok" if not parse_error else "ok_parse_warn"
-    print(f"    [OK] Done in {elapsed:.1f}s -- brief -> {os.path.basename(brief_path)}")
-    if parse_error:
-        print(f"    [!] JSON parse warning: {parse_error[:80]}")
-
-    return {
-        "issue_key": issue_key, "status": status_str,
-        "input_tokens_est": total_tokens_est,
-        "brief_path": brief_path, "record_path": record_path,
-        "record": record_data,
-    }
+    return _save_cr_result(
+        issue_key, raw, model, total_tokens_est, elapsed, output_dir, inclusion=inclusion
+    )
 
 
 # ── RAID issue runner ─────────────────────────────────────────────────────────
@@ -1054,18 +1163,7 @@ def run_raid_issue(
 
     elapsed = (datetime.now(timezone.utc) - t0).total_seconds()
 
-    record_data = {}
-    brief_md = ""
-    parse_error = ""
-    try:
-        cleaned = re.sub(r"^```json?\s*", "", raw.strip(), flags=re.MULTILINE)
-        cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE)
-        parsed = json.loads(cleaned)
-        record_data = parsed.get("record", {})
-        brief_md    = parsed.get("brief", "")
-    except Exception as exc:
-        parse_error = str(exc)
-        brief_md = raw
+    record_data, brief_md, parse_error = _parse_brief_response(raw)
 
     os.makedirs(output_dir, exist_ok=True)
     brief_path  = os.path.join(output_dir, f"{issue_key}_brief.md")
@@ -1099,6 +1197,7 @@ def run_raid_issue(
 async def _run_issue_async(
     db_path: str, client: str, account: str, issue_key: str,
     model: str, api_key: Optional[str], dry_run: bool, output_dir: str,
+    inclusion: Optional[dict] = None,
 ) -> dict:
     """Async wrapper: opens its own DB connection and calls the API concurrently."""
     import sqlite3 as _sqlite3
@@ -1165,7 +1264,9 @@ async def _run_issue_async(
             return {"issue_key": issue_key, "status": "error", "message": str(exc)}
 
         elapsed = (datetime.now(timezone.utc) - t0).total_seconds()
-        return _save_cr_result(issue_key, raw, model, total_tokens_est, elapsed, output_dir)
+        return _save_cr_result(
+            issue_key, raw, model, total_tokens_est, elapsed, output_dir, inclusion=inclusion
+        )
     finally:
         conn.close()
 
@@ -1243,20 +1344,14 @@ async def _run_raid_issue_async(
         conn.close()
 
 
-def _save_cr_result(issue_key, raw, model, total_tokens_est, elapsed, output_dir) -> dict:
+def _save_cr_result(issue_key, raw, model, total_tokens_est, elapsed, output_dir,
+                    inclusion: Optional[dict] = None) -> dict:
     """Parse and save CR brief output. Returns result dict."""
-    record_data = {}
-    brief_md = ""
-    parse_error = ""
-    try:
-        cleaned = re.sub(r"^```json?\s*", "", raw.strip(), flags=re.MULTILINE)
-        cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE)
-        parsed = json.loads(cleaned)
-        record_data = parsed.get("record", {})
-        brief_md    = parsed.get("brief", "")
-    except Exception as exc:
-        parse_error = str(exc)
-        brief_md = raw
+    record_data, brief_md, parse_error = _parse_brief_response(raw)
+
+    if inclusion:
+        record_data = dict(record_data or {})
+        record_data["inclusion"] = dict(inclusion)
 
     os.makedirs(output_dir, exist_ok=True)
     brief_path  = os.path.join(output_dir, f"{issue_key}_brief.md")
@@ -1288,18 +1383,7 @@ def _save_cr_result(issue_key, raw, model, total_tokens_est, elapsed, output_dir
 
 def _save_raid_result(issue_key, raw, model, total_tokens_est, elapsed, output_dir) -> dict:
     """Parse and save RAID brief output. Returns result dict."""
-    record_data = {}
-    brief_md = ""
-    parse_error = ""
-    try:
-        cleaned = re.sub(r"^```json?\s*", "", raw.strip(), flags=re.MULTILINE)
-        cleaned = re.sub(r"```\s*$", "", cleaned.strip(), flags=re.MULTILINE)
-        parsed = json.loads(cleaned)
-        record_data = parsed.get("record", {})
-        brief_md    = parsed.get("brief", "")
-    except Exception as exc:
-        parse_error = str(exc)
-        brief_md = raw
+    record_data, brief_md, parse_error = _parse_brief_response(raw)
 
     os.makedirs(output_dir, exist_ok=True)
     brief_path  = os.path.join(output_dir, f"{issue_key}_brief.md")
@@ -1470,6 +1554,7 @@ def run_ccb_briefs(
     jira_root: str,
     run_dir: str,
     issue_keys: list,
+    exception_issue_keys: list,
     model: str,
     max_issues: int,
     dry_run: bool,
@@ -1494,7 +1579,10 @@ def run_ccb_briefs(
     conn = sqlite3.connect(db_path)
 
     # Resolve which issues to run
-    if not issue_keys:
+    explicit_issue_keys = [_normalize_issue_key(k) for k in issue_keys if _normalize_issue_key(k)]
+    exception_key_set = {_normalize_issue_key(k) for k in exception_issue_keys if _normalize_issue_key(k)}
+
+    if not explicit_issue_keys:
         # Read from pre-validation CSV if present, else from candidates CSV
         pv_csv = os.path.join(run_dir, "ccb_readiness_report.csv")
         cand_csv = os.path.join(run_dir, "cr_review_candidates.csv")
@@ -1518,6 +1606,9 @@ def run_ccb_briefs(
             issue_keys = [r["issue_key"] for r in rows]
             print(f"[ccb_runner] Candidates CSV: {len(issue_keys)} issues (no pre-validation)")
 
+    issue_keys = list(dict.fromkeys([_normalize_issue_key(k) for k in issue_keys if _normalize_issue_key(k)] + list(exception_key_set)))
+    if explicit_issue_keys:
+        max_issues = max(max_issues, len(issue_keys))
     issue_keys = issue_keys[:max_issues]
     output_dir = os.path.join(run_dir, "responses")
 
@@ -1536,6 +1627,9 @@ def run_ccb_briefs(
 
     print(f"[ccb_runner] Processing {len(issue_keys)} issue(s)  "
           f"{'[DRY RUN]' if dry_run else ''}")
+    if exception_key_set:
+        included_exceptions = [k for k in issue_keys if k in exception_key_set]
+        print(f"[ccb_runner] Exception items requested: {len(included_exceptions)} ({', '.join(included_exceptions)})")
 
     db_path = get_db_path(jira_root)
     conn.close()  # close shared conn; each async task opens its own
@@ -1546,7 +1640,10 @@ def run_ccb_briefs(
         results = []
         total_tokens = 0
         for ik in issue_keys:
-            r = run_issue(conn2, client, account, ik, model, api_key, use_cli, dry_run, output_dir)
+            r = run_issue(
+                conn2, client, account, ik, model, api_key, use_cli, dry_run, output_dir,
+                inclusion=_inclusion_metadata(ik, exception_key_set),
+            )
             results.append(r)
             total_tokens += r.get("input_tokens_est", 0)
             if r.get("status") == "error":
@@ -1556,7 +1653,10 @@ def run_ccb_briefs(
         # SDK path: run all items concurrently
         async def _gather_cr():
             return await asyncio.gather(*[
-                _run_issue_async(db_path, client, account, ik, model, api_key, dry_run, output_dir)
+                _run_issue_async(
+                    db_path, client, account, ik, model, api_key, dry_run, output_dir,
+                    inclusion=_inclusion_metadata(ik, exception_key_set),
+                )
                 for ik in issue_keys
             ])
         results = list(asyncio.run(_gather_cr()))
@@ -1612,6 +1712,8 @@ def main(argv=None) -> int:
                    help="Brief mode: cr (Change Requests, default) or raid (RAID items)")
     p.add_argument("--run-dir",  default="", help="Insight run directory (defaults to latest)")
     p.add_argument("--issues",   default="", help="Comma-separated issue keys to run")
+    p.add_argument("--exception-issues", default="",
+                   help="Comma-separated issue keys to include as explicit exception items")
     p.add_argument("--model",    default=_DEFAULT_MODEL,
                    help=f"Model to use (default: {_DEFAULT_MODEL})")
     p.add_argument("--max",      type=int, default=5,
@@ -1634,6 +1736,7 @@ def main(argv=None) -> int:
         return 1
 
     issue_keys = [k.strip() for k in args.issues.split(",") if k.strip()] if args.issues else []
+    exception_issue_keys = [k.strip() for k in args.exception_issues.split(",") if k.strip()] if args.exception_issues else []
     verdicts   = [v.strip() for v in args.verdicts.split(",") if v.strip()] if args.verdicts else []
 
     if args.mode == "raid":
@@ -1652,6 +1755,7 @@ def main(argv=None) -> int:
             jira_root=jira_root,
             run_dir=run_dir,
             issue_keys=issue_keys,
+            exception_issue_keys=exception_issue_keys,
             model=args.model,
             max_issues=args.max,
             dry_run=args.dry_run,

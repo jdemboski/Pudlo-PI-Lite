@@ -14,7 +14,9 @@ interpret_nl_scope(nl_text, available_filters, run_id) -> dict
 from __future__ import annotations
 
 import json
+import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -31,35 +33,85 @@ from ai_client import AIUnavailableError  # noqa: E402
 from ai_client import call as ai_call  # noqa: E402
 
 _SCRIPT_NAME = "hr_author"
+_HEALTH_REPORT_DIR = _HR_SCRIPTS_DIR.parent
+_AUTHORING_DIR = _HEALTH_REPORT_DIR / "authoring"
+_DEFAULT_AUTHORING_CFG = {
+    "llm": {
+        "model": "health_report_section",
+        "temperature": 0.3,
+        "max_tokens": 1200,
+        "system_prompt_file": "authoring/style_guide.md",
+        "retry_on_validation_fail": 1,
+    }
+}
+_BANNED_FILLERS = ("progressing well", "various", "some", "ongoing efforts", "as needed")
+_TERMINAL_STATUSES = {"Complete", "Not Applicable"}
+_MECHANICAL_PATTERNS = (
+    ("in-progress;", "mechanical_status_phrase"),
+    ("in progress;", "mechanical_status_phrase"),
+    ("status:", "mechanical_status_label"),
+    ("requires owner resolution", "generic_owner_resolution"),
+)
+_ACTION_OR_DECISION_PATTERNS = (
+    ("leadership should", "actioning_language"),
+    ("leadership must", "actioning_language"),
+    ("should confirm", "actioning_language"),
+    ("should immediately", "actioning_language"),
+    ("pressure-test", "actioning_language"),
+    ("decision needed", "decision_memo_language"),
+    ("leadership decision", "decision_memo_language"),
+    ("needs leadership attention", "decision_memo_language"),
+)
+_EXECUTIVE_JARGON_PATTERNS = (
+    ("tracking red", "rag_jargon"),
+    ("tracking yellow", "rag_jargon"),
+    ("tracking green", "rag_jargon"),
+    (" is red with", "rag_jargon"),
+    ("top-ranked raid item", "raid_jargon"),
+    ("gating dependency", "dependency_jargon"),
+    ("pipeline produced", "process_jargon"),
+)
+_DATE_DISPLAY = {
+    1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "May", 6: "Jun",
+    7: "Jul", 8: "Aug", 9: "Sep", 10: "Oct", 11: "Nov", 12: "Dec",
+}
 
 # ---------------------------------------------------------------------------
 # System prompts
 # ---------------------------------------------------------------------------
 
-_SECTION_SYSTEM_PROMPT = """\
-You are authoring a section of an executive Program Health Report. Write for a senior leadership audience — direct, evidence-based, no filler.
+def _merge_config(defaults: dict, overrides: Optional[dict]) -> dict:
+    merged = json.loads(json.dumps(defaults))
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_config(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
 
-PROSE RULES (enforced strictly):
-- Lead with outcome, not activity. State the result and its business effect first; mechanics second.
-- Show movement. Every bullet implies a delta vs. last period — completed, advanced, slipped, newly raised.
-- One idea per bullet. No compound bullets. Max ~2 lines each.
-- Quantify. Prefer "3 of 5 test cycles complete" over "testing progressing well."
-- Active voice. Named owner for anything requiring action.
-- Accomplished bullets: past tense — "Completed...", "Closed...", "Achieved..."
-- Planned bullets: forward-committed — "Will finalize...", "Targeting [date]..."
 
-RAID TONE BY SEVERITY:
-- Critical/Red: Direct. "[Impact]. Requires [decision] by [date] to hold [milestone]." No softening.
-- High/Yellow: Measured. "On watch; mitigation underway, [owner] tracking to [date]."
+def _load_authoring_config() -> dict:
+    path = _AUTHORING_DIR / "config.yaml"
+    if not path.is_file():
+        return json.loads(json.dumps(_DEFAULT_AUTHORING_CFG))
+    return _merge_config(
+        _DEFAULT_AUTHORING_CFG,
+        json.loads(path.read_text(encoding="utf-8")),
+    )
 
-BANNED FILLERS (never use): "progressing well", "various", "some", "ongoing efforts", "as needed", "etc."
 
-OUTPUT FORMAT: Return valid JSON only. No prose outside the JSON.
+def _load_system_prompt() -> str:
+    cfg = _load_authoring_config()
+    rel_path = cfg["llm"].get("system_prompt_file", "authoring/style_guide.md")
+    path = _HEALTH_REPORT_DIR / rel_path
+    if not path.is_file():
+        return "You are authoring executive program health report content. Never invent facts."
+    return path.read_text(encoding="utf-8")
 
-IF SOURCE DATA IS THIN: For any field where data is insufficient to make a specific, verifiable claim, output the string "ipp_detail_insufficient" instead of a bullet."""
 
+_SECTION_SYSTEM_PROMPT = _load_system_prompt() + "\n\nReturn valid JSON only."
 _EXEC_SUMMARY_SYSTEM_PROMPT = (
-    "You are authoring an executive summary for a program health report. "
+    _load_system_prompt() + "\n\nYou are authoring an executive summary for a program health report. "
     "Derive all content bottom-up from the section data provided. "
     "Never invent facts. Return valid JSON."
 )
@@ -69,6 +121,202 @@ _NL_SCOPE_SYSTEM_PROMPT = (
     "into structured filter parameters. Return valid JSON only. "
     "Only use values from the available_filters provided."
 )
+
+
+def _parse_iso_date(value: Optional[str]) -> Optional[date]:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _parse_json_payload(raw: str) -> Optional[dict]:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    candidates: list[str] = [text]
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 3:
+            inner = "\n".join(lines[1:-1]).strip()
+            if inner:
+                candidates.append(inner)
+
+    for opener, closer in (("{", "}"), ("[", "]")):
+        start = text.find(opener)
+        end = text.rfind(closer)
+        if start != -1 and end != -1 and end > start:
+            candidates.append(text[start : end + 1].strip())
+
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            payload = json.loads(candidate)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return None
+
+
+def _format_date(value: Optional[str]) -> str:
+    parsed = _parse_iso_date(value)
+    if parsed is None:
+        return str(value or "")
+    return f"{_DATE_DISPLAY[parsed.month]} {parsed.day}"
+
+
+def _humanize_text_dates(text: str) -> str:
+    def repl(match: re.Match[str]) -> str:
+        return _format_date(match.group(0))
+    return re.sub(r"\b\d{4}-\d{2}-\d{2}\b", repl, str(text or ""))
+
+
+def _normalize_authored_text(text: str, context: Optional[dict] = None) -> dict:
+    validation = validate_language(text, context=context)
+    return {
+        "valid": validation["valid"],
+        "issues": validation["issues"],
+        "normalized_text": _humanize_text_dates(validation["normalized_text"]),
+    }
+
+
+def validate_language(text: str, context: Optional[dict] = None) -> dict:
+    issues: list[str] = []
+    normalized = str(text or "")
+    raw_lowered = normalized.lower()
+    for filler in _BANNED_FILLERS:
+        if filler in raw_lowered:
+            issues.append(f"banned_filler:{filler}")
+    for pattern, label in _MECHANICAL_PATTERNS:
+        if pattern in raw_lowered:
+            issues.append(label)
+    for pattern, label in _ACTION_OR_DECISION_PATTERNS:
+        if pattern in raw_lowered:
+            issues.append(label)
+    for pattern, label in _EXECUTIVE_JARGON_PATTERNS:
+        if pattern in raw_lowered:
+            issues.append(label)
+
+    normalized = re.sub(r"\bis tracking red with\b", "faces pressure with", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bis tracking red\b", "is under pressure", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bis red with\b", "faces pressure with", normalized, flags=re.IGNORECASE)
+    normalized = re.sub(r"\bgating dependency\b", "main dependency", normalized, flags=re.IGNORECASE)
+
+    track_rag = str((context or {}).get("track_rag") or "").upper()
+    if track_rag in {"Y", "R"} and re.search(r"(^|[.!?]\s+)will\b", raw_lowered):
+        issues.append("at_risk_will")
+        normalized = re.sub(r"(^|[.!?]\s+)Will\b", r"\1Targeting", normalized)
+        normalized = re.sub(r"(^|[.!?]\s+)will\b", r"\1targeting", normalized)
+
+    return {
+        "valid": not issues,
+        "issues": issues,
+        "normalized_text": normalized,
+    }
+
+
+def _quality_issues_for_field(field_name: str, value: str) -> list[str]:
+    issues: list[str] = []
+    issue_key_count = len(re.findall(r"\b[A-Z]+-\d+\b", value))
+    iso_date_count = len(re.findall(r"\b\d{4}-\d{2}-\d{2}\b", value))
+
+    if field_name in {"bottom_line", "program_narrative"}:
+        if issue_key_count > 0:
+            issues.append("avoid_issue_keys_in_summary")
+        if iso_date_count > 1:
+            issues.append("too_many_exact_dates")
+
+    if field_name.startswith("top_focus_areas["):
+        if issue_key_count > 0:
+            issues.append("avoid_issue_keys_in_focus")
+        if iso_date_count > 1:
+            issues.append("too_many_exact_dates")
+        if len(value) > 260:
+            issues.append("focus_bullet_too_long")
+
+    if field_name.startswith("accomplished[") or field_name.startswith("planned["):
+        if iso_date_count > 2:
+            issues.append("too_many_exact_dates")
+
+    if "owner TBC" in value or "owner tbc" in value.lower():
+        issues.append("unknown_owner_in_final_text")
+
+    return issues
+
+
+def _payload_language_issues(payload: dict, track_rag: str) -> list[str]:
+    issues: list[str] = []
+    fields = [
+        ("bottom_line", payload.get("bottom_line")),
+        ("program_narrative", payload.get("program_narrative")),
+    ]
+    for list_key in ("top_focus_areas", "accomplished", "planned"):
+        for idx, item in enumerate(list(payload.get(list_key) or [])):
+            fields.append((f"{list_key}[{idx}]", item))
+    for idx, item in enumerate(list(payload.get("raid_narratives") or [])):
+        fields.append((f"raid_narratives[{idx}]", item.get("narrative")))
+
+    for field_name, value in fields:
+        if not value:
+            continue
+        validation = _normalize_authored_text(str(value), context={"track_rag": track_rag})
+        issues.extend(f"{field_name}:{issue}" for issue in validation["issues"])
+        issues.extend(f"{field_name}:{issue}" for issue in _quality_issues_for_field(field_name, validation["normalized_text"]))
+    return issues
+
+
+def author_field(field_type: str, sourced_facts, context: Optional[dict] = None, run_id: Optional[str] = None) -> dict:
+    if not sourced_facts:
+        return {
+            "text": "ipp_detail_insufficient",
+            "review_flag": "ipp_detail_insufficient",
+            "compliance": {"valid": True, "issues": ["empty_facts"]},
+        }
+
+    authoring_cfg = _load_authoring_config()["llm"]
+    system_prompt = _load_system_prompt()
+    user_msg = (
+        f"Field type: {field_type}\n"
+        f"Context JSON: {json.dumps(context or {}, ensure_ascii=False)}\n"
+        f"Sourced facts JSON: {json.dumps(sourced_facts, ensure_ascii=False)}\n\n"
+        "Return valid JSON with keys: text, review_flag, compliance_check."
+    )
+
+    last_raw = ""
+    attempts = 1 + int(authoring_cfg.get("retry_on_validation_fail", 1))
+    for attempt in range(attempts):
+        result = ai_call(
+            task=str(authoring_cfg.get("model") or "health_report_section"),
+            messages=[{"role": "user", "content": user_msg if attempt == 0 else user_msg + "\nRetry: remove banned filler and avoid 'will' for at-risk items."}],
+            system=system_prompt + "\nReturn valid JSON only.",
+            run_id=run_id,
+        )
+        last_raw = result.content
+        payload = _parse_json_payload(last_raw)
+        if payload is None:
+            continue
+
+        validation = validate_language(payload.get("text", ""), context=context)
+        text = validation["normalized_text"]
+        if validation["valid"] or attempt == attempts - 1:
+            return {
+                "text": text,
+                "review_flag": payload.get("review_flag") or "net_new",
+                "compliance": payload.get("compliance_check") or validation,
+            }
+
+    return {
+        "text": "ipp_detail_insufficient",
+        "review_flag": "ipp_detail_insufficient",
+        "compliance": {"valid": False, "issues": ["generation_failed"]},
+    }
 
 # ---------------------------------------------------------------------------
 # RAG → status chip mapping
@@ -88,6 +336,254 @@ def _rag_to_chip(rag: str) -> str:
     return _RAG_TO_CHIP.get(rag, "On Hold")
 
 
+def _summarize_activity(item: dict, tense: str) -> str:
+    label = str(item.get("label") or "").strip()
+    source = str(item.get("source") or "").strip().upper()
+    date_text = str(item.get("date") or "").strip()
+    owner = str(item.get("activity_owner") or item.get("assignee") or "").strip()
+    detail = str(item.get("detail") or "").strip()
+    prefix = "Completed" if tense == "past" else "Targeting"
+    bullet = prefix
+    if label:
+        bullet += f" {label}"
+    if source:
+        bullet += f" ({source})"
+    if date_text:
+        bullet += f" by {date_text}" if tense != "past" else f" on {date_text}"
+    if owner:
+        bullet += f"; owner {owner}"
+    if detail:
+        bullet += f" — {detail}"
+    return bullet
+
+
+def _section_bottom_line(section_data: dict) -> str:
+    delivery_summary = section_data.get("delivery_summary") or {}
+    track_rag = str(section_data.get("track_rag") or "NS")
+    planned = section_data.get("planned") or []
+    raids = section_data.get("raids") or []
+    delivered_features = int(delivery_summary.get("delivered_feature_count") or 0)
+    delivered_bugs = int(delivery_summary.get("delivered_bug_count") or 0)
+    carryover = int(delivery_summary.get("count_open_carryover") or 0)
+    open_features = int(delivery_summary.get("open_feature_count") or 0)
+    open_bugs = int(delivery_summary.get("open_bug_count") or 0)
+    backlog_signal = (
+        f"{open_features} open feature(s) and {open_bugs} open defect(s)"
+        if (open_features or open_bugs)
+        else f"{carryover} in-scope item(s)"
+    )
+
+    if track_rag == "R" and planned:
+        first = planned[0]
+        return (
+            f"Near-term delivery is off-plan: {first.get('label') or 'key upcoming work'} is next up, "
+            f"while {backlog_signal} still need to convert before the next gate and "
+            f"{len(raids)} high-priority RAID item(s) remain open."
+        )
+    if delivered_features or delivered_bugs:
+        return (
+            f"Execution moved this period with {delivered_features} feature closure(s) and "
+            f"{delivered_bugs} bug fix(es), but {backlog_signal} remain open for the next window."
+        )
+    if planned:
+        return f"Focus stays on converting {len(planned)} near-term milestone(s) into on-time delivery over the next reporting window."
+    return f"Section remains {track_rag}; milestone readiness and unblockers remain the central watchpoints."
+
+
+def _thematic_fact_pack(section_data: dict) -> str:
+    milestones = list(section_data.get("milestones") or [])
+    raids = list(section_data.get("raids") or [])
+    planned = list(section_data.get("planned") or [])
+    prior_delta = section_data.get("prior_delta") or {}
+    delivery_summary = section_data.get("delivery_summary") or {}
+
+    overdue_open = [
+        m for m in milestones
+        if str(m.get("ipp_status") or "").strip() not in _TERMINAL_STATUSES
+        and str(m.get("rag_flag") or "") in {"R", "Y"}
+    ]
+    upcoming_open = [
+        m for m in milestones
+        if str(m.get("ipp_status") or "").strip() not in _TERMINAL_STATUSES
+        and str(m.get("rag_flag") or "") in {"G", "NS"}
+    ][:3]
+    slipped = list(prior_delta.get("slipped_milestones") or [])
+    completed = list(prior_delta.get("completed_milestones") or [])
+    open_features = int(delivery_summary.get("open_feature_count") or 0)
+    open_bugs = int(delivery_summary.get("open_bug_count") or 0)
+
+    lines = [
+        f"- Track RAG: {section_data.get('track_rag', 'NS')}",
+        f"- Delivery signal: {int(delivery_summary.get('delivered_feature_count') or 0)} features delivered, "
+        f"{int(delivery_summary.get('delivered_bug_count') or 0)} defects closed, "
+        f"{open_features} open features and {open_bugs} open defects still in scope.",
+        f"- Readiness signal: {len(overdue_open)} overdue/at-risk open milestones, {len(upcoming_open)} additional near-term open milestones.",
+        f"- Risk signal: {len(raids)} high-priority RAID items in scope.",
+    ]
+    if slipped:
+        lines.append(f"- Recent slips: {', '.join(slipped[:3])}.")
+    if completed:
+        lines.append(f"- Recent completions: {', '.join(completed[:3])}.")
+    if overdue_open:
+        lines.append(
+            "- Most urgent milestones: " +
+            ", ".join(
+                f"{m.get('label', '')} ({_format_date(m.get('planned_end'))})"
+                for m in overdue_open[:3]
+            ) + "."
+        )
+    if planned:
+        lines.append(
+            "- Next gating work: " +
+            ", ".join(
+                f"{item.get('label', '')} ({_format_date(item.get('date'))})"
+                for item in planned[:3]
+            ) + "."
+        )
+    return "\n".join(lines)
+
+
+def _default_top_focus_areas(section_data: dict) -> list[str]:
+    focus: list[str] = []
+    slipped = (section_data.get("prior_delta") or {}).get("slipped_milestones") or []
+    if slipped:
+        focus.append(f"{len(slipped)} slipped milestone(s) continue to affect near-term delivery.")
+    raids = section_data.get("raids") or []
+    if raids:
+        top = raids[0]
+        label = top.get("summary") or top.get("issue_key") or "Top RAID item"
+        due = top.get("due_date") or top.get("updated_at") or ""
+        focus.append(f"{label} remains the leading RAID exposure under {top.get('assignee') or 'TBD'}{f', with the next key date {due}' if due else ''}.")
+    planned = section_data.get("planned") or []
+    if planned:
+        focus.append(f"{planned[0].get('label') or 'Next planned milestone'} is the next near-term milestone in the reporting window.")
+    delivery_summary = section_data.get("delivery_summary") or {}
+    delivered_features = int(delivery_summary.get("delivered_feature_count") or 0)
+    delivered_bugs = int(delivery_summary.get("delivered_bug_count") or 0)
+    if delivered_features or delivered_bugs:
+        focus.append(
+            f"Delivery movement this period included {delivered_features} feature(s) and "
+            f"{delivered_bugs} defect fix(es) closed."
+        )
+    if not focus and (section_data.get("milestones") or []):
+        track_rag = section_data.get("track_rag", "NS")
+        focus.append(f"{len(section_data.get('milestones') or [])} tracked milestones remain in view (RAG: {track_rag}).")
+    return focus[:3]
+
+
+def _milestone_prompt_lines(milestones: list[dict], limit: int = 25) -> str:
+    def sort_key(item: dict) -> tuple:
+        due = _parse_iso_date(item.get("planned_end"))
+        return (
+            0 if str(item.get("ipp_status") or "").strip() not in _TERMINAL_STATUSES else 1,
+            {"R": 0, "Y": 1, "NS": 2, "G": 3, "C": 4}.get(str(item.get("rag_flag") or "NS"), 5),
+            due or date.max,
+            str(item.get("label") or ""),
+        )
+
+    ordered = sorted(milestones, key=sort_key)
+    shown = ordered[:limit]
+    lines = [
+        f"- {m.get('label', '')} | Status: {m.get('ipp_status', '')} "
+        f"| RAG: {m.get('rag_flag', '')} | Due: {_format_date(m.get('planned_end'))}"
+        for m in shown
+    ]
+    if len(ordered) > limit:
+        lines.append(f"- ... {len(ordered) - limit} additional relevant milestones omitted from prompt")
+    return "\n".join(lines) or "(none)"
+
+
+def _delivery_summary_lines(section_data: dict) -> str:
+    summary = section_data.get("delivery_summary") or {}
+    carryover = list(summary.get("carryover_items") or [])[:5]
+    slipped = list(summary.get("slipped_items") or [])[:5]
+    feature_examples = list(summary.get("delivered_feature_examples") or [])[:3]
+    bug_examples = list(summary.get("delivered_bug_examples") or [])[:3]
+    lines = [
+        f"- Delivered features this period: {int(summary.get('delivered_feature_count') or 0)}",
+        f"- Delivered bugs this period: {int(summary.get('delivered_bug_count') or 0)}",
+        f"- Open in-scope features: {int(summary.get('open_feature_count') or 0)}",
+        f"- Open in-scope defects: {int(summary.get('open_bug_count') or 0)}",
+    ]
+    if feature_examples:
+        feature_text = ", ".join(item.get("summary") or item.get("issue_key") or "unlabeled" for item in feature_examples)
+        lines.append(f"- Feature examples closed: {feature_text}")
+    if bug_examples:
+        bug_text = ", ".join(item.get("summary") or item.get("issue_key") or "unlabeled" for item in bug_examples)
+        lines.append(f"- Bug examples closed: {bug_text}")
+    if slipped:
+        slipped_text = ", ".join(item.get("issue_key") or item.get("summary") or "unlabeled" for item in slipped)
+        lines.append(f"- Slipped open work: {slipped_text}")
+    if carryover:
+        carry_text = ", ".join(item.get("summary") or item.get("issue_key") or "unlabeled" for item in carryover)
+        lines.append(f"- Open work sample: {carry_text}")
+    return "\n".join(lines)
+
+
+def _meeting_context_lines(section_data: dict) -> str:
+    meetings = list(section_data.get("meeting_context") or [])[:4]
+    if not meetings:
+        return "(none)"
+    lines = []
+    for item in meetings:
+        lines.append(
+            f"- {_format_date(item.get('date', ''))} | {item.get('label', '')} | {item.get('detail', '')}"
+        )
+    return "\n".join(lines)
+
+
+def _default_authored_lists(section_data: dict) -> dict:
+    accomplished_src = section_data.get("accomplished") or []
+    planned_src = section_data.get("planned") or []
+    delivery_summary = section_data.get("delivery_summary") or {}
+    delivered_features = int(delivery_summary.get("delivered_feature_count") or 0)
+    delivered_bugs = int(delivery_summary.get("delivered_bug_count") or 0)
+    feature_examples = list(delivery_summary.get("delivered_feature_examples") or [])[:2]
+    bug_examples = list(delivery_summary.get("delivered_bug_examples") or [])[:2]
+    completed_milestones = list((section_data.get("prior_delta") or {}).get("completed_milestones") or [])[:2]
+
+    accomplished_bullets: list[str] = []
+    if delivered_features or delivered_bugs:
+        example_parts = [
+            item.get("summary") or item.get("issue_key") or "unlabeled item"
+            for item in feature_examples + bug_examples
+        ]
+        examples_text = f", including {', '.join(example_parts)}" if example_parts else ""
+        accomplished_bullets.append(
+            f"Closed {delivered_features} feature(s) and {delivered_bugs} bug fix(es) this period{examples_text}."
+        )
+    if completed_milestones:
+        accomplished_bullets.append(
+            f"Advanced milestone execution by closing {', '.join(completed_milestones)} since the last cycle."
+        )
+    if not accomplished_bullets:
+        accomplished_bullets = [_summarize_activity(item, "past") for item in accomplished_src[:3]]
+
+    planned_bullets: list[str] = []
+    if planned_src:
+        primary = planned_src[0]
+        planned_bullets.append(
+            f"Targeting {primary.get('label') or 'next milestone'} by {primary.get('date') or 'next period'}"
+            .replace(str(primary.get('date') or 'next period'), _format_date(primary.get('date') or 'next period'))
+            + (f"; owner {primary.get('activity_owner')}" if primary.get("activity_owner") else "")
+            + "."
+        )
+        if len(planned_src) > 1:
+            secondary = planned_src[1]
+            planned_bullets.append(
+                f"Also lining up {secondary.get('label') or 'follow-on work'} by {secondary.get('date') or 'next period'}"
+                .replace(str(secondary.get('date') or 'next period'), _format_date(secondary.get('date') or 'next period'))
+                + (f"; owner {secondary.get('activity_owner')}" if secondary.get("activity_owner") else "")
+                + "."
+            )
+
+    return {
+        "top_focus_areas": _default_top_focus_areas(section_data) or ["ipp_detail_insufficient"],
+        "accomplished": (accomplished_bullets or ["ipp_detail_insufficient"]),
+        "planned": (planned_bullets or [_summarize_activity(item, "future") for item in planned_src[:3]] or ["ipp_detail_insufficient"]),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Fallback constructors
 # ---------------------------------------------------------------------------
@@ -95,6 +591,7 @@ def _rag_to_chip(rag: str) -> str:
 def _section_fallback(section_data: dict) -> dict:
     """Return a fully-keyed fallback dict when AI is unavailable."""
     raids = section_data.get("raids") or []
+    defaults = _default_authored_lists(section_data)
     raid_narratives = [
         {
             "issue_key": r.get("issue_key", ""),
@@ -116,9 +613,10 @@ def _section_fallback(section_data: dict) -> dict:
     return {
         "section_id": section_data.get("section_id", ""),
         "section_label": section_data.get("section_label", ""),
-        "top_focus_areas": [],
-        "accomplished": [],
-        "planned": [],
+        "bottom_line": _section_bottom_line(section_data),
+        "top_focus_areas": defaults["top_focus_areas"],
+        "accomplished": defaults["accomplished"],
+        "planned": defaults["planned"],
         "raid_narratives": raid_narratives,
         "track_rag": track_rag,
         "milestones": section_data.get("milestones", []),
@@ -126,6 +624,13 @@ def _section_fallback(section_data: dict) -> dict:
         "data_flags": data_flags,
         "completed_milestones": (section_data.get("prior_delta") or {}).get("completed_milestones", []),
         "slipped_milestones": slipped,
+        "review_flags": {
+            "bottom_line": "ipp_detail_insufficient",
+            "top_focus_areas": "ipp_detail_insufficient",
+            "accomplished": "ipp_detail_insufficient",
+            "planned": "ipp_detail_insufficient",
+            "raid_narratives": "ipp_detail_insufficient",
+        },
         "authored": False,
     }
 
@@ -136,6 +641,33 @@ def _exec_summary_fallback() -> dict:
         "key_things_to_know": [],
         "program_narrative": "AI authoring unavailable. Review section data directly.",
         "key_takeaways": [],
+        "gated_fields": ["exec_summary_needs_review"],
+        "authored": False,
+    }
+
+
+def _exec_summary_from_sections(all_sections: list) -> dict:
+    key_things = []
+    takeaways = []
+    for sec in all_sections[:5]:
+        bottom_line = sec.get("bottom_line") or "ipp_detail_insufficient"
+        focus = (sec.get("top_focus_areas") or ["ipp_detail_insufficient"])[0]
+        key_things.append(
+            {
+                "section_id": sec.get("section_id", ""),
+                "section_label": sec.get("section_label", ""),
+                "status_chip": _rag_to_chip(sec.get("track_rag", "NS")),
+                "where_we_stand": str(bottom_line)[:120],
+                "areas_monitoring": str(focus)[:160],
+            }
+        )
+        if bottom_line and bottom_line != "ipp_detail_insufficient":
+            takeaways.append(bottom_line)
+
+    return {
+        "key_things_to_know": key_things,
+        "program_narrative": "Summary generated from available sourced facts while AI authoring is unavailable.",
+        "key_takeaways": takeaways[:3],
         "gated_fields": ["exec_summary_needs_review"],
         "authored": False,
     }
@@ -184,17 +716,15 @@ def author_section(
     planned = section_data.get("planned") or []
     prior_delta = section_data.get("prior_delta") or {}
     data_flags = list(section_data.get("data_flags") or [])
+    authoring_cfg = _load_authoring_config()["llm"]
+    attempts = 1 + int(authoring_cfg.get("retry_on_validation_fail", 1))
 
     # Derive report window from section_data (best-effort; may not be present)
     window_start = section_data.get("window_start", "")
     window_end = section_data.get("window_end", "")
 
     # -- Build user message --------------------------------------------------
-    milestone_lines = "\n".join(
-        f"- {m.get('label', '')} | Status: {m.get('ipp_status', '')} "
-        f"| RAG: {m.get('rag_flag', '')} | Due: {m.get('planned_end', '')}"
-        for m in milestones
-    ) or "(none)"
+    milestone_lines = _milestone_prompt_lines(milestones)
 
     completed_list = prior_delta.get("completed_milestones") or []
     slipped_list = prior_delta.get("slipped_milestones") or []
@@ -215,10 +745,23 @@ def author_section(
         f"| Status: {r.get('status', '')} | Owner: {r.get('assignee', '')}"
         for r in raids
     ) or "(none)"
+    delivery_lines = _delivery_summary_lines(section_data)
+    meeting_lines = _meeting_context_lines(section_data)
+    thematic_facts = _thematic_fact_pack(section_data)
 
     user_msg = (
         f"Section: {section_label}\n"
         f"Report window: {window_start} to {window_end}\n\n"
+        "Write for an executive business audience. This is a status update, not a decision memo or action register. "
+        "Make the punchline obvious. Explain the so-what and the impact to delivery/readiness. Avoid directives, "
+        "recommendations, and telling leaders or teams what they should do next. Avoid status-report mechanics, "
+        "PMO jargon, boilerplate, and line-by-line field narration. Do not use phrases like 'tracking red', "
+        "'top-ranked RAID item', 'gating dependency', or 'pipeline produced'. Ignore historical completed milestones unless "
+        "they completed within this reporting window.\n\n"
+        "For bottom_line and top_focus_areas, write in themes rather than tickets. Avoid issue keys there unless a single key is essential. "
+        "Do not use more than one exact date in a focus bullet. Use human-readable dates like 'Aug 28', not ISO strings.\n\n"
+        f"THEMATIC FACTS:\n"
+        f"{thematic_facts}\n\n"
         f"MILESTONES ({len(milestones)} total, track RAG: {track_rag}):\n"
         f"{milestone_lines}\n\n"
         f"PRIOR PERIOD CHANGES:\n"
@@ -229,10 +772,21 @@ def author_section(
         f"{accomplished_lines}\n\n"
         f"PLANNED NEXT PERIOD:\n"
         f"{planned_lines}\n\n"
+        f"DELIVERY MOMENTUM:\n"
+        f"{delivery_lines}\n\n"
+        f"MEETING CONTEXT (supporting signal, not activities):\n"
+        f"{meeting_lines}\n\n"
         f"TOP RISKS/ISSUES:\n"
         f"{raid_lines}\n\n"
+        "Requirements:\n"
+        "- bottom_line: 1 sentence; state the section punchline and why it matters now.\n"
+        "- top_focus_areas: 2-3 bullets; prioritize delivery, readiness, scope, and risk themes. Keep them observational, not prescriptive.\n"
+        "- accomplished: 2-3 bullets; summarize milestone and feature/bug outcomes using metrics where possible.\n"
+        "- planned: 2-3 bullets; near-term milestone and feature outcomes only, framed as expected upcoming movement rather than asks.\n"
+        "- raid_narratives: concise impact/mitigation narratives; no boilerplate.\n\n"
         'Return JSON:\n'
         '{\n'
+        '  "bottom_line": "one-sentence punchline",\n'
         '  "top_focus_areas": ["bullet 1", "bullet 2", "bullet 3"],\n'
         '  "accomplished": ["bullet 1", "bullet 2"],\n'
         '  "planned": ["bullet 1", "bullet 2"],\n'
@@ -248,22 +802,42 @@ def author_section(
         flush=True,
     )
 
-    try:
-        result = ai_call(
-            task="health_report_section",
-            messages=[{"role": "user", "content": user_msg}],
-            system=_SECTION_SYSTEM_PROMPT,
-            run_id=run_id,
-        )
-        raw = result.content
-    except AIUnavailableError as exc:
-        print(f"[{_SCRIPT_NAME}] AI unavailable for section {section_id!r}: {exc}", flush=True)
-        return _section_fallback(section_data)
+    payload: Optional[dict] = None
+    payload_issues: list[str] = []
+    for attempt in range(attempts):
+        retry_suffix = ""
+        if attempt > 0:
+            retry_suffix = (
+                "\n\nRetry instructions: the prior draft was too mechanical, too action-oriented, or insufficiently executive. "
+                "Do not use status-label phrasing like 'In-progress; owner X' or generic lines like "
+                "'requires owner resolution'. Do not use directive language such as 'leadership should', "
+                "'decision needed', or 'pressure-test'. Do not use PMO jargon like 'tracking red', "
+                "'top-ranked RAID item', or 'gating dependency'. Lead with consequence, business impact, and current watchouts. "
+                f"Prior issues: {', '.join(payload_issues) or 'n/a'}."
+            )
+        try:
+            result = ai_call(
+                task="health_report_section",
+                messages=[{"role": "user", "content": user_msg + retry_suffix}],
+                system=_SECTION_SYSTEM_PROMPT,
+                run_id=run_id,
+                max_tokens=int(authoring_cfg.get("max_tokens", 2400)),
+                temperature=float(authoring_cfg.get("temperature", 0.3)),
+            )
+            raw = result.content
+        except AIUnavailableError as exc:
+            print(f"[{_SCRIPT_NAME}] AI unavailable for section {section_id!r}: {exc}", flush=True)
+            return _section_fallback(section_data)
 
-    # -- Parse JSON response --------------------------------------------------
-    try:
-        payload = json.loads(raw)
-    except (json.JSONDecodeError, ValueError):
+        payload = _parse_json_payload(raw)
+        if payload is None:
+            payload_issues = ["json_parse_failed"]
+            continue
+        payload_issues = _payload_language_issues(payload, track_rag)
+        if not payload_issues or attempt == attempts - 1:
+            break
+
+    if payload is None:
         print(
             f"[{_SCRIPT_NAME}] WARNING: JSON parse failed for section {section_id!r}; "
             "using fallback",
@@ -277,14 +851,40 @@ def author_section(
     enriched_raid_narratives = []
     for r in raids:
         ik = r.get("issue_key", "")
+        validation = _normalize_authored_text(
+            narrative_map.get(ik, "ipp_detail_insufficient"),
+            context={"track_rag": "R" if str(r.get("priority", "")).lower().startswith("critical") else track_rag},
+        )
         enriched_raid_narratives.append({
             "issue_key": ik,
             "summary": r.get("summary", ""),
             "priority": r.get("priority", ""),
             "assignee": r.get("assignee", ""),
-            "narrative": narrative_map.get(ik, "ipp_detail_insufficient"),
+            "narrative": validation["normalized_text"],
         })
     # Include any narratives for keys not in the raid list (AI hallucination guard: skip)
+
+    accomplished_bullets = [
+        _normalize_authored_text(item, context={"track_rag": track_rag})["normalized_text"]
+        for item in list(payload.get("accomplished") or [])
+    ]
+    planned_bullets = [
+        _normalize_authored_text(item, context={"track_rag": track_rag})["normalized_text"]
+        for item in list(payload.get("planned") or [])
+    ]
+    top_focus_areas = [
+        _normalize_authored_text(item, context={"track_rag": track_rag})["normalized_text"]
+        for item in list(payload.get("top_focus_areas") or [])
+    ]
+    defaults = _default_authored_lists(section_data)
+
+    review_flags = {
+        "bottom_line": "slipped" if slipped_list or track_rag in {"Y", "R"} else "net_new",
+        "top_focus_areas": "slipped" if slipped_list else "net_new",
+        "accomplished": "closed" if accomplished else "ipp_detail_insufficient",
+        "planned": "slipped" if track_rag in {"Y", "R"} else ("carried" if prior_section_data else "net_new"),
+        "raid_narratives": "net_new" if raids else "ipp_detail_insufficient",
+    }
 
     # -- gated_fields: red_rag_change flag -----------------------------------
     if slipped_list or track_rag == "R":
@@ -294,9 +894,13 @@ def author_section(
     authored_out = {
         "section_id": section_id,
         "section_label": section_label,
-        "top_focus_areas": list(payload.get("top_focus_areas") or []),
-        "accomplished": list(payload.get("accomplished") or []),
-        "planned": list(payload.get("planned") or []),
+        "bottom_line": _normalize_authored_text(
+            payload.get("bottom_line") or _section_bottom_line(section_data),
+            context={"track_rag": track_rag},
+        )["normalized_text"],
+        "top_focus_areas": top_focus_areas or defaults["top_focus_areas"],
+        "accomplished": accomplished_bullets or defaults["accomplished"],
+        "planned": planned_bullets or defaults["planned"],
         "raid_narratives": enriched_raid_narratives,
         "track_rag": track_rag,
         "milestones": milestones,
@@ -304,6 +908,7 @@ def author_section(
         "data_flags": data_flags,
         "completed_milestones": section_data.get("prior_delta", {}).get("completed_milestones", []),
         "slipped_milestones": section_data.get("prior_delta", {}).get("slipped_milestones", []),
+        "review_flags": review_flags,
         "authored": True,
     }
 
@@ -340,6 +945,7 @@ def author_exec_summary(
     for sec in all_sections:
         label = sec.get("section_label", "")
         track_rag = sec.get("track_rag", "NS")
+        bottom_line = sec.get("bottom_line", "")
         top_focus = sec.get("top_focus_areas") or []
         focus_line = top_focus[0] if top_focus else "(none)"
 
@@ -350,6 +956,7 @@ def author_exec_summary(
 
         section_summaries.append(
             f"## {label} (RAG: {track_rag})\n"
+            f"Bottom line: {bottom_line or '(none)'}\n"
             f"Focus: {focus_line}\n"
             f"Completed: {', '.join(completed) if completed else 'none'}\n"
             f"Slipped: {', '.join(slipped) if slipped else 'none'}\n"
@@ -361,6 +968,7 @@ def author_exec_summary(
     user_msg = (
         "SECTION SUMMARIES:\n"
         f"{section_block}\n\n"
+        "Write for executives. This is a status update, not a decision memo. Lead with business impact, dependency to near-term gates, and the few watchouts that matter. Avoid directives, recommendations, and PMO jargon such as 'tracking red', 'top-ranked RAID item', or 'gating dependency'.\n\n"
         "Return JSON:\n"
         "{\n"
         '  "key_things_to_know": [\n'
@@ -382,27 +990,29 @@ def author_exec_summary(
         flush=True,
     )
 
+    authoring_cfg = _load_authoring_config()["llm"]
     try:
         result = ai_call(
             task="health_report_exec_summary",
             messages=[{"role": "user", "content": user_msg}],
             system=_EXEC_SUMMARY_SYSTEM_PROMPT,
             run_id=run_id,
+            max_tokens=max(2200, int(authoring_cfg.get("max_tokens", 2400))),
+            temperature=min(0.4, float(authoring_cfg.get("temperature", 0.3))),
         )
         raw = result.content
     except AIUnavailableError as exc:
         print(f"[{_SCRIPT_NAME}] AI unavailable for exec summary: {exc}", flush=True)
-        return _exec_summary_fallback()
+        return _exec_summary_from_sections(all_sections)
 
     # -- Parse JSON response --------------------------------------------------
-    try:
-        payload = json.loads(raw)
-    except (json.JSONDecodeError, ValueError):
+    payload = _parse_json_payload(raw)
+    if payload is None:
         print(
             f"[{_SCRIPT_NAME}] WARNING: JSON parse failed for exec summary; using fallback",
             flush=True,
         )
-        return _exec_summary_fallback()
+        return _exec_summary_from_sections(all_sections)
 
     # -- Enrich key_things_to_know with status_chip from track_rag if missing -
     raw_ktk = list(payload.get("key_things_to_know") or [])
@@ -414,20 +1024,25 @@ def author_exec_summary(
         sid = item.get("section_id", "")
         # If status_chip absent or empty, derive from track_rag
         chip = item.get("status_chip") or _rag_to_chip(rag_map.get(sid, "NS"))
+        where_we_stand = _normalize_authored_text(item.get("where_we_stand", ""), context={"track_rag": rag_map.get(sid, "NS")})["normalized_text"]
+        areas_monitoring = _normalize_authored_text(item.get("areas_monitoring", ""), context={"track_rag": rag_map.get(sid, "NS")})["normalized_text"]
         enriched_ktk.append({
             "section_id": sid,
             "section_label": item.get("section_label") or label_map.get(sid, ""),
             "status_chip": chip,
-            "where_we_stand": item.get("where_we_stand", ""),
-            "areas_monitoring": item.get("areas_monitoring", ""),
+            "where_we_stand": where_we_stand,
+            "areas_monitoring": areas_monitoring,
         })
 
     print(f"[{_SCRIPT_NAME}] exec summary authored OK", flush=True)
 
     return {
         "key_things_to_know": enriched_ktk,
-        "program_narrative": payload.get("program_narrative", ""),
-        "key_takeaways": list(payload.get("key_takeaways") or []),
+        "program_narrative": _normalize_authored_text(payload.get("program_narrative", ""), context={})["normalized_text"],
+        "key_takeaways": [
+            _normalize_authored_text(item, context={})["normalized_text"]
+            for item in list(payload.get("key_takeaways") or [])
+        ],
         "gated_fields": ["exec_summary_needs_review"],
         "authored": True,
     }
@@ -492,9 +1107,8 @@ def interpret_nl_scope(
         return _nl_scope_fallback(nl_text)
 
     # -- Parse JSON response --------------------------------------------------
-    try:
-        payload = json.loads(raw)
-    except (json.JSONDecodeError, ValueError):
+    payload = _parse_json_payload(raw)
+    if payload is None:
         print(
             f"[{_SCRIPT_NAME}] WARNING: JSON parse failed for NL scope; using fallback",
             flush=True,

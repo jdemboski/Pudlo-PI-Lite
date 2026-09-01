@@ -99,8 +99,31 @@ def _derive_series_key(title: str) -> str:
       'Sprint Review 2026-08-20'        → 'Sprint Review'
       'Ad Hoc Discussion'               → 'Ad Hoc Discussion'
     """
+    cleaned = (title or "").replace("|", " ").replace("\u200b", " ").strip()
+    # Remove leading date patterns like 8/18, 8-18-26, 2026-08-18
+    cleaned = re.sub(r'^\s*(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\s*[-–|]?\s*', '', cleaned)
+    lower = " ".join(cleaned.lower().split())
+    canonical_series = [
+        ("program management sync - working group", "BIOS Program Management Sync - Working Group"),
+        ("weekly bios pjm standup", "Weekly BIOS PjM Standup Meeting"),
+        ("program management sync", "BIOS Program Management Sync"),
+        ("program ops", "BIOS Program Operations"),
+        ("program operations", "BIOS Program Operations"),
+        ("solution leads", "BIOS Solution Leads Meeting"),
+        ("daily bios support team leadership sync", "Daily BIOS Support Team Leadership Sync"),
+        ("business readiness connect", "BIOS Business Readiness Connect"),
+        ("burndown report review", "BIOS Burndown Report Review"),
+        ("escalated raid input alignment", "Escalated RAID Input Alignment"),
+        ("escalated raid", "BIOS Escalated RAID"),
+        ("roadmap workshop", "BIOS Roadmap Workshop"),
+        ("monthly release schedule", "Monthly Release Schedule"),
+        ("leadership meeting", "BIOS Leadership Meeting"),
+    ]
+    for needle, canonical in canonical_series:
+        if needle in lower:
+            return canonical
     # Remove trailing date patterns: YYYY-MM-DD (with or without leading dash)
-    cleaned = re.sub(r'\s*(?:[-–]\s*)?\d{4}-\d{2}-\d{2}$', '', title.strip())
+    cleaned = re.sub(r'\s*(?:[-–]\s*)?\d{4}-\d{2}-\d{2}$', '', cleaned)
     # Remove trailing MM/DD or MM/DD/YYYY (with or without leading dash)
     cleaned = re.sub(r'\s*(?:[-–]\s*)?\d{1,2}/\d{1,2}(/\d{2,4})?$', '', cleaned)
     # Remove trailing month-name day: Aug 20 etc.
@@ -109,6 +132,7 @@ def _derive_series_key(title: str) -> str:
     cleaned = re.sub(r'\s*(?:[-–]\s*)?(Week|Day|Session|Sprint|Episode|#)\s*\d+$', '', cleaned, flags=re.I)
     # Remove trailing bare integers
     cleaned = re.sub(r'\s*\d+$', '', cleaned)
+    cleaned = " ".join(cleaned.split())
     return cleaned.strip() or title.strip()
 
 
@@ -145,6 +169,8 @@ _ACTION_ITEM_RE = re.compile(
     r"^(?P<owner>[^:]+):\s*(?P<desc>.+?)(?:\s*[\(\[]\s*(?:due|by|target)?:?\s*(?P<due>[^\)\]]+)[\)\]])?$",
     re.IGNORECASE,
 )
+_BULLET_PREFIX_RE = re.compile(r"^(?:[\u2022\u25cf\u25e6\u00b7\-\*\u2013\u2014]+|\(?\d+[.)])\s*")
+_FONT_SIZE_RE = re.compile(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)pt", re.IGNORECASE)
 
 # Owner validation — reject role names, slash-separated entries, and empty/placeholder values
 _BLOCKED_OWNERS = frozenset({
@@ -190,6 +216,23 @@ def _parse_action_item_line(line: str) -> "dict | None":
     return None
 
 
+def _normalize_heading_text(text: str) -> str:
+    return " ".join((text or "").replace("\xa0", " ").strip().rstrip(":").lower().split())
+
+
+def _split_structured_lines(text: str) -> list[str]:
+    normalized = (text or "").replace("\xa0", " ").replace("\r", "")
+    raw_lines = [line.strip() for line in normalized.split("\n") if line.strip()]
+    if not raw_lines and normalized.strip():
+        raw_lines = [normalized.strip()]
+    items: list[str] = []
+    for line in raw_lines:
+        cleaned = _BULLET_PREFIX_RE.sub("", line).strip()
+        if cleaned:
+            items.append(" ".join(cleaned.split()))
+    return items
+
+
 # ---------------------------------------------------------------------------
 # OneNote HTML parser
 # ---------------------------------------------------------------------------
@@ -203,8 +246,11 @@ class _OneNoteParser(HTMLParser):
         "takeaways": "takeaways",
         "action items": "action_items",
         "actions": "action_items",
+        "immediate next steps": "action_items",
+        "next steps": "action_items",
         "decisions": "decisions",
         "risks": "risks",
+        "risks and issues": "risks",
         "attendees": "attendees_heading",
         "present": "attendees_heading",
     }
@@ -221,8 +267,12 @@ class _OneNoteParser(HTMLParser):
         self._in_li = False
         self._in_table = False
         self._in_td = False
+        self._in_p = False
         self._current_row = []
         self._current_td = []
+        self._current_p = []
+        self._current_p_style = ""
+        self._current_p_bold = False
         self._table_rows = []
         self._sections = {
             "title": [],
@@ -238,13 +288,43 @@ class _OneNoteParser(HTMLParser):
         self._h1_texts = []
         self._session_date_from_content = None
 
+    def _font_size(self, style: str) -> float:
+        match = _FONT_SIZE_RE.search(style or "")
+        return float(match.group(1)) if match else 0.0
+
+    def _is_title_paragraph(self, text: str, style: str) -> bool:
+        if not text or _normalize_heading_text(text) in self._SECTION_MAP:
+            return False
+        return self._font_size(style) >= 18.0
+
+    def _capture_section_paragraph(self, text: str) -> None:
+        items = _split_structured_lines(text)
+        if not items:
+            return
+        if self._current_section == "takeaways":
+            self._sections["takeaways"].extend(items)
+        elif self._current_section == "action_items":
+            self._sections["action_items_raw"].extend(items)
+        elif self._current_section == "decisions":
+            self._sections["decisions"].extend(items)
+        elif self._current_section == "risks":
+            self._sections["risks"].extend(items)
+        elif self._current_section == "attendees_heading":
+            self._sections["attendees_heading"].extend(items)
+
     def handle_starttag(self, tag, attrs):
+        attrs_dict = dict(attrs)
         if tag == "title":
             self._in_title = True
         elif tag in ("h1", "h2", "h3", "h4"):
             self._in_heading = True
             self._heading_level = int(tag[1])
             self._current_heading = []
+        elif tag == "p":
+            self._in_p = True
+            self._current_p = []
+            self._current_p_style = attrs_dict.get("style", "")
+            self._current_p_bold = "font-weight:bold" in self._current_p_style.replace(" ", "").lower()
         elif tag == "li":
             self._in_li = True
             self._current_li = []
@@ -256,6 +336,17 @@ class _OneNoteParser(HTMLParser):
         elif tag in ("td", "th"):
             self._in_td = True
             self._current_td = []
+        elif tag == "span" and self._in_p:
+            span_style = (attrs_dict.get("style", "") or "").replace(" ", "").lower()
+            if "font-weight:bold" in span_style:
+                self._current_p_bold = True
+        elif tag == "br":
+            if self._in_p:
+                self._current_p.append("\n")
+            if self._in_li:
+                self._current_li.append("\n")
+            if self._in_td:
+                self._current_td.append("\n")
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -272,6 +363,29 @@ class _OneNoteParser(HTMLParser):
             if self._heading_level <= 2 or section_key is not None:
                 self._current_section = section_key
             self._in_heading = False
+        elif tag == "p":
+            paragraph_text = "".join(self._current_p).strip()
+            self._in_p = False
+            if paragraph_text and not self._in_td:
+                normalized_heading = _normalize_heading_text(paragraph_text)
+                section_key = self._SECTION_MAP.get(normalized_heading)
+                if section_key is not None and (self._current_p_bold or len(paragraph_text) <= 40):
+                    self._current_section = section_key
+                else:
+                    if not self._session_date_from_content:
+                        match = _DATE_RE.search(paragraph_text)
+                        if match:
+                            self._session_date_from_content = shared_lib.parse_date_str(match.group(0))
+                    if self._is_title_paragraph(paragraph_text, self._current_p_style):
+                        self._sections["title"].append(" ".join(paragraph_text.split()))
+                    elif (
+                        self._current_p_bold
+                        and self._current_section in {"takeaways", "action_items", "decisions", "risks", "attendees_heading"}
+                        and len(" ".join(paragraph_text.split())) <= 80
+                    ):
+                        pass
+                    else:
+                        self._capture_section_paragraph(paragraph_text)
         elif tag == "li":
             li_text = "".join(self._current_li).strip()
             self._in_li = False
@@ -300,14 +414,17 @@ class _OneNoteParser(HTMLParser):
 
     def handle_data(self, data):
         text = data
+        inline_text = data.replace("\r", " ").replace("\n", " ").replace("\t", " ")
         if self._in_title:
-            self._title_text.append(text)
+            self._title_text.append(inline_text)
         if self._in_heading:
-            self._current_heading.append(text)
+            self._current_heading.append(inline_text)
         if self._in_li:
-            self._current_li.append(text)
+            self._current_li.append(inline_text)
         if self._in_td:
-            self._current_td.append(text)
+            self._current_td.append(inline_text)
+        if self._in_p:
+            self._current_p.append(inline_text)
         stripped = text.strip()
         if stripped:
             self._all_text.append(stripped)
@@ -318,7 +435,7 @@ class _OneNoteParser(HTMLParser):
         title = title_candidates[0] if title_candidates else (self._h1_texts[0] if self._h1_texts else "")
 
         # Date from title
-        session_date = _extract_date_from_title(title)
+        session_date = _extract_date_from_title(title) or self._session_date_from_content
 
         # Attendees: prefer heading-delimited list, fall back to "Attendees:" line in raw text
         attendees = self._sections.get("attendees_heading", [])

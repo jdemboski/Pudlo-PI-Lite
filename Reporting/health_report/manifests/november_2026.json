@@ -1,0 +1,273 @@
+{
+  "anchor": "November 2026",
+  "resolved": {
+    "ipp_milestones": {
+      "match_on": [
+        "release"
+      ],
+      "values": [
+        "November 2026"
+      ],
+      "confidence": 0.99,
+      "evidence": [
+        "exact match"
+      ],
+      "source_kind": "release"
+    },
+    "raid": {
+      "match_on": [
+        "fix_version_name"
+      ],
+      "values": [
+        "2026.Nov"
+      ],
+      "confidence": 0.99,
+      "evidence": [
+        "derived from release mapping",
+        "exact match"
+      ],
+      "source_kind": "release"
+    },
+    "delivery": {
+      "features": {
+        "fix_version_in": [
+          "2026.Nov"
+        ],
+        "confidence": 0.99,
+        "evidence": [
+          "exact match"
+        ]
+      },
+      "bugs": {
+        "fix_version_in": [
+          "2026.Nov"
+        ],
+        "confidence": 0.99,
+        "evidence": [
+          "exact match"
+        ]
+      }
+    }
+  },
+  "review_queue": [],
+  "status": "confirmed",
+  "field_map": {
+    "ipp": {
+      "release": "release",
+      "team": "team_responsible"
+    },
+    "jira": {
+      "fix_version": "fix_version_name",
+      "issue_type": "issue_type",
+      "status": "status",
+      "priority": "priority",
+      "updated_at": "updated_at",
+      "due_date": "due_date",
+      "resolved_at": "resolved_at",
+      "business_unit": "Custom field (Business Unit)"
+    },
+    "raid": {
+      "scope_fields": [
+        "fix_version_name",
+        "business_unit"
+      ],
+      "type": "issue_type",
+      "status": "status",
+      "priority": "priority",
+      "freshness": "updated_at",
+      "due_date": "due_date"
+    }
+  },
+  "source_state": {
+    "ipp": {
+      "values": [
+        "Aug 2026 Retro",
+        "August Retro 2026",
+        "BIOS Initiative",
+        "November 2026",
+        "Q1 Feb 2027",
+        "Q2 May 2027",
+        "Q3 Aug 2026",
+        "Q4 Nov 2026"
+      ],
+      "hash": "859211c3ca1b182e0e9b0f7b79148c70896acbb94b7c8b15590a7d46bb894357"
+    },
+    "release_mapping": {
+      "values": [
+        {
+          "ipp_release": "Aug 2026 Retro",
+          "jira_fix_version": "",
+          "match_type": "label_only"
+        },
+        {
+          "ipp_release": "August 2025",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "August 2026",
+          "jira_fix_version": "2026.Aug",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "August Retro 2026",
+          "jira_fix_version": "",
+          "match_type": "label_only"
+        },
+        {
+          "ipp_release": "BIOS Initiative",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "BIOS TBD",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "February 2026",
+          "jira_fix_version": "2026.Feb",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "May 2026",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "Non-Bios Initiative",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "November 2025",
+          "jira_fix_version": "2025.Nov",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "November 2026",
+          "jira_fix_version": "2026.Nov",
+          "match_type": "manual_override"
+        },
+        {
+          "ipp_release": "October 2026",
+          "jira_fix_version": "2026.Oct",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "October 2027",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "Q1 Feb 2025",
+          "jira_fix_version": "",
+          "match_type": "no_match"
+        },
+        {
+          "ipp_release": "Q1 Feb 2026",
+          "jira_fix_version": "2026.Q1.Feb",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q1 Feb 2027",
+          "jira_fix_version": "2027.Q1.Feb",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q2 May 2025",
+          "jira_fix_version": "2025.Q2.May",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q2 May 2026",
+          "jira_fix_version": "2026.Q2.May",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q2 May 2027",
+          "jira_fix_version": "2027.Q2.May",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q3 Aug 2025",
+          "jira_fix_version": "2025.Q3.Aug",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q3 Aug 2026",
+          "jira_fix_version": "2026.Q3.Aug",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q4 Nov 2025",
+          "jira_fix_version": "2025.Q4.Nov",
+          "match_type": "auto"
+        },
+        {
+          "ipp_release": "Q4 Nov 2026",
+          "jira_fix_version": "2026.Q4.Nov",
+          "match_type": "auto"
+        }
+      ],
+      "hash": "f2e02dd8df566fedefba37690e529a0857e22ba1bcb91a12cbcaea3fa128c394"
+    },
+    "jira_fix_versions": {
+      "values": [
+        "2024.Nov",
+        "2025.May",
+        "2025.May.PVFG",
+        "2025.Nov",
+        "2025.Oct",
+        "2025.Oct.Wk1",
+        "2025.Q2.May",
+        "2025.Q3.Aug",
+        "2025.Q4.Nov",
+        "2025.Sep",
+        "2026.APR.Monthly.Rel",
+        "2026.APR.Wk18",
+        "2026.AUG.Monthly.Rel",
+        "2026.AUG.WK34",
+        "2026.Apr",
+        "2026.Aug",
+        "2026.Aug.Wk35",
+        "2026.DEC.Monthly.Rel",
+        "2026.Feb",
+        "2026.Feb.25",
+        "2026.Feb.Wk08",
+        "2026.JUL.Monthly.Rel",
+        "2026.JUL.Wk27",
+        "2026.JUN.Monthly.Rel",
+        "2026.July",
+        "2026.Jun.Wk1",
+        "2026.Jun.Wk26",
+        "2026.Jun.Wk3",
+        "2026.MAR.Monthly.Rel",
+        "2026.MAR.WK11",
+        "2026.MAR.WK12",
+        "2026.MAY.Monthly.Rel",
+        "2026.May.WK20",
+        "2026.May.WK21",
+        "2026.May.Wk18",
+        "2026.Nov",
+        "2026.OCT.Monthly.Rel",
+        "2026.Oct",
+        "2026.Q1.Feb",
+        "2026.Q2.May",
+        "2026.Q3.Aug",
+        "2026.Q4.Nov",
+        "2026.SEP.Monthly.Rel",
+        "2027.Q1.Feb",
+        "2027.Q2.May"
+      ],
+      "hash": "5c1a6b304b828472822fcf1779cb08f3b0026138c42e82eee17ff024a4298a6e"
+    },
+    "business_units": {
+      "values": [
+        "CBG",
+        "Packaging"
+      ],
+      "hash": "431244d1b49ec5729c0a9639095ed1035d9ea94da613281a2b38d3a4b758bcf7"
+    }
+  }
+}

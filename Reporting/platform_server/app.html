@@ -1048,16 +1048,19 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 .ccbs-save-note { font-size: 10px; color: var(--text-m); text-align: center; margin-top: 6px; line-height: 1.4; }
 .ccbs-save-confirm { margin-top: 8px; font-size: 12px; color: var(--green); font-weight: 700; text-align: center; display: none; }
 /* ── Meeting Minutes ────────────────────────────────────────────── */
-.mm-session-row { display:grid; grid-template-columns:90px 110px 1fr 60px 60px; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--border); cursor:pointer; transition:background 120ms; font-size:13px; }
+.mm-session-row { display:grid; grid-template-columns:90px 110px minmax(0,1fr) 60px 60px; gap:12px; align-items:start; padding:10px 14px; border-bottom:1px solid var(--border); cursor:pointer; transition:background 120ms; font-size:13px; }
 .mm-session-row:hover { background:var(--surface-2); }
 .mm-session-row:last-child { border-bottom:none; }
 .mm-session-date { font-size:11px; color:var(--text-m); white-space:nowrap; }
-.mm-session-title { font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }
+.mm-session-main { min-width:0; display:flex; flex-direction:column; gap:5px; }
+.mm-session-title { font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; min-width:0; }
 .mm-themes-preview { display:inline-flex; gap:4px; align-items:center; flex-shrink:0; }
 .mm-theme-chip { font-size:0.65rem; padding:1px 6px; border-radius:10px; background:var(--pi-accent-subtle,rgba(99,102,241,0.1)); color:var(--pi-accent,#6366f1); font-weight:500; white-space:nowrap; transition:background 120ms,color 120ms; }
 .mm-theme-chip:hover { background:var(--pi-accent,#6366f1); color:#fff; }
 .mm-theme-chip--active { background:var(--pi-accent,#6366f1) !important; color:#fff !important; }
-.mm-session-excerpt { font-size:11.5px; color:var(--text-m); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mm-session-excerpt { font-size:11.5px; color:var(--text-m); white-space:normal; overflow-wrap:anywhere; line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.mm-session-preview-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.mm-session-preview-chip { font-size:10px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--surface-2); color:var(--text-m); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mm-session-count { font-size:11px; color:var(--text-m); text-align:center; }
 .mm-type-badge { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; padding:2px 7px; border-radius:var(--r-sm); background:var(--surface-2); color:var(--text-m); white-space:nowrap; }
 .mm-recur-badge { font-size:10px; font-weight:700; padding:1px 6px; border-radius:99px; }
@@ -1209,6 +1212,10 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   <button class="nav-item" data-route="hygiene" onclick="nav('hygiene')">
     <span class="nav-icon">✓</span> IPP Hygiene
     <span class="nav-badge" id="nb-hygiene" style="display:none">0</span>
+  </button>
+  <button class="nav-item" data-route="raid_hygiene" onclick="nav('raid_hygiene')">
+    <span class="nav-icon">🛡</span> RAID Hygiene
+    <span class="nav-badge" id="nb-raid-hygiene" style="display:none">0</span>
   </button>
   <button class="nav-item" data-route="provenance" onclick="nav('provenance')">
     <span class="nav-icon">⊞</span> Data Provenance
@@ -1393,6 +1400,21 @@ details[open] .ccb-details-sum::before { content:'▼'; }
     <div class="view" id="view-hygiene">
       <div class="scroll-view">
         <div id="hygiene-content">
+          <div class="grid-4" style="margin-bottom:20px">
+            <div class="skeleton" style="height:80px"></div>
+            <div class="skeleton" style="height:80px"></div>
+            <div class="skeleton" style="height:80px"></div>
+            <div class="skeleton" style="height:80px"></div>
+          </div>
+          <div class="skeleton" style="height:280px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── RAID HYGIENE ── -->
+    <div class="view" id="view-raid_hygiene">
+      <div class="scroll-view">
+        <div id="raid-hygiene-content">
           <div class="grid-4" style="margin-bottom:20px">
             <div class="skeleton" style="height:80px"></div>
             <div class="skeleton" style="height:80px"></div>
@@ -1952,6 +1974,12 @@ details[open] .ccb-details-sum::before { content:'▼'; }
           <!-- Scope review panel — loaded on demand, shows all candidates with context -->
           <div id="ccb-scope-panel" style="display:none">
             <div class="scope-review-hdr" id="ccb-scope-hdr">Loading…</div>
+            <div style="display:flex;gap:8px;align-items:center;margin:10px 0 14px">
+              <input id="ccb-exception-key" class="input" type="text" placeholder="Add additional review item (for example BDEV-12345)"
+                     style="max-width:360px;font-size:12px" onkeydown="if(event.key==='Enter'){ccbAddExceptionIssue();}">
+              <button class="btn btn-secondary" style="font-size:11px;padding:6px 12px" onclick="ccbAddExceptionIssue()">Add item for review</button>
+              <span id="ccb-exception-status" style="font-size:11px;color:var(--text-m)"></span>
+            </div>
             <div id="ccb-scope-list"></div>
             <div class="scope-confirm-bar">
               <span id="ccb-scope-count" style="font-size:12px;color:var(--text-2);font-weight:600"></span>
@@ -2109,6 +2137,14 @@ details[open] .ccb-details-sum::before { content:'▼'; }
                 <option value="High" selected>High and above</option>
               </select>
             </div>
+            <div style="margin-bottom:20px">
+              <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px">Areas requiring update</label>
+              <textarea id="hr-anchors-input" rows="3" placeholder="One anchor per line" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--sans);resize:vertical"></textarea>
+              <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+                <button class="pi-btn-secondary" onclick="hrSaveAnchors()">Save anchors</button>
+                <span id="hr-anchors-status" style="font-size:12px;color:var(--text-muted)"></span>
+              </div>
+            </div>
             <div>
               <label style="font-weight:600;font-size:13px;display:block;margin-bottom:8px">Sections</label>
               <div id="hr-sections-list">Loading...</div>
@@ -2123,7 +2159,9 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 
         <!-- Review Tab -->
         <div id="hr-panel-review" class="hr-panel" style="display:none">
+          <div id="hr-manifest-summary" style="margin-bottom:16px"></div>
           <div id="hr-review-content">Loading...</div>
+          <div id="hr-manifest-editor" style="display:none;margin-top:16px"></div>
         </div>
       </div>
     </div>
@@ -2141,9 +2179,12 @@ const state = {
   owners: null, escalations: null, decisions: null, ccbRuns: null,
   status: null, hrefs: {}, current: 'intelligence', running: false,
   charts: {},
-  minutesSummary: null, minutesSessions: null, minutesActions: null, minutesPatterns: null,
+  minutesSummary: null, minutesSessions: null, minutesActions: null, minutesPatterns: null, minutesRecaps: {},
+  minutesRecapLoading: false, minutesRecapError: '',
   programConfig: null,
-  hrConfig: null, hrCycles: null, hrLatest: null,
+  hrConfig: null, hrCycles: null, hrLatest: null, hrManifests: null, hrActiveManifest: null,
+  raidHygieneSummary: null, raidHygieneFindings: null, raidHygieneTrends: null,
+  raidHygienePackage: null, raidHygieneLoading: false, raidHygieneError: '',
 };
 
 // ── Releases filter state ─────────────────────────────────────────────────────
@@ -2183,7 +2224,7 @@ function toggleSidebarReleases(event) {
 // ── Routing ───────────────────────────────────────────────────────────────────
 const TITLES = {
   intelligence:'Intelligence', releases:'Releases', issues:'Issues',
-  owners:'Owners', hygiene:'IPP Hygiene', provenance:'Data Provenance',
+  owners:'Owners', hygiene:'IPP Hygiene', raid_hygiene:'RAID Hygiene', provenance:'Data Provenance',
   minutes:'Meeting Minutes',
   program_ops:'Program Ops',
   ccb:'CCB Pipeline', ccb_session:'CCB Session', run:'Run Pipeline', orch:'Orchestrator',
@@ -2200,6 +2241,7 @@ function nav(route) {
   const v = document.getElementById('view-' + route);
   if (v) v.classList.add('active');
   document.getElementById('page-title').textContent = TITLES[route];
+  updateTopbarContext(route);
   history.replaceState(null, '', '#' + route);
   loadView(route);
 }
@@ -2211,6 +2253,7 @@ async function loadView(route) {
     case 'issues':       await loadIssues(); break;
     case 'owners':       await loadOwners(); break;
     case 'hygiene':      await loadHygiene(); break;
+    case 'raid_hygiene': await loadRaidHygiene(); break;
     case 'provenance':   await loadProvenance(); break;
     case 'minutes':      await loadMinutes(); break;
     case 'program_ops':  await loadProgramOps(); break;
@@ -2310,7 +2353,7 @@ async function loadIntelligence() {
     ov += `</div>`;
   }
 
-  // KPI strip — 4 signals: 2 governance, 1 integrity, 1 delivery (November UAT load)
+  // KPI strip — 4 signals: 2 governance, 1 delivery alignment, 1 delivery load
   const novFunnel = (state.funnel || []).find(r => r.release === 'November 2026');
   const novUatPct = novFunnel && novFunnel.total ? Math.round((novFunnel.uat / novFunnel.total) * 100) : null;
   ov += `<div class="grid-4" style="margin-bottom:20px">
@@ -2325,9 +2368,9 @@ async function loadIntelligence() {
       <div class="kpi-sub">${kc.decisions||(s.stuck_p1_p2??0)+' stuck P1/P2'}</div>
     </div>
     <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Integrity Gaps</div>
+      <div class="kpi-label">Delivery Alignment</div>
       <div class="kpi-value ${(s.sig_gaps||0)>=1?'kpi-amber':'kpi-green'}">${s.sig_gaps??'—'}</div>
-      <div class="kpi-sub">${kc.integrity_gaps||'Releases with planning/delivery discrepancy'}</div>
+      <div class="kpi-sub">${kc.integrity_gaps||'Delivery Overview highlights releases where milestone progress and work completion are moving at different speeds'}</div>
     </div>
     <div class="kpi-tile" style="border-left:3px solid var(--amber)">
       <div class="kpi-label">November UAT Load</div>
@@ -4180,16 +4223,18 @@ function hrTab(tab) {
 }
 
 async function loadHealthReport() {
-  if (state.hrConfig) return;  // already loaded
+  if (state.hrConfig && state.hrCycles && state.hrLatest && state.hrManifests) return;
   try {
-    const [cfg, cycles, latest] = await Promise.all([
+    const [cfg, cycles, latest, manifests] = await Promise.all([
       get('/api/health-report/config'),
       get('/api/health-report/cycles'),
       get('/api/health-report/latest'),
+      get('/api/health-report/manifests'),
     ]);
     state.hrConfig = cfg;
     state.hrCycles = cycles;
     state.hrLatest = latest;
+    state.hrManifests = manifests;
     renderHROverview();
     renderHRConfigure();
     renderHRHistory();
@@ -4202,10 +4247,13 @@ async function loadHealthReport() {
 function renderHROverview() {
   const cfg = state.hrConfig || {};
   const latest = state.hrLatest || {};
+  const manifests = state.hrManifests || [];
   const cadence = (cfg.cadence || {}).frequency || 'biweekly';
   const lastDate = (cfg.cadence || {}).last_cycle_date || 'Never';
   const sections = (cfg.sections || []).filter(s => s.enabled !== false).length;
   const gated = (latest.gated_fields || []);
+  const pendingManifests = manifests.filter(m => (m.status || 'pending') !== 'confirmed');
+  const anchors = cfg.areas_requiring_update || [];
 
   // KPI strip
   const kpiEl = document.getElementById('hr-kpi-strip');
@@ -4213,15 +4261,20 @@ function renderHROverview() {
     {label:'Last Generated', value: lastDate},
     {label:'Cadence', value: cadence.charAt(0).toUpperCase() + cadence.slice(1)},
     {label:'Sections', value: sections + ' enabled'},
+    {label:'Anchors', value: anchors.length ? anchors.length + ' configured' : 'None'},
+    {label:'Manifests', value: manifests.length ? manifests.length + ' cached' : 'None'},
     {label:'Report Period', value: latest.cycle_id || '—'},
   ].map(k => `<div class="hr-kpi"><div class="hr-kpi-label">${k.label}</div><div class="hr-kpi-value">${k.value}</div></div>`).join('');
 
   // Review banner
   const bannerEl = document.getElementById('hr-review-banner');
   const reviewTab = document.getElementById('hr-review-tab');
-  if (gated.length > 0) {
+  if (gated.length > 0 || pendingManifests.length > 0) {
     bannerEl.style.display = '';
-    bannerEl.textContent = '⚠ This report contains ' + gated.length + ' field(s) requiring review: ' + gated.join(', ');
+    const messages = [];
+    if (gated.length > 0) messages.push('report gated fields: ' + gated.join(', '));
+    if (pendingManifests.length > 0) messages.push('pending manifests: ' + pendingManifests.map(m => m.anchor).join(', '));
+    bannerEl.textContent = '⚠ Review required — ' + messages.join(' | ');
     if (reviewTab) reviewTab.style.display = '';
   } else {
     bannerEl.style.display = 'none';
@@ -4237,6 +4290,9 @@ function renderHROverview() {
 
   document.getElementById('hr-overview-status').textContent =
     latest.cycle_id ? 'Report generated: ' + (latest.window_start || '') + ' — ' + (latest.window_end || '') : 'No report generated yet. Click Generate Report to create the first cycle.';
+  if (!anchors.length) {
+    document.getElementById('hr-overview-status').textContent += ' No anchors are configured, so generation falls back to legacy section mode.';
+  }
 }
 
 function hrOpenLatest() {
@@ -4271,7 +4327,7 @@ async function hrGenerate() {
           if (d.type === 'line') log.textContent += d.text + '\n';
           else if (d.type === 'done') {
             log.textContent += '[done, exit ' + d.exit + ']\n';
-            state.hrConfig = null; state.hrLatest = null; state.hrCycles = null;
+            state.hrConfig = null; state.hrLatest = null; state.hrCycles = null; state.hrManifests = null;
             await loadHealthReport();
           }
           log.scrollTop = log.scrollHeight;
@@ -4302,8 +4358,21 @@ async function hrSaveConfig(updates) {
   const res = await fetch('/api/health-report/config', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(updates)});
   if (res.ok) {
     state.hrConfig = await res.json();
+    renderHROverview();
     renderHRConfigure();
   }
+}
+
+async function hrSaveAnchors() {
+  const input = document.getElementById('hr-anchors-input');
+  const status = document.getElementById('hr-anchors-status');
+  const anchors = (input.value || '')
+    .split('\n')
+    .map(v => v.trim())
+    .filter(Boolean);
+  status.textContent = 'Saving...';
+  await hrSaveConfig({areas_requiring_update: anchors});
+  status.textContent = 'Saved ' + anchors.length + ' anchor(s).';
 }
 
 async function hrToggleSection(sectionId, enabled) {
@@ -4356,6 +4425,8 @@ function renderHRConfigure() {
   if (cadSel) cadSel.value = (cfg.cadence || {}).frequency || 'biweekly';
   const raidSel = document.getElementById('hr-raid-select');
   if (raidSel) raidSel.value = ((cfg.raid_filter || {}).minimum_priority) || 'High';
+  const anchorsEl = document.getElementById('hr-anchors-input');
+  if (anchorsEl) anchorsEl.value = (cfg.areas_requiring_update || []).join('\n');
 
   const listEl = document.getElementById('hr-sections-list');
   if (!sections.length) {
@@ -4406,12 +4477,23 @@ function renderHRHistory() {
 function renderHRReview() {
   const latest = state.hrLatest || {};
   const gated = latest.gated_fields || [];
+  const manifests = state.hrManifests || [];
+  const pendingManifests = manifests.filter(m => (m.status || 'pending') !== 'confirmed');
+  const summaryEl = document.getElementById('hr-manifest-summary');
   const el = document.getElementById('hr-review-content');
-  if (!gated.length) {
-    el.innerHTML = '<p style="color:var(--text-muted)">No fields currently requiring review.</p>';
-    return;
+  const editorEl = document.getElementById('hr-manifest-editor');
+  if (editorEl) editorEl.style.display = 'none';
+
+  if (summaryEl) {
+    summaryEl.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px">
+      <strong>Manifest review queue</strong>
+      <div style="margin-top:6px;color:var(--text-muted);font-size:13px">
+        ${pendingManifests.length ? `${pendingManifests.length} manifest(s) pending confirmation.` : 'No manifests currently pending confirmation.'}
+      </div>
+    </div>`;
   }
-  el.innerHTML = gated.map(flag => {
+
+  const gatedHtml = gated.map(flag => {
     const parts = flag.split(':');
     const type = parts[0];
     const sectionId = parts[1] || '';
@@ -4426,6 +4508,32 @@ function renderHRReview() {
       </div>
     </div>`;
   }).join('');
+
+  const manifestHtml = manifests.map(manifest => `
+    <div style="background:var(--surface);border:1px solid ${(manifest.status || 'pending') === 'confirmed' ? 'var(--border)' : 'oklch(0.85 0.1 68)'};border-radius:8px;padding:16px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+        <div>
+          <strong>${esc(manifest.anchor || manifest.manifest_id)}</strong>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px">
+            Status: ${esc(manifest.status || 'pending')} · Review queue: ${manifest.review_queue_count || 0}
+          </div>
+          ${(manifest.review_queue || []).length ? `<ul style="margin:8px 0 0 18px;color:var(--text-muted);font-size:12px">${(manifest.review_queue || []).slice(0, 3).map(item => `<li>${esc(item.item || '')} (${item.confidence ?? 'n/a'}) - ${esc(item.reason || '')}</li>`).join('')}</ul>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button onclick="hrOpenManifestEditor('${manifest.manifest_id}')"
+            style="padding:5px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:4px;cursor:pointer;font-size:12px">Review JSON</button>
+          ${(manifest.status || 'pending') !== 'confirmed' ? `<button onclick="hrConfirmManifest('${manifest.manifest_id}')"
+            style="padding:5px 12px;background:oklch(0.55 0.17 142);color:white;border:none;border-radius:4px;cursor:pointer;font-size:12px">Mark Confirmed</button>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  if (!gatedHtml && !manifestHtml) {
+    el.innerHTML = '<p style="color:var(--text-muted)">No fields or manifests currently requiring review.</p>';
+    return;
+  }
+  el.innerHTML = gatedHtml + manifestHtml;
 }
 
 async function hrApproveSection(cycleId, sectionId, approved) {
@@ -4436,6 +4544,216 @@ async function hrApproveSection(cycleId, sectionId, approved) {
   });
   state.hrLatest = null;
   await loadHealthReport();
+}
+
+async function hrOpenManifestEditor(manifestId) {
+  const res = await fetch(`/api/health-report/manifest/${manifestId}`);
+  const manifest = await res.json();
+  const editorEl = document.getElementById('hr-manifest-editor');
+  if (!editorEl) return;
+  if (manifest.error) {
+    editorEl.style.display = '';
+    editorEl.innerHTML = `<div style="color:var(--danger)">Error: ${esc(manifest.error)}</div>`;
+    return;
+  }
+  state.hrActiveManifest = manifest;
+  renderHRManifestEditor(manifestId);
+}
+
+function hrManifestListValue(values) {
+  return Array.isArray(values) ? values.join('\n') : '';
+}
+
+function hrManifestParseList(value) {
+  return String(value || '')
+    .split(/\r?\n|,/)
+    .map(v => v.trim())
+    .filter(Boolean);
+}
+
+function hrManifestDraftFromForm() {
+  const current = JSON.parse(JSON.stringify(state.hrActiveManifest || {}));
+  const resolved = current.resolved || {};
+  const delivery = resolved.delivery || {};
+  const features = delivery.features || {};
+  const bugs = delivery.bugs || {};
+
+  current.anchor = (document.getElementById('hr-mf-anchor') || {}).value || current.anchor || '';
+  current.status = (document.getElementById('hr-mf-status') || {}).value || current.status || 'pending';
+  resolved.ipp_milestones = resolved.ipp_milestones || {};
+  resolved.raid = resolved.raid || {};
+  resolved.ipp_milestones.match_on = hrManifestParseList((document.getElementById('hr-mf-ipp-match-on') || {}).value);
+  resolved.ipp_milestones.values = hrManifestParseList((document.getElementById('hr-mf-ipp-values') || {}).value);
+  resolved.raid.match_on = hrManifestParseList((document.getElementById('hr-mf-raid-match-on') || {}).value);
+  resolved.raid.values = hrManifestParseList((document.getElementById('hr-mf-raid-values') || {}).value);
+  resolved.ipp_milestones.confidence = Number((document.getElementById('hr-mf-ipp-confidence') || {}).value || resolved.ipp_milestones.confidence || 0);
+  resolved.raid.confidence = Number((document.getElementById('hr-mf-raid-confidence') || {}).value || resolved.raid.confidence || 0);
+
+  features.fix_version_in = hrManifestParseList((document.getElementById('hr-mf-features-fix-versions') || {}).value);
+  features.business_unit_in = hrManifestParseList((document.getElementById('hr-mf-features-business-units') || {}).value);
+  features.component_in = hrManifestParseList((document.getElementById('hr-mf-features-components') || {}).value);
+  bugs.fix_version_in = hrManifestParseList((document.getElementById('hr-mf-bugs-fix-versions') || {}).value);
+  bugs.business_unit_in = hrManifestParseList((document.getElementById('hr-mf-bugs-business-units') || {}).value);
+  bugs.component_in = hrManifestParseList((document.getElementById('hr-mf-bugs-components') || {}).value);
+  features.confidence = Number((document.getElementById('hr-mf-features-confidence') || {}).value || features.confidence || 0);
+  bugs.confidence = Number((document.getElementById('hr-mf-bugs-confidence') || {}).value || bugs.confidence || 0);
+
+  const queueRows = Array.from(document.querySelectorAll('[data-hr-review-row]'));
+  current.review_queue = queueRows.map(row => ({
+    item: row.querySelector('[data-hr-field="item"]').value.trim(),
+    confidence: Number(row.querySelector('[data-hr-field="confidence"]').value || 0),
+    reason: row.querySelector('[data-hr-field="reason"]').value.trim(),
+  })).filter(item => item.item || item.reason);
+
+  delivery.features = features;
+  delivery.bugs = bugs;
+  resolved.delivery = delivery;
+  current.resolved = resolved;
+  return current;
+}
+
+function renderHRManifestEditor(manifestId) {
+  const editorEl = document.getElementById('hr-manifest-editor');
+  const manifest = state.hrActiveManifest || {};
+  if (!editorEl) return;
+  const resolved = manifest.resolved || {};
+  const delivery = resolved.delivery || {};
+  const features = delivery.features || {};
+  const bugs = delivery.bugs || {};
+  const reviewQueue = manifest.review_queue || [];
+  const pretty = JSON.stringify(manifest, null, 2);
+
+  editorEl.style.display = '';
+  editorEl.innerHTML = `
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+        <strong>Editing manifest: ${esc(manifest.anchor || manifestId)}</strong>
+        <span id="hr-manifest-editor-status" style="font-size:12px;color:var(--text-muted)"></span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+        <label style="display:block"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Anchor</div><input id="hr-mf-anchor" value="${esc(manifest.anchor || '')}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"></label>
+        <label style="display:block"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Status</div><select id="hr-mf-status" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"><option value="pending" ${(manifest.status || 'pending') === 'pending' ? 'selected' : ''}>pending</option><option value="confirmed" ${(manifest.status || 'pending') === 'confirmed' ? 'selected' : ''}>confirmed</option></select></label>
+      </div>
+
+      <div style="margin-top:16px;padding:12px;border:1px solid var(--border);border-radius:8px">
+        <strong>IPP milestone scope</strong>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:10px">
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Match fields</div><textarea id="hr-mf-ipp-match-on" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue((resolved.ipp_milestones || {}).match_on))}</textarea></label>
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Values</div><textarea id="hr-mf-ipp-values" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue((resolved.ipp_milestones || {}).values))}</textarea></label>
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Confidence</div><input id="hr-mf-ipp-confidence" type="number" min="0" max="1" step="0.01" value="${esc((resolved.ipp_milestones || {}).confidence ?? '')}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"></label>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;padding:12px;border:1px solid var(--border);border-radius:8px">
+        <strong>RAID scope</strong>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:10px">
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Match fields</div><textarea id="hr-mf-raid-match-on" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue((resolved.raid || {}).match_on))}</textarea></label>
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Values</div><textarea id="hr-mf-raid-values" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue((resolved.raid || {}).values))}</textarea></label>
+          <label><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Confidence</div><input id="hr-mf-raid-confidence" type="number" min="0" max="1" step="0.01" value="${esc((resolved.raid || {}).confidence ?? '')}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"></label>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:16px">
+        <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+          <strong>Delivery features</strong>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Fix versions</div><textarea id="hr-mf-features-fix-versions" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(features.fix_version_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Business units</div><textarea id="hr-mf-features-business-units" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(features.business_unit_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Components</div><textarea id="hr-mf-features-components" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(features.component_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Confidence</div><input id="hr-mf-features-confidence" type="number" min="0" max="1" step="0.01" value="${esc(features.confidence ?? '')}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"></label>
+        </div>
+        <div style="padding:12px;border:1px solid var(--border);border-radius:8px">
+          <strong>Delivery bugs</strong>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Fix versions</div><textarea id="hr-mf-bugs-fix-versions" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(bugs.fix_version_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Business units</div><textarea id="hr-mf-bugs-business-units" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(bugs.business_unit_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Components</div><textarea id="hr-mf-bugs-components" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">${esc(hrManifestListValue(bugs.component_in))}</textarea></label>
+          <label style="display:block;margin-top:10px"><div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Confidence</div><input id="hr-mf-bugs-confidence" type="number" min="0" max="1" step="0.01" value="${esc(bugs.confidence ?? '')}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)"></label>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;padding:12px;border:1px solid var(--border);border-radius:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <strong>Review queue</strong>
+          <button class="pi-btn-secondary" onclick="hrAddManifestReviewItem()">Add review item</button>
+        </div>
+        <div id="hr-mf-review-rows" style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+          ${reviewQueue.length ? reviewQueue.map((item, idx) => `
+            <div data-hr-review-row="${idx}" style="display:grid;grid-template-columns:minmax(160px,1.2fr) 110px minmax(220px,2fr) auto;gap:8px;align-items:start">
+              <input data-hr-field="item" value="${esc(item.item || '')}" placeholder="Item" style="padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">
+              <input data-hr-field="confidence" type="number" min="0" max="1" step="0.01" value="${esc(item.confidence ?? '')}" placeholder="0.00" style="padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">
+              <input data-hr-field="reason" value="${esc(item.reason || '')}" placeholder="Reason" style="padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text)">
+              <button class="pi-btn-secondary" onclick="hrRemoveManifestReviewItem(${idx})">Remove</button>
+            </div>
+          `).join('') : '<div style="color:var(--text-muted);font-size:13px">No review items.</div>'}
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+        <button class="pi-btn-secondary" onclick="hrSaveManifest('${manifestId}', false)">Save draft</button>
+        <button class="pi-btn-primary" onclick="hrSaveManifest('${manifestId}', true)">Save and confirm</button>
+      </div>
+
+      <details style="margin-top:16px">
+        <summary style="cursor:pointer;color:var(--text-muted)">Advanced JSON preview</summary>
+        <pre style="margin-top:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px;overflow:auto;white-space:pre-wrap">${esc(pretty)}</pre>
+      </details>
+    </div>
+  `;
+}
+
+function hrAddManifestReviewItem() {
+  state.hrActiveManifest = hrManifestDraftFromForm();
+  state.hrActiveManifest.review_queue = state.hrActiveManifest.review_queue || [];
+  state.hrActiveManifest.review_queue.push({item:'', confidence:0, reason:''});
+  renderHRManifestEditor(state.hrActiveManifest.manifest_id || '');
+}
+
+function hrRemoveManifestReviewItem(index) {
+  state.hrActiveManifest = hrManifestDraftFromForm();
+  state.hrActiveManifest.review_queue = (state.hrActiveManifest.review_queue || []).filter((_, idx) => idx !== index);
+  renderHRManifestEditor(state.hrActiveManifest.manifest_id || '');
+}
+
+async function hrSaveManifest(manifestId, confirmAfterSave) {
+  const statusEl = document.getElementById('hr-manifest-editor-status');
+  let payload = hrManifestDraftFromForm();
+  if (confirmAfterSave) {
+    payload.status = 'confirmed';
+    payload.review_queue = [];
+  }
+  state.hrActiveManifest = payload;
+  if (statusEl) statusEl.textContent = 'Saving...';
+  const res = await fetch(`/api/health-report/manifest/${manifestId}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data.error) {
+    if (statusEl) statusEl.textContent = 'Error: ' + data.error;
+    return;
+  }
+  state.hrActiveManifest = data;
+  if (statusEl) statusEl.textContent = confirmAfterSave ? 'Confirmed.' : 'Saved.';
+  state.hrManifests = null;
+  await loadHealthReport();
+  renderHRManifestEditor(manifestId);
+}
+
+async function hrConfirmManifest(manifestId) {
+  const res = await fetch(`/api/health-report/manifest/${manifestId}`);
+  const manifest = await res.json();
+  if (manifest.error) return;
+  manifest.status = 'confirmed';
+  manifest.review_queue = [];
+  await fetch(`/api/health-report/manifest/${manifestId}`, {
+    method:'PUT',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(manifest)
+  });
+  state.hrActiveManifest = manifest;
+  state.hrManifests = null;
+  await loadHealthReport();
+  renderHRManifestEditor(manifestId);
 }
 
 function renderSidebarReleases() {
@@ -4875,8 +5193,39 @@ async function refreshHygieneBadge() {
   } catch (e) { /* non-fatal — badge just stays hidden */ }
 }
 
+// ── RAID Hygiene view ──────────────────────────────────────────────────────────
+const raidHygiene = { actionPriorityFilter: '', cohortFilter: '', queueFilter: '', statusFilter: '' };
+
+async function refreshRaidHygieneBadge() {
+  try {
+    const s = await get('/api/raid-hygiene/summary');
+    const nb = document.getElementById('nb-raid-hygiene');
+    if (nb) {
+      const apc = s.action_priority_counts || {};
+      const urgent = (apc.CRITICAL || 0) + (apc.HIGH || 0);
+      if (urgent > 0) { nb.textContent = urgent; nb.style.display = ''; }
+      else { nb.style.display = 'none'; }
+    }
+  } catch (e) { /* non-fatal — badge just stays hidden */ }
+}
+
 // ── Meeting Minutes ────────────────────────────────────────────────────────────
-const minutesState = { tab: 'timeline', typeFilter: '', themeFilter: '', searchQuery: '', ownerFilter: '', statusFilter: 'open', expandThemes: false };
+const minutesState = {
+  tab: 'timeline',
+  typeFilter: '',
+  themeFilter: '',
+  searchQuery: '',
+  actionSearchQuery: '',
+  patternSearchQuery: '',
+  ownerFilter: '',
+  statusFilter: 'open',
+  expandThemes: false,
+  seriesFilter: '',
+  timelineSort: 'date_desc',
+  actionSort: 'last_seen_desc',
+  patternSort: 'severity_desc',
+  recapRange: 'this_week'
+};
 
 async function refreshMinutesBadge() {
   try {
@@ -4919,6 +5268,21 @@ function minutesTab(tab) {
     b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('#minutes-tab-panels .tab-panel').forEach(p =>
     p.classList.toggle('active', p.id === 'mm-tab-' + tab));
+  if (tab === 'recaps' && !state.minutesRecapLoading && !(state.minutesRecaps || {})[minutesState.recapRange]) {
+    loadMinutesRecap(false);
+  }
+}
+
+function updateTopbarContext(route) {
+  const chip = document.getElementById('verdict-chip');
+  if (!chip) return;
+  if (route === 'minutes') {
+    chip.style.display = 'none';
+    return;
+  }
+  if (chip.dataset.statusVisible === 'true') {
+    chip.style.display = '';
+  }
 }
 
 function mmTypeBadge(type) {
@@ -4947,6 +5311,86 @@ function mmSevBadge(sev) {
   return `<span class="badge ${cls}">${esc(sev||'INFO')}</span>`;
 }
 
+function mmFilterSeries(series) {
+  minutesState.seriesFilter = minutesState.seriesFilter === series ? '' : series;
+  renderMinutes();
+}
+
+function mmCompareText(a, b) {
+  return String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
+}
+
+function mmPriorityRank(prio) {
+  return ({ High: 3, Medium: 2, Low: 1 }[prio] || 0);
+}
+
+function mmSeverityRank(sev) {
+  return ({ HIGH: 3, MEDIUM: 2, INFO: 1 }[sev] || 0);
+}
+
+function sortMinutesSessions(items) {
+  const sorted = [...items];
+  switch (minutesState.timelineSort) {
+    case 'date_asc': sorted.sort((a, b) => mmCompareText(a.session_date, b.session_date)); break;
+    case 'title_asc': sorted.sort((a, b) => mmCompareText(a.session_title, b.session_title)); break;
+    case 'type_asc': sorted.sort((a, b) => mmCompareText(a.meeting_type, b.meeting_type)); break;
+    case 'actions_desc': sorted.sort((a, b) => (b.action_count || 0) - (a.action_count || 0) || mmCompareText(b.session_date, a.session_date)); break;
+    case 'attendees_desc': sorted.sort((a, b) => (b.attendee_count || 0) - (a.attendee_count || 0) || mmCompareText(b.session_date, a.session_date)); break;
+    case 'series_desc': sorted.sort((a, b) => (b.series_count || 0) - (a.series_count || 0) || mmCompareText(a.series_key, b.series_key)); break;
+    default: sorted.sort((a, b) => mmCompareText(b.session_date, a.session_date)); break;
+  }
+  return sorted;
+}
+
+function sortMinutesActions(items) {
+  const sorted = [...items];
+  switch (minutesState.actionSort) {
+    case 'first_seen_desc': sorted.sort((a, b) => mmCompareText(b.first_seen_date, a.first_seen_date)); break;
+    case 'owner_asc': sorted.sort((a, b) => mmCompareText(a.owner, b.owner) || mmCompareText(a.description, b.description)); break;
+    case 'priority_desc': sorted.sort((a, b) => mmPriorityRank(b.inferred_priority) - mmPriorityRank(a.inferred_priority) || (b.recurrence_count || 0) - (a.recurrence_count || 0)); break;
+    case 'recurrence_desc': sorted.sort((a, b) => (b.recurrence_count || 0) - (a.recurrence_count || 0) || mmPriorityRank(b.inferred_priority) - mmPriorityRank(a.inferred_priority)); break;
+    case 'session_date_desc': sorted.sort((a, b) => mmCompareText(b.session_date, a.session_date)); break;
+    default: sorted.sort((a, b) => mmCompareText(b.last_seen_date, a.last_seen_date)); break;
+  }
+  return sorted;
+}
+
+function sortMinutesPatterns(items) {
+  const sorted = [...items];
+  switch (minutesState.patternSort) {
+    case 'occurrences_desc': sorted.sort((a, b) => (b.occurrence_count || 0) - (a.occurrence_count || 0) || mmSeverityRank(b.severity) - mmSeverityRank(a.severity)); break;
+    case 'sessions_desc': sorted.sort((a, b) => ((b.affected_sessions || []).length) - ((a.affected_sessions || []).length) || (b.occurrence_count || 0) - (a.occurrence_count || 0)); break;
+    case 'label_asc': sorted.sort((a, b) => mmCompareText(a.pattern_label, b.pattern_label)); break;
+    case 'type_asc': sorted.sort((a, b) => mmCompareText(a.pattern_type, b.pattern_type) || (b.occurrence_count || 0) - (a.occurrence_count || 0)); break;
+    default: sorted.sort((a, b) => mmSeverityRank(b.severity) - mmSeverityRank(a.severity) || (b.occurrence_count || 0) - (a.occurrence_count || 0)); break;
+  }
+  return sorted;
+}
+
+async function loadMinutesRecap(force) {
+  const range = minutesState.recapRange;
+  if (!force && state.minutesRecaps && state.minutesRecaps[range]) {
+    renderMinutes();
+    return;
+  }
+  state.minutesRecapLoading = true;
+  state.minutesRecapError = '';
+  renderMinutes();
+  try {
+    const recap = await get('/api/minutes/recap?range=' + encodeURIComponent(range));
+    if (recap && recap.error) {
+      state.minutesRecapError = recap.error;
+    } else {
+      state.minutesRecaps[range] = recap || {};
+    }
+  } catch (e) {
+    state.minutesRecapError = 'Could not generate the executive recap.';
+  } finally {
+    state.minutesRecapLoading = false;
+    renderMinutes();
+  }
+}
+
 function renderMinutes() {
   const container = document.getElementById('minutes-content');
   if (!container) return;
@@ -4956,6 +5400,8 @@ function renderMinutes() {
   const patterns = state.minutesPatterns || [];
 
   const types = [...new Set(sessions.map(s => s.meeting_type).filter(Boolean))];
+  const recurringSeries = [...new Set(sessions.filter(s => (s.series_count || 0) > 1).map(s => s.series_key).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
 
   // KPI strip
   let html = `<div class="grid-4" style="margin-bottom:20px">
@@ -4970,14 +5416,14 @@ function renderMinutes() {
       <div class="kpi-sub">Across all sessions</div>
     </div>
     <div class="kpi-tile" style="border-left:3px solid ${summary.high_patterns > 0 ? 'var(--red)' : 'var(--green)'}">
-      <div class="kpi-label">HIGH Patterns</div>
+      <div class="kpi-label">Priority Patterns</div>
       <div class="kpi-value ${summary.high_patterns > 0 ? 'kpi-red' : 'kpi-green'}">${summary.high_patterns ?? '—'}</div>
-      <div class="kpi-sub">Recurring items needing action</div>
+      <div class="kpi-sub">Medium and high-signal patterns</div>
     </div>
     <div class="kpi-tile" style="border-left:3px solid var(--text-m)">
       <div class="kpi-label">Top Theme</div>
       <div class="kpi-value" style="font-size:13px;font-weight:700">${summary.top_theme ? esc(summary.top_theme).substring(0,28) : '—'}</div>
-      <div class="kpi-sub">Most frequent meeting theme</div>
+      <div class="kpi-sub">${summary.top_theme_count ? `${summary.top_theme_count} session(s)` : 'Most frequent meeting theme'}</div>
     </div>
   </div>`;
 
@@ -4986,6 +5432,7 @@ function renderMinutes() {
     <button class="tab-btn ${minutesState.tab==='timeline'?'active':''}" data-tab="timeline" onclick="minutesTab('timeline')">Session Timeline</button>
     <button class="tab-btn ${minutesState.tab==='actions'?'active':''}" data-tab="actions" onclick="minutesTab('actions')">Action Item Tracker</button>
     <button class="tab-btn ${minutesState.tab==='patterns'?'active':''}" data-tab="patterns" onclick="minutesTab('patterns')">Patterns &amp; Intelligence</button>
+    <button class="tab-btn ${minutesState.tab==='recaps'?'active':''}" data-tab="recaps" onclick="minutesTab('recaps')">Executive Recaps</button>
   </div>`;
 
   // Tab panels wrapper
@@ -4995,6 +5442,7 @@ function renderMinutes() {
   let filtered = sessions
     .filter(s => !minutesState.typeFilter || s.meeting_type === minutesState.typeFilter)
     .filter(s => !minutesState.themeFilter || (s.ai_themes||[]).includes(minutesState.themeFilter))
+    .filter(s => !minutesState.seriesFilter || s.series_key === minutesState.seriesFilter)
     .filter(s => {
       if (!minutesState.searchQuery) return true;
       const q = minutesState.searchQuery.toLowerCase();
@@ -5003,19 +5451,32 @@ function renderMinutes() {
           || (s.ai_themes||[]).some(t => t.toLowerCase().includes(q))
           || (s.meeting_type||'').toLowerCase().includes(q);
     });
+  filtered = sortMinutesSessions(filtered);
   // Collect unique themes sorted by session frequency (most common first)
   const _themeCounts = {};
   sessions.forEach(s => (s.ai_themes||[]).forEach(t => { _themeCounts[t] = (_themeCounts[t]||0) + 1; }));
-  const allThemes = Object.keys(_themeCounts).sort((a,b) => _themeCounts[b] - _themeCounts[a]);
+  const THEME_MIN_FREQUENCY = 2;
+  const allThemes = Object.keys(_themeCounts)
+    .filter(t => _themeCounts[t] >= THEME_MIN_FREQUENCY)
+    .sort((a,b) => _themeCounts[b] - _themeCounts[a]);
   const THEME_LIMIT = 10;
   let t1 = `<div class="tab-panel ${minutesState.tab==='timeline'?'active':''}" id="mm-tab-timeline">`;
-
-  // Search box
-  t1 += `<div style="margin-bottom:14px">
+  t1 += `<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px">
     <input type="text" id="mm-search-input" placeholder="Search sessions, themes, summaries…"
       value="${esc(minutesState.searchQuery)}"
       oninput="minutesState.searchQuery=this.value;renderMinutes()"
-      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+      style="flex:1 1 380px;min-width:260px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+    <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px;white-space:nowrap">Sort
+      <select onchange="minutesState.timelineSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+        <option value="date_desc" ${minutesState.timelineSort==='date_desc'?'selected':''}>Newest first</option>
+        <option value="date_asc" ${minutesState.timelineSort==='date_asc'?'selected':''}>Oldest first</option>
+        <option value="title_asc" ${minutesState.timelineSort==='title_asc'?'selected':''}>Session title</option>
+        <option value="type_asc" ${minutesState.timelineSort==='type_asc'?'selected':''}>Meeting type</option>
+        <option value="actions_desc" ${minutesState.timelineSort==='actions_desc'?'selected':''}>Most actions</option>
+        <option value="attendees_desc" ${minutesState.timelineSort==='attendees_desc'?'selected':''}>Most attendees</option>
+        <option value="series_desc" ${minutesState.timelineSort==='series_desc'?'selected':''}>Recurring series</option>
+      </select>
+    </label>
   </div>`;
 
   // Type filter chips
@@ -5027,6 +5488,20 @@ function renderMinutes() {
       onclick="mmFilterType('${esc(type).replace(/'/g,"\\'")}')">${esc(type)} (${cnt})</button>`;
   }
   t1 += `</div>`;
+
+  if (recurringSeries.length) {
+    t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center">
+      <span style="font-size:11px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.04em">Series</span>`;
+    if (minutesState.seriesFilter) {
+      t1 += `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px" onclick="minutesState.seriesFilter='';renderMinutes()">&#x2715; Clear</button>`;
+    }
+    for (const series of recurringSeries) {
+      const count = sessions.filter(s => s.series_key === series).length;
+      t1 += `<button class="btn ${minutesState.seriesFilter===series?'btn-primary':'btn-secondary'}" style="font-size:11px"
+        onclick="mmFilterSeries('${esc(series).replace(/'/g,"\\'")}')">${esc(series)} (${count})</button>`;
+    }
+    t1 += `</div>`;
+  }
 
   // AI theme filter chips — top N by frequency, expandable
   if (allThemes.length) {
@@ -5058,10 +5533,20 @@ function renderMinutes() {
   } else {
     t1 += `<div class="card"><div class="card-body" style="padding:0">`;
     for (const s of filtered) {
+      const previewTakeaway = (s.takeaway_preview && s.takeaway_preview.length) ? s.takeaway_preview[0] : '';
+      const previewAction = (s.action_preview && s.action_preview.length) ? s.action_preview[0] : '';
+      const detailBits = [];
+      if (previewTakeaway) detailBits.push(`<div class="mm-session-excerpt"><strong style="color:var(--text)">Takeaway:</strong> ${esc(previewTakeaway)}</div>`);
+      else if (s.brief_excerpt) detailBits.push(`<div class="mm-session-excerpt">${esc(s.brief_excerpt)}</div>`);
+      if (previewAction) detailBits.push(`<div class="mm-session-preview-row"><span class="mm-session-preview-chip">Action: ${esc(previewAction)}</span></div>`);
+      if (s.series_key && s.series_count > 1) detailBits.unshift(`<div class="mm-session-preview-row"><span class="mm-session-preview-chip">Series: ${esc(s.series_key)} (${s.series_count})</span></div>`);
       t1 += `<div class="mm-session-row" onclick="openSessionDetail('${esc(s.id)}')">
         <span class="mm-session-date">${esc(s.session_date||'—')}</span>
         ${mmTypeBadge(s.meeting_type)}
-        <span class="mm-session-title" title="${esc(s.session_title||'')}">${esc(s.session_title || (s.session_date ? 'Meeting ' + s.session_date : 'Untitled'))}${(s.ai_themes && s.ai_themes.length) ? `<span class="mm-themes-preview">${s.ai_themes.slice(0,2).map(t => `<span class="mm-theme-chip${minutesState.themeFilter===t?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(t)}">${esc(t)}</span>`).join('')}</span>` : ''}</span>
+        <div class="mm-session-main">
+          <span class="mm-session-title" title="${esc(s.session_title||'')}">${esc(s.session_title || (s.session_date ? 'Meeting ' + s.session_date : 'Untitled'))}${(s.ai_themes && s.ai_themes.length) ? `<span class="mm-themes-preview">${s.ai_themes.slice(0,2).map(t => `<span class="mm-theme-chip${minutesState.themeFilter===t?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(t)}">${esc(t)}</span>`).join('')}</span>` : ''}</span>
+          ${detailBits.join('')}
+        </div>
         <span class="mm-session-count" title="Attendees">${s.attendee_count ?? '—'} att.</span>
         <span class="mm-session-count" title="Action items">${s.action_count ?? 0} act.</span>
       </div>`;
@@ -5073,6 +5558,13 @@ function renderMinutes() {
   // ── Tab 2: Action Item Tracker ──
   let t2 = `<div class="tab-panel ${minutesState.tab==='actions'?'active':''}" id="mm-tab-actions">`;
 
+  t2 += `<div style="margin-bottom:14px">
+    <input type="text" id="mm-actions-search-input" placeholder="Search owners, descriptions, Jira keys, or session titles…"
+      value="${esc(minutesState.actionSearchQuery)}"
+      oninput="minutesState.actionSearchQuery=this.value;renderMinutes()"
+      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+  </div>`;
+
   // Status filter chips
   t2 += `<div style="display:flex;gap:8px;margin-bottom:16px">`;
   for (const s of ['open','carried','closed','']) {
@@ -5083,7 +5575,21 @@ function renderMinutes() {
   }
   t2 += `</div>`;
 
-  const filteredActions = actions.filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter);
+  const filteredActions = actions
+    .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
+    .filter(a => {
+      if (!minutesState.actionSearchQuery) return true;
+      const q = minutesState.actionSearchQuery.toLowerCase();
+      return [
+        a.owner,
+        a.description,
+        a.linked_jira_key,
+        a.session_title,
+        a.session_date,
+        a.inferred_priority,
+      ].some(v => (v || '').toLowerCase().includes(q));
+    });
+  const sortedActions = sortMinutesActions(filteredActions);
   if (!filteredActions.length) {
     t2 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No action items found.</div></div>`;
   } else {
@@ -5093,10 +5599,22 @@ function renderMinutes() {
           <th>Owner</th><th>Description</th><th>Priority</th>
           <th>First Seen</th><th>Last Seen</th><th>Recurrence</th><th>JIRA</th>
         </tr></thead><tbody>`;
-    for (const a of filteredActions) {
+    t2 += `<div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 14px 0;flex-wrap:wrap">
+      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
+        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
+          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
+          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
+          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
+          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
+          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
+        </select>
+      </label>
+    </div>`;
+    for (const a of sortedActions) {
       t2 += `<tr>
         <td style="font-size:11px;white-space:nowrap">${esc(a.owner||'—')}</td>
-        <td style="max-width:320px"><span class="mm-session-excerpt">${esc(a.description||'')}</span></td>
+        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(a.description||'')}</span></td>
         <td>${mmPrioBadge(a.inferred_priority)}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
@@ -5110,11 +5628,44 @@ function renderMinutes() {
 
   // ── Tab 3: Patterns & Intelligence ──
   let t3 = `<div class="tab-panel ${minutesState.tab==='patterns'?'active':''}" id="mm-tab-patterns">`;
-  if (!patterns.length) {
+  t3 += `<div style="margin-bottom:14px">
+    <input type="text" id="mm-patterns-search-input" placeholder="Search patterns, owners, summaries, or session names…"
+      value="${esc(minutesState.patternSearchQuery)}"
+      oninput="minutesState.patternSearchQuery=this.value;renderMinutes()"
+      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+  </div>`;
+  const filteredPatterns = patterns.filter(p => {
+    if (!minutesState.patternSearchQuery) return true;
+    const q = minutesState.patternSearchQuery.toLowerCase();
+    const sessionsText = (p.affected_session_details || []).map(s => `${s.session_date || ''} ${s.session_title || ''}`).join(' ');
+    const ownersText = (p.affected_owners || []).join(' ');
+    return [
+      p.pattern_label,
+      p.pattern_type,
+      p.summary_text,
+      ownersText,
+      sessionsText,
+      p.severity,
+    ].some(v => (v || '').toLowerCase().includes(q));
+  });
+  const sortedPatterns = sortMinutesPatterns(filteredPatterns);
+  t3 += `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 14px;flex-wrap:wrap">
+    <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
+      <select onchange="minutesState.patternSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+        <option value="severity_desc" ${minutesState.patternSort==='severity_desc'?'selected':''}>Severity</option>
+        <option value="occurrences_desc" ${minutesState.patternSort==='occurrences_desc'?'selected':''}>Occurrences</option>
+        <option value="sessions_desc" ${minutesState.patternSort==='sessions_desc'?'selected':''}>Session count</option>
+        <option value="label_asc" ${minutesState.patternSort==='label_asc'?'selected':''}>Pattern label</option>
+        <option value="type_asc" ${minutesState.patternSort==='type_asc'?'selected':''}>Pattern type</option>
+      </select>
+    </label>
+  </div>`;
+  if (!sortedPatterns.length) {
     t3 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No patterns detected yet. Run the brief pipeline with at least 3 sessions ingested.</div></div>`;
   } else {
-    for (const p of patterns) {
+    for (const p of sortedPatterns) {
       const owners = (p.affected_owners||[]).filter(Boolean).map(o => `<span class="mm-chip">${esc(o)}</span>`).join('');
+      const sessions = (p.affected_session_details||[]).filter(Boolean).map(s => `<span class="mm-chip">${esc((s.session_date ? s.session_date + ' · ' : '') + (s.session_title || 'Session'))}</span>`).join('');
       t3 += `<div class="card" style="margin-bottom:12px">
         <div class="card-hdr">
           ${mmSevBadge(p.severity)}
@@ -5124,13 +5675,57 @@ function renderMinutes() {
         <div class="card-body">
           ${p.summary_text ? `<p style="font-size:13px;color:var(--text);margin:0 0 10px">${esc(p.summary_text)}</p>` : ''}
           ${owners ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${owners}</div>` : ''}
+          ${sessions ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:${owners ? '8px' : '0'}">${sessions}</div>` : ''}
         </div>
       </div>`;
     }
   }
   t3 += `</div>`;
 
-  html += t1 + t2 + t3 + `</div>`; // close minutes-tab-panels
+  // ── Tab 4: Executive Recaps ──
+  const recap = (state.minutesRecaps || {})[minutesState.recapRange];
+  let t4 = `<div class="tab-panel ${minutesState.tab==='recaps'?'active':''}" id="mm-tab-recaps">`;
+  t4 += `<div class="card"><div class="card-body">
+    <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div>
+        <div style="font-size:16px;font-weight:700;color:var(--text)">Executive Recaps</div>
+        <div style="font-size:12px;color:var(--text-m);margin-top:4px">Generate a business-level recap across a selected meeting window.</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select onchange="minutesState.recapRange=this.value;renderMinutes();if(!(state.minutesRecaps||{})[this.value]) loadMinutesRecap(false)" style="padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+          <option value="today" ${minutesState.recapRange==='today'?'selected':''}>Today</option>
+          <option value="yesterday" ${minutesState.recapRange==='yesterday'?'selected':''}>Yesterday</option>
+          <option value="this_week" ${minutesState.recapRange==='this_week'?'selected':''}>This Week</option>
+          <option value="last_7_days" ${minutesState.recapRange==='last_7_days'?'selected':''}>Last 7 Days</option>
+          <option value="last_30_days" ${minutesState.recapRange==='last_30_days'?'selected':''}>Last 30 Days</option>
+          <option value="all" ${minutesState.recapRange==='all'?'selected':''}>All Available</option>
+        </select>
+        <button class="btn btn-primary" onclick="loadMinutesRecap(true)" ${state.minutesRecapLoading?'disabled':''}>${state.minutesRecapLoading ? 'Generating…' : 'Generate Recap'}</button>
+      </div>
+    </div>
+    ${state.minutesRecapError ? `<div style="margin-top:14px;padding:12px 14px;border-radius:var(--pi-r-md);background:rgba(239,68,68,0.08);color:var(--red)">${esc(state.minutesRecapError)}</div>` : ''}
+    ${!state.minutesRecapLoading && !state.minutesRecapError && !recap ? `<div style="margin-top:14px;color:var(--text-m)">Choose a time window to generate an executive recap.</div>` : ''}
+    ${recap ? `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px">
+        <div class="kpi-tile"><div class="kpi-label">Sessions</div><div class="kpi-value">${recap.session_count ?? '—'}</div><div class="kpi-sub">${esc(recap.range_label || '')}</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Open Actions</div><div class="kpi-value">${recap.open_action_count ?? '—'}</div><div class="kpi-sub">Pending follow-through</div></div>
+        <div class="kpi-tile"><div class="kpi-label">High Priority</div><div class="kpi-value">${recap.high_priority_action_count ?? '—'}</div><div class="kpi-sub">High-signal pending items</div></div>
+        <div class="kpi-tile"><div class="kpi-label">Recurring Series</div><div class="kpi-value">${(recap.recurring_meetings || []).length}</div><div class="kpi-sub">Active rhythms represented</div></div>
+      </div>
+      <div style="margin-top:18px">
+        <div class="mm-section-label">${esc(recap.title || 'Executive Recap')}</div>
+        ${recap.overview ? `<div class="mm-brief-box">${esc(recap.overview)}</div>` : ''}
+        ${recap.impact ? `<div class="mm-section-label">Impact</div><div class="mm-brief-box">${esc(recap.impact)}</div>` : ''}
+        ${(recap.pending_items || []).length ? `<div class="mm-section-label">Priority Follow-Ups</div><ul style="margin:0;padding-left:18px">${recap.pending_items.map(item => `<li style="font-size:12.5px;line-height:1.6">${esc(item)}</li>`).join('')}</ul>` : ''}
+        ${recap.conversation_effectiveness ? `<div class="mm-section-label">Meeting Effectiveness</div><div class="mm-brief-box">${esc(recap.conversation_effectiveness)}</div>` : ''}
+        ${(recap.notable_meetings || []).length ? `<div class="mm-section-label">Notable Conversations</div><ul style="margin:0;padding-left:18px">${recap.notable_meetings.map(item => `<li style="font-size:12.5px;line-height:1.6">${esc(item)}</li>`).join('')}</ul>` : ''}
+        ${(recap.recurring_meetings || []).length ? `<div class="mm-section-label">Recurring Meeting Series</div><div style="display:flex;flex-wrap:wrap;gap:6px">${recap.recurring_meetings.slice(0,8).map(item => `<span class="mm-chip">${esc(item.series_key + ' (' + item.session_count + ')')}</span>`).join('')}</div>` : ''}
+        <div style="margin-top:12px;font-size:11px;color:var(--text-m)">Generated ${esc(recap.generated_at || '')}</div>
+      </div>` : ''}
+  </div></div>`;
+  t4 += `</div>`;
+
+  html += t1 + t2 + t3 + t4 + `</div>`; // close minutes-tab-panels
 
   container.innerHTML = html;
 
@@ -5206,7 +5801,7 @@ async function openSessionDetail(sessionId) {
       <div class="mm-detail-header">
         <div>
           <div class="mm-detail-title">${esc(session.session_title || (session.session_date ? 'Meeting ' + session.session_date : 'Untitled'))}</div>
-          <div style="font-size:12px;color:var(--text-m);margin-top:4px">${esc(session.session_date||'')} · ${mmTypeBadge(session.meeting_type)}</div>
+          <div style="font-size:12px;color:var(--text-m);margin-top:4px">${esc(session.session_date||'')} · ${mmTypeBadge(session.meeting_type)}${session.series_key && session.series_count > 1 ? ` <span class="mm-chip">Series: ${esc(session.series_key)} (${session.series_count})</span>` : ''}</div>
         </div>
         <button class="mm-detail-close" onclick="document.getElementById('mm-detail-overlay').remove()">✕</button>
       </div>
@@ -5224,7 +5819,7 @@ async function openSessionDetail(sessionId) {
         <div>${attendees}</div>` : ''}
 
       ${takeaways ? `
-        <div class="mm-section-label">Key Takeaways</div>
+        <div class="mm-section-label">Key Takeaways${session.takeaways_source === 'derived_brief' ? ' (from session brief)' : ''}</div>
         <ul style="margin:0;padding-left:18px">${takeaways}</ul>` : ''}
 
       ${decisions ? `
@@ -5409,6 +6004,417 @@ async function hygieneCopyPackage(owner, btnEl) {
   } catch (e) {
     alert('Could not build/copy package: ' + e.message);
   }
+}
+
+// ── RAID Hygiene Console ───────────────────────────────────────────────────────
+// Detection (findings/trends) is deterministic/batch, computed offline by
+// JIRA/scripts/raid_hygiene.py. Routing status here is a human judgment call
+// (pending/acknowledged/exception_reserved/routed/resolved — see
+// platform_server.py's _RAID_HYGIENE_ALLOWED_DECISION_STATUSES) and the
+// consolidated package below is copy-ready text only: nothing is ever
+// auto-sent or auto-routed to Jira from this console.
+
+async function loadRaidHygiene(force) {
+  if (force || !state.raidHygieneSummary) {
+    state.raidHygieneLoading = true;
+    state.raidHygieneError = '';
+    renderRaidHygiene();
+    try {
+      const [summary, findings, trends, pkg] = await Promise.all([
+        get('/api/raid-hygiene/summary'),
+        get('/api/raid-hygiene/findings'),
+        get('/api/raid-hygiene/trends?days=30'),
+        get('/api/raid-hygiene/package'),
+      ]);
+      state.raidHygieneSummary = summary || {};
+      state.raidHygieneFindings = Array.isArray(findings) ? findings : [];
+      state.raidHygieneTrends = (trends && Array.isArray(trends.days)) ? trends : { as_of: null, days: [] };
+      state.raidHygienePackage = (pkg && Array.isArray(pkg.groups))
+        ? pkg : { item_count: 0, queue_count: 0, groups: [], package_text: '' };
+    } catch (e) {
+      state.raidHygieneSummary = {};
+      state.raidHygieneFindings = [];
+      state.raidHygieneTrends = { as_of: null, days: [] };
+      state.raidHygienePackage = { item_count: 0, queue_count: 0, groups: [], package_text: '' };
+      state.raidHygieneError = 'Could not load RAID Hygiene data. Make sure the RAID hygiene pipeline has run at least once.';
+    } finally {
+      state.raidHygieneLoading = false;
+    }
+  }
+  renderRaidHygiene();
+  refreshRaidHygieneBadge();
+}
+
+function raidActionPriorityBadge(ap) {
+  const cls = (ap === 'CRITICAL' || ap === 'HIGH') ? 'badge-red' : ap === 'MEDIUM' ? 'badge-amber' : 'badge-grey';
+  return `<span class="badge ${cls}">${esc(ap || '—')}</span>`;
+}
+
+function raidRoutingStatusPill(status) {
+  const cls = status === 'acknowledged'        ? 'sp-progress'
+            : status === 'exception_reserved'  ? 'sp-review'
+            : (status === 'routed' || status === 'resolved') ? 'sp-done'
+            : 'sp-backlog';
+  const label = status === 'exception_reserved' ? 'exception held' : (status || 'pending');
+  return `<span class="status-pill ${cls}" style="font-size:10px">${esc(label)}</span>`;
+}
+
+function raidPackageTextForGroups(groups) {
+  const lines = ['RAID Hygiene Package', ''];
+  for (const g of (groups || [])) {
+    lines.push(`## Queue: ${g.queue}`);
+    for (const a of (g.assignees || [])) {
+      lines.push(`### ${a.assignee}`);
+      for (const it of (a.items || [])) {
+        lines.push(`- ${it.issue_key} [${it.action_priority || 'n/a'}]: ${it.reason}`);
+        if (it.pov_text) lines.push(`  POV (please validate): ${it.pov_text}`);
+      }
+    }
+    lines.push('');
+  }
+  return lines.join('\n').trim();
+}
+
+function renderRaidHygiene() {
+  const container = document.getElementById('raid-hygiene-content');
+  if (!container) return;
+
+  // ── Loading state ──
+  if (state.raidHygieneLoading) {
+    container.innerHTML = `<div class="grid-4" style="margin-bottom:20px">
+      <div class="skeleton" style="height:80px"></div>
+      <div class="skeleton" style="height:80px"></div>
+      <div class="skeleton" style="height:80px"></div>
+      <div class="skeleton" style="height:80px"></div>
+    </div>
+    <div class="skeleton" style="height:280px"></div>`;
+    return;
+  }
+
+  // ── Error state ──
+  if (state.raidHygieneError) {
+    container.innerHTML = `<div class="empty">
+      <div class="empty-icon">⚠</div>
+      <div class="empty-text">${esc(state.raidHygieneError)}</div>
+      <button class="btn btn-secondary" style="margin-top:12px" onclick="loadRaidHygiene(true)">Retry</button>
+    </div>`;
+    return;
+  }
+
+  const summary = state.raidHygieneSummary || {};
+  const all     = state.raidHygieneFindings || [];
+  const trends  = state.raidHygieneTrends || { as_of: null, days: [] };
+  const pkg     = state.raidHygienePackage || { item_count: 0, queue_count: 0, groups: [] };
+  const apc     = summary.action_priority_counts || {};
+  const freshness = summary.data_freshness || { status: 'unavailable' };
+
+  // ── Empty state (pipeline never run) ──
+  if (!summary.latest_snapshot_date && !all.length) {
+    container.innerHTML = `<div class="empty">
+      <div class="empty-icon">🛡</div>
+      <div class="empty-text">No RAID hygiene data yet.<br>Run the RAID hygiene pipeline at least once to populate this console.</div>
+      <button class="btn btn-secondary" style="margin-top:12px" onclick="loadRaidHygiene(true)">Refresh</button>
+    </div>`;
+    return;
+  }
+
+  const complianceRate = summary.clean_eligible_count > 0
+    ? Math.round((summary.clean_compliant_count / summary.clean_eligible_count) * 100)
+    : null;
+  const freshLabel = {
+    current: 'Current', data_freshness_exception: 'Stale source', unavailable: 'Unavailable',
+  }[freshness.status] || (freshness.status || 'Unavailable');
+  const freshColor = freshness.status === 'current' ? 'var(--green)'
+                    : freshness.status === 'data_freshness_exception' ? 'var(--red)' : 'var(--text-m)';
+
+  // KPI strip
+  let html = `<div class="grid-4" style="margin-bottom:20px">
+    <div class="kpi-tile" style="border-left:3px solid var(--accent)">
+      <div class="kpi-label">Active Population</div>
+      <div class="kpi-value">${summary.active_population ?? '—'}</div>
+      <div class="kpi-sub">${summary.latest_snapshot_date ? 'As of ' + esc(summary.latest_snapshot_date) : 'Active RAID/action items in scope'}</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid ${complianceRate === null ? 'var(--text-m)' : complianceRate >= 90 ? 'var(--green)' : 'var(--amber)'}">
+      <div class="kpi-label">Clean Compliance</div>
+      <div class="kpi-value ${complianceRate === null ? '' : complianceRate >= 90 ? 'kpi-green' : 'kpi-amber'}">${complianceRate === null ? '—' : complianceRate + '%'}</div>
+      <div class="kpi-sub">${summary.clean_compliant_count ?? 0} of ${summary.clean_eligible_count ?? 0} eligible items clean</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--red)">
+      <div class="kpi-label">Critical / High</div>
+      <div class="kpi-value ${(apc.CRITICAL||0)+(apc.HIGH||0) > 0 ? 'kpi-red' : 'kpi-green'}">${(apc.CRITICAL||0)+(apc.HIGH||0)}</div>
+      <div class="kpi-sub">${apc.CRITICAL||0} critical · ${apc.HIGH||0} high</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+      <div class="kpi-label">Overdue</div>
+      <div class="kpi-value ${summary.overdue_count>0?'kpi-red':'kpi-green'}">${summary.overdue_count ?? '—'}</div>
+      <div class="kpi-sub">Action Queue items past due</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+      <div class="kpi-label">Stale (&gt;14 bd)</div>
+      <div class="kpi-value ${summary.stale_count>0?'kpi-amber':'kpi-green'}">${summary.stale_count ?? '—'}</div>
+      <div class="kpi-sub">No meaningful update in 14+ business days</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+      <div class="kpi-label">Missing Data</div>
+      <div class="kpi-value ${summary.missing_data_count>0?'kpi-amber':'kpi-green'}">${summary.missing_data_count ?? '—'}</div>
+      <div class="kpi-sub">Items missing required fields</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid ${freshColor}">
+      <div class="kpi-label">Data Freshness</div>
+      <div class="kpi-value" style="font-size:18px;color:${freshColor}">${esc(freshLabel)}</div>
+      <div class="kpi-sub">${freshness.last_ingest_at_utc ? 'Last ingest ' + esc(String(freshness.last_ingest_at_utc).substring(0,10)) : (freshness.limitation ? esc(freshness.limitation) : 'Ingest recency signal')}</div>
+    </div>
+  </div>`;
+
+  // Filters: Action Priority / Cohort / Queue / Decision status
+  const cohorts = [...new Set(all.map(f => f.cohort).filter(Boolean))].sort();
+  const queues  = [...new Set(all.map(f => f.queue).filter(Boolean))].sort();
+  const priorityOrder = ['CRITICAL', 'HIGH', 'MEDIUM', 'ROUTINE'];
+  const statusOrder   = ['pending', 'acknowledged', 'exception_reserved', 'routed', 'resolved'];
+  const anyFilterActive = raidHygiene.actionPriorityFilter || raidHygiene.cohortFilter
+                        || raidHygiene.queueFilter || raidHygiene.statusFilter;
+
+  html += `<div class="card" style="margin-bottom:16px">
+    <div class="card-hdr"><span class="card-title">Filters</span>
+      <span class="card-meta">${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;">Clear all</a>` : ''}</span></div>
+    <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+      <div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Action Priority</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn ${!raidHygiene.actionPriorityFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterActionPriority('')">All (${all.length})</button>
+          ${priorityOrder.map(ap => `<button class="btn ${raidHygiene.actionPriorityFilter===ap?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterActionPriority('${ap}')">${esc(ap)} (${apc[ap] ?? 0})</button>`).join('')}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Cohort</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn ${!raidHygiene.cohortFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterCohort('')">All</button>
+          ${cohorts.map(c => `<button class="btn ${raidHygiene.cohortFilter===c?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterCohort('${esc(c).replace(/'/g,"\\'")}')">${esc(c)}</button>`).join('')}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Queue</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn ${!raidHygiene.queueFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterQueue('')">All</button>
+          ${queues.map(q => `<button class="btn ${raidHygiene.queueFilter===q?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterQueue('${esc(q).replace(/'/g,"\\'")}')">${esc(q)}</button>`).join('')}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Decision Queue</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn ${!raidHygiene.statusFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterStatus('')">All</button>
+          ${statusOrder.map(s => `<button class="btn ${raidHygiene.statusFilter===s?'btn-primary':'btn-secondary'}" style="font-size:11px"
+            onclick="raidHygieneFilterStatus('${s}')">${esc(s)}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  // Bounded daily rolling trend
+  html += `<div class="card" style="margin-bottom:16px">
+    <div class="card-hdr"><span class="card-title">Daily Rolling Trend</span>
+      <span class="card-meta">${trends.days.length} day(s)${trends.as_of ? ' · as of ' + esc(trends.as_of) : ''}</span></div>
+    <div class="card-body" style="padding:0;overflow-x:auto">`;
+  if (!trends.days.length) {
+    html += `<div class="empty" style="padding:20px 0"><div class="empty-text">No daily snapshot history yet — the trend needs at least two days of snapshot data.</div></div>`;
+  } else {
+    html += `<table class="issue-table"><thead><tr>
+      <th>Date</th><th>Active Backlog</th><th>Inflow</th><th>Closures</th><th>Reopened</th>
+      <th>Net</th><th>Newly Stale</th><th>Newly Overdue</th><th>Cohort Moves</th>
+    </tr></thead><tbody>`;
+    const rows = [...trends.days].reverse();  // most-recent day first
+    for (const d of rows) {
+      const netColor = d.net_backlog_change > 0 ? 'var(--red)' : d.net_backlog_change < 0 ? 'var(--green)' : 'var(--text-m)';
+      const netSign  = d.net_backlog_change > 0 ? '+' : '';
+      html += `<tr>
+        <td style="font-family:var(--mono);font-size:11px">${esc(d.date)}</td>
+        <td>${d.active_count}</td>
+        <td>${d.inflow}</td>
+        <td>${d.closures}</td>
+        <td>${d.reopened}</td>
+        <td style="color:${netColor};font-weight:700">${netSign}${d.net_backlog_change}</td>
+        <td>${d.newly_stale}</td>
+        <td>${d.newly_overdue}</td>
+        <td>${d.cohort_movement}</td>
+      </tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+  html += `</div></div>`;
+
+  // Findings table
+  const filtered = all.filter(f =>
+    (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
+    (!raidHygiene.cohortFilter || f.cohort === raidHygiene.cohortFilter) &&
+    (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
+    (!raidHygiene.statusFilter || f.routing_status === raidHygiene.statusFilter)
+  );
+
+  html += `<div class="card" style="margin-bottom:16px">
+    <div class="card-hdr"><span class="card-title">Findings</span>
+      <span class="card-meta">${filtered.length} of ${all.length} shown</span></div>
+    <div class="card-body" style="padding:0">
+    <table class="issue-table">
+      <thead><tr>
+        <th>Issue</th><th>Status</th><th>Cohort</th><th>Queue</th><th>Priority</th>
+        <th>Deterministic Reason</th><th>AI Insight</th><th>Decision</th><th></th>
+      </tr></thead>
+      <tbody>`;
+  for (const f of filtered) {
+    const sc = statusClass(f.status || '');
+    const aiInsight = f.pov_text
+      ? `<div>${esc(f.pov_text)}</div><div style="margin-top:3px;font-style:italic;font-size:10.5px;color:var(--text-m)">AI-drafted — verify before use</div>`
+      : `<span style="color:var(--text-m)">(no AI insight yet)</span>`;
+    const holdInfo = f.routing_status === 'exception_reserved'
+      ? `<div style="margin-top:3px;font-size:10.5px;color:var(--text-m)" title="${esc(f.exception_reason||'')}">${esc((f.exception_reason||'').substring(0,40))}${f.exception_reserved_by ? ' — ' + esc(f.exception_reserved_by) : ''}</div>`
+      : '';
+    html += `<tr>
+      <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
+      <td><span class="status-pill ${sc}">${esc(f.status || '—')}</span></td>
+      <td>${esc(f.cohort || '—')}</td>
+      <td>${esc(f.queue || '—')}</td>
+      <td>${raidActionPriorityBadge(f.action_priority)}</td>
+      <td style="max-width:260px;font-size:11.5px;color:var(--text-m)">${esc(f.description || '—')}</td>
+      <td style="max-width:260px;font-size:11.5px;color:var(--text-2)">${aiInsight}</td>
+      <td>${raidRoutingStatusPill(f.routing_status)}${holdInfo}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px"
+          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','routed')">Approve</button>
+        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px"
+          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','acknowledged')">Acknowledge</button>
+        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;color:var(--red)"
+          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','exception_reserved')">Reject / Hold</button>
+      </td>
+    </tr>`;
+  }
+  if (!filtered.length) {
+    html += `<tr><td colspan="9"><div class="empty" style="padding:24px 0"><div class="empty-text">No findings for this filter.</div></div></td></tr>`;
+  }
+  html += `</tbody></table></div></div>`;
+
+  // Consolidated packages — grouped by queue then assignee, copy only
+  html += `<div class="card">
+    <div class="card-hdr"><span class="card-title">Consolidated Packages</span>
+      <span class="card-meta">${pkg.item_count||0} actionable item(s) across ${pkg.queue_count||0} queue(s) — copy and send yourself, nothing is auto-sent or routed to Jira</span></div>
+    <div class="card-body">`;
+  if (!pkg.groups || !pkg.groups.length) {
+    html += `<div class="empty" style="padding:16px 0"><div class="empty-text">No pending or acknowledged items to package yet.</div></div>`;
+  } else {
+    html += `<div style="margin-bottom:12px">
+      <button class="btn btn-primary" style="font-size:11px" onclick="raidHygieneCopyAll(this)">Copy full package</button>
+    </div>`;
+    for (const g of pkg.groups) {
+      html += `<div style="margin-bottom:14px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden">
+        <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--border)">
+          <span style="font-weight:700;font-size:12px;flex:1">${esc(g.queue)}</span>
+          <span style="font-size:11px;color:var(--text-m)">${g.item_count} item(s) · ${g.assignee_count} assignee(s)</span>
+          <button class="btn btn-secondary" style="font-size:11px" onclick="raidHygieneCopyQueue('${esc(g.queue).replace(/'/g,"\\'")}', this)">Copy queue</button>
+        </div>`;
+      for (const a of g.assignees) {
+        html += `<div class="owner-row" style="padding:8px 12px">
+          <div style="flex:1;min-width:0"><div class="owner-name">${esc(a.assignee)}</div>
+            <div style="font-size:11px;color:var(--text-m)">${a.item_count} item(s)</div></div>
+          <button class="btn btn-primary" style="font-size:11px"
+            onclick="raidHygieneCopyAssignee('${esc(g.queue).replace(/'/g,"\\'")}','${esc(a.assignee).replace(/'/g,"\\'")}', this)">Copy package</button>
+        </div>`;
+      }
+      html += `</div>`;
+    }
+  }
+  html += `</div></div>`;
+
+  container.innerHTML = html;
+}
+
+function raidHygieneFilterActionPriority(ap) {
+  raidHygiene.actionPriorityFilter = raidHygiene.actionPriorityFilter === ap ? '' : ap;
+  renderRaidHygiene();
+}
+
+function raidHygieneFilterCohort(cohort) {
+  raidHygiene.cohortFilter = raidHygiene.cohortFilter === cohort ? '' : cohort;
+  renderRaidHygiene();
+}
+
+function raidHygieneFilterQueue(queue) {
+  raidHygiene.queueFilter = raidHygiene.queueFilter === queue ? '' : queue;
+  renderRaidHygiene();
+}
+
+function raidHygieneFilterStatus(status) {
+  raidHygiene.statusFilter = raidHygiene.statusFilter === status ? '' : status;
+  renderRaidHygiene();
+}
+
+function raidHygieneClearFilters() {
+  raidHygiene.actionPriorityFilter = '';
+  raidHygiene.cohortFilter = '';
+  raidHygiene.queueFilter = '';
+  raidHygiene.statusFilter = '';
+  renderRaidHygiene();
+}
+
+async function raidHygieneDecide(issueKey, checkType, status) {
+  const payload = { issue_key: issueKey, check_type: checkType, status };
+  if (status === 'exception_reserved') {
+    const reason = prompt('Exception reason (required — why is this held instead of routed?):');
+    if (!reason) return;
+    payload.exception_reason = reason;
+    payload.exception_reserved_by = prompt('Your name (for the audit trail):') || 'unknown';
+    payload.exception_expires_date = prompt('Exception expires (YYYY-MM-DD, optional):') || '';
+  } else {
+    payload.reviewed_by = prompt('Your name (for the audit trail):') || 'unknown';
+  }
+  try {
+    const r = await fetch('/api/raid-hygiene/decision', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await r.json();
+    if (!result.ok) { alert('Could not save decision: ' + (result.error || r.status)); return; }
+    await loadRaidHygiene(true);
+  } catch (e) {
+    alert('Could not save decision: ' + e.message);
+  }
+}
+
+async function raidHygieneCopyText(text, btnEl) {
+  try {
+    await navigator.clipboard.writeText(text || '');
+    if (btnEl) {
+      const orig = btnEl.textContent;
+      btnEl.textContent = '✓ Copied';
+      setTimeout(() => { btnEl.textContent = orig; }, 1500);
+    }
+  } catch (e) {
+    alert('Could not copy package: ' + e.message);
+  }
+}
+
+function raidHygieneCopyAll(btnEl) {
+  const pkg = state.raidHygienePackage || {};
+  raidHygieneCopyText(pkg.package_text || raidPackageTextForGroups(pkg.groups || []), btnEl);
+}
+
+function raidHygieneCopyQueue(queueName, btnEl) {
+  const groups = (state.raidHygienePackage && state.raidHygienePackage.groups) || [];
+  const g = groups.find(g => g.queue === queueName);
+  raidHygieneCopyText(g ? raidPackageTextForGroups([g]) : '', btnEl);
+}
+
+function raidHygieneCopyAssignee(queueName, assigneeName, btnEl) {
+  const groups = (state.raidHygienePackage && state.raidHygienePackage.groups) || [];
+  const g = groups.find(g => g.queue === queueName);
+  const a = g ? (g.assignees || []).find(a => a.assignee === assigneeName) : null;
+  const scoped = a ? [{ queue: queueName, assignees: [a] }] : [];
+  raidHygieneCopyText(raidPackageTextForGroups(scoped), btnEl);
 }
 
 // ── CCB view ──────────────────────────────────────────────────────────────────
@@ -5620,10 +6626,14 @@ function ccbAgendaRow(item) {
     ? `<span style="font-size:11px;font-weight:700;color:${color}">${esc(label) || '—'}</span>`
     : '<span style="font-size:11px;color:var(--text-m);font-style:italic">Pending</span>';
   const clickAttr = item.has_brief ? `class="ccb-agenda-row" onclick="ccbViewItem('${esc(item.key)}')"` : '';
+  const exceptionBadge = item.exception_item
+    ? `<span class="badge badge-amber" style="font-size:9px;margin-left:6px">${esc(item.inclusion_label || 'Additional item for review')}</span>`
+    : '';
   return `<tr ${clickAttr}>
-    <td><span class="issue-key">${esc(item.key)}</span></td>
+    <td><span class="issue-key">${esc(item.key)}</span>${exceptionBadge}</td>
     <td style="max-width:340px">
       <span style="font-size:12px;color:var(--text);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.summary) || '—'}</span>
+      ${item.exception_item ? `<span style="font-size:10px;color:var(--accent)">${esc(item.inclusion_note || '')}</span>` : ''}
       ${item.priority ? `<span style="font-size:10px;color:var(--text-m)">${esc(item.priority)}</span>` : ''}
     </td>
     <td>${decCell}</td>
@@ -5869,6 +6879,13 @@ function renderScopeCards(candidates) {
   const hdr  = document.getElementById('ccb-scope-hdr');
   if (!list) return;
 
+   const existingState = new Map(
+    [...document.querySelectorAll('.scope-card[data-key]')].map(card => [
+      card.dataset.key,
+      card.classList.contains('sc-in'),
+    ])
+  );
+
   if (!candidates || !candidates.length) {
     if (hdr) hdr.textContent = 'No candidates found in this session.';
     list.innerHTML = '';
@@ -5884,9 +6901,11 @@ function renderScopeCards(candidates) {
 
   list.innerHTML = candidates.map(cand => {
     // Does this key already have a generated brief?
-    const hasBrief  = !!(ccb.agenda?.in_scope?.find(i => i.key === cand.key && i.has_brief));
+    const hasBrief  = !!cand.has_brief || !!(ccb.agenda?.in_scope?.find(i => i.key === cand.key && i.has_brief)) || !!(ccb.agenda?.out_of_scope?.find(i => i.key === cand.key && i.has_brief));
     // Default: in if eligible OR already has a brief; out if held
-    const defaultIn = cand.ai_eligible || hasBrief;
+    const defaultIn = existingState.has(cand.key)
+      ? existingState.get(cand.key)
+      : (!cand.excluded && (cand.ai_eligible || hasBrief || cand.exception_item));
     const sc        = defaultIn ? 'sc-in' : 'sc-out';
 
     // Priority badge
@@ -5920,26 +6939,61 @@ function renderScopeCards(candidates) {
 
     // Hold reason annotation
     const holdHtml = !cand.ai_eligible && cand.hold_reason
-      ? `<div class="scope-hold-note">Pre-validation: ${esc(cand.hold_reason)}</div>`
+      ? `<div class="scope-hold-note">${esc(cand.excluded ? cand.hold_reason : `Pre-validation: ${cand.hold_reason}`)}</div>`
+      : '';
+    const exceptionHtml = cand.exception_item
+      ? `<div class="scope-hold-note" style="color:var(--accent)">Additional item for review: ${esc(cand.inclusion_note || 'Included by session request as an additional item for review alongside the standard CCB scope.')}</div>`
       : '';
 
-    return `<div class="scope-card ${sc}" id="sc-${esc(cand.key)}" data-key="${esc(cand.key)}">
+    return `<div class="scope-card ${sc}" id="sc-${esc(cand.key)}" data-key="${esc(cand.key)}" data-exception-item="${cand.exception_item ? 'true' : 'false'}" data-raid="${cand.raid ? 'true' : 'false'}" data-excluded="${cand.excluded ? 'true' : 'false'}">
       <div class="scope-card-top">
         <button class="scope-toggle-btn ${sc}" onclick="ccbToggleScope('${esc(cand.key)}')">
           ${defaultIn ? '✓ In' : '○ Out'}
         </button>
         <span class="issue-key" style="font-size:11px">${esc(cand.key)}</span>
         ${prioBadge}${statPill}${doneBadge}
+        ${cand.exception_item ? `<span class="badge badge-amber" style="font-size:9px">${esc(cand.inclusion_label || 'Additional item for review')}</span>` : ''}
         <span style="flex:1"></span>
         ${warnHtml}
       </div>
       <div class="scope-card-title">${esc(cand.summary) || '<em style="color:var(--text-m)">No title available</em>'}</div>
       ${meta ? `<div class="scope-card-meta">${meta}</div>` : ''}
       ${holdHtml}
+      ${exceptionHtml}
     </div>`;
   }).join('');
 
   ccbUpdateScopeCount();
+}
+
+function ccbNormalizeIssueKey(value) {
+  return (value || '').toUpperCase().replace(/\s+/g, '');
+}
+
+async function ccbAddExceptionIssue() {
+  const input = document.getElementById('ccb-exception-key');
+  const status = document.getElementById('ccb-exception-status');
+  if (!input) return;
+  const key = ccbNormalizeIssueKey(input.value);
+  if (!key) {
+    if (status) status.textContent = 'Enter a Jira issue ID first.';
+    return;
+  }
+  if ((ccb.scopeData || []).some(item => item.key === key)) {
+    if (status) status.textContent = `${key} is already in this scope list.`;
+    input.value = '';
+    return;
+  }
+  if (status) status.textContent = 'Looking up issue…';
+  try {
+    const item = await get(`/api/ccb/issue-lookup?run=${encodeURIComponent(ccb.selectedRun)}&key=${encodeURIComponent(key)}`);
+    ccb.scopeData = [...(ccb.scopeData || []), item];
+    renderScopeCards(ccb.scopeData);
+    input.value = '';
+    if (status) status.textContent = `${key} added as an additional review item.`;
+  } catch (e) {
+    if (status) status.textContent = `Could not add ${key}.`;
+  }
 }
 
 function ccbToggleScope(key) {
@@ -5975,7 +7029,19 @@ function ccbUpdateScopeCount() {
 function ccbConfirmScope() {
   if (ccb.generating) return;
   // Collect all selected keys
-  const keys = [...document.querySelectorAll('.scope-card.sc-in')].map(c => c.dataset.key);
+  const selectedCards = [...document.querySelectorAll('.scope-card.sc-in')];
+  const excludedCards = [...document.querySelectorAll('.scope-card.sc-out')];
+  const keys = selectedCards.map(c => c.dataset.key);
+  const crKeys = selectedCards
+    .filter(c => c.dataset.raid !== 'true')
+    .map(c => c.dataset.key);
+  const raidKeys = selectedCards
+    .filter(c => c.dataset.raid === 'true')
+    .map(c => c.dataset.key);
+  const exceptionKeys = selectedCards
+    .filter(c => c.dataset.exceptionItem === 'true')
+    .map(c => c.dataset.key);
+  const excludedKeys = excludedCards.map(c => c.dataset.key);
   if (!keys.length) return;
 
   // Collapse scope panel
@@ -5984,10 +7050,10 @@ function ccbConfirmScope() {
   if (panel) panel.style.display = 'none';
   if (btn)   btn.textContent = '↓ Review Scope';
 
-  ccbRunGeneration(keys);
+  ccbRunGeneration(keys, exceptionKeys, excludedKeys, crKeys, raidKeys);
 }
 
-async function ccbRunGeneration(keys) {
+async function ccbRunGeneration(keys, exceptionKeys, excludedKeys, crKeys, raidKeys) {
   if (ccb.generating || !ccb.selectedRun || !keys.length) return;
   ccb.generating = true;
 
@@ -6012,7 +7078,7 @@ async function ccbRunGeneration(keys) {
   try {
     const resp = await fetch('/api/ccb/run-session', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ run: ccb.selectedRun, mode: 'cr', keys }),
+    body: JSON.stringify({ run: ccb.selectedRun, mode: 'cr', keys, cr_keys: crKeys || [], raid_keys: raidKeys || [], exception_keys: exceptionKeys || [], excluded_keys: excludedKeys || [] }),
     });
     if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
     const reader = resp.body.getReader();
@@ -6102,19 +7168,22 @@ async function ccbsLoadRun(run) {
   ccbs.precedentCache = {};
   ccbs.briefCache = {};
   ccbs.draft = {};
-  const [candidates, responses, decisions] = await Promise.all([
+  const [candidates, responses, decisions, agenda] = await Promise.all([
     get('/api/ccb/candidates-rich?run=' + encodeURIComponent(run)),
     get('/api/ccb/responses?run=' + encodeURIComponent(run)),
     get('/api/ccb/decisions?run=' + encodeURIComponent(run)),
+    get('/api/ccb/agenda?run=' + encodeURIComponent(run)),
   ]);
   const respMap = {};
   (responses || []).forEach(r => { respMap[r.key] = r; });
   ccbs.decisions = decisions || {};
-  // Only include items that actually have a generated brief (responses) —
-  // matches what's actually facilitatable in this session.
-  ccbs.items = (candidates || [])
-    .filter(c => respMap[c.key])
-    .map(c => ({ ...c, ...respMap[c.key] }));
+  const agendaMap = {};
+  ((agenda && agenda.in_scope) || []).forEach(item => { agendaMap[item.key] = item; });
+  const candidateMap = {};
+  (candidates || []).forEach(item => { candidateMap[item.key] = item; });
+  ccbs.items = Object.keys(respMap)
+    .sort()
+    .map(key => ({ ...(agendaMap[key] || candidateMap[key] || { key }), ...respMap[key] }));
   ccbsRenderQueue();
   ccbsRenderMain();
 }
@@ -6137,7 +7206,7 @@ function ccbsRenderQueue() {
       const decided = ccbs.decisions[it.key] || ccbs.draft[it.key];
       const tier = ccbsPriorityTier(it.priority);
       return `<div class="ccbs-q-item ${i===ccbs.idx?'active':''}" style="--tier-color:${CCBS_PRIO_COLOR[tier]}" onclick="ccbsSelectCR(${i})">
-        <div class="ccbs-q-id">${esc(it.key)}</div>
+        <div class="ccbs-q-id">${esc(it.key)}${it.exception_item ? ' · Added for review' : ''}</div>
         <div class="ccbs-q-title">${esc(it.summary||'')}</div>
         <div class="ccbs-q-row">
           <span class="ccbs-q-prio"><span class="ccbs-prio-dot" style="background:${CCBS_PRIO_COLOR[tier]}"></span>${tier}</span>
@@ -6261,8 +7330,10 @@ async function ccbsRenderMain() {
           <div class="ccbs-cr-id-row">
             <span class="ccbs-cr-id">${esc(item.key)}</span>
             <span class="ccbs-type-badge ${item.raid?'raid':'cr'}">${item.raid?'RAID Escalation':'Change Request'}</span>
+            ${item.exception_item ? `<span class="badge badge-amber" style="font-size:10px">${esc(item.inclusion_label || 'Additional item for review')}</span>` : ''}
           </div>
           <div class="ccbs-cr-title">${esc(item.summary||'')}</div>
+          ${item.exception_item ? `<div style="font-size:11px;color:var(--accent);margin-top:6px">${esc(item.inclusion_note || '')}</div>` : ''}
         </div>
         <div class="ccbs-rec-pill">
           <div>
@@ -6550,7 +7621,11 @@ async function applyStatusBadges(s) {
   if (s.verdict && s.verdict !== 'unknown') {
     chip.textContent = s.verdict.toUpperCase();
     chip.className = 'topbar-verdict v-' + (s.verdict_color || 'grey');
-    chip.style.display = '';
+    chip.dataset.statusVisible = 'true';
+    chip.style.display = state.current === 'minutes' ? 'none' : '';
+  } else if (chip) {
+    chip.dataset.statusVisible = 'false';
+    chip.style.display = 'none';
   }
   const genEl = document.getElementById('topbar-gen');
   if (s.generated_at) {
@@ -6569,6 +7644,7 @@ async function applyStatusBadges(s) {
   if (s.hrefs) Object.assign(state.hrefs, s.hrefs);
   refreshHygieneBadge();
   refreshMinutesBadge();
+  refreshRaidHygieneBadge();
 }
 
 function refreshAll(e) {
@@ -6578,7 +7654,11 @@ function refreshAll(e) {
   state.issues = null; state.owners = null; state.ccbRuns = null;
   state.hygieneSummary = null; state.hygieneFindings = null;
   state.minutesSummary = null; state.minutesSessions = null;
-  state.minutesActions = null; state.minutesPatterns = null;
+  state.minutesActions = null; state.minutesPatterns = null; state.minutesRecaps = {};
+  state.minutesRecapLoading = false; state.minutesRecapError = '';
+  state.raidHygieneSummary = null; state.raidHygieneFindings = null;
+  state.raidHygieneTrends = null; state.raidHygienePackage = null;
+  state.raidHygieneLoading = false; state.raidHygieneError = '';
   loadView(state.current);
 }
 

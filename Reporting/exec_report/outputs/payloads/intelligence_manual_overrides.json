@@ -1,15 +1,15 @@
 {
   "_doc": "Fields here override auto-generated values in intelligence_latest.json after every pipeline run. Edit this file to set curated headlines, KPI cards, or scope labels. Commit this file — never commit intelligence_latest.json directly.",
-  "_last_updated": "2026-08-26",
+  "_last_updated": "2026-08-27",
 
-  "headline": "November 2026 is the critical path: 64 overdue milestones, a 38.9-point IPP/JIRA gap, and unresolved executive escalations require board action this week.",
+  "headline": "Unresolved P1 defects and formulation non-compliance risk cascading UAT delays that could jeopardize the November go-live trajectory.",
 
   "verdict_scope": "November 2026, Q4 Nov 2026",
 
   "kpi_context": {
     "escalations": "6 unowned escalation(s), highest severity 8",
     "decisions": "313-day-old decision still open; 11 over 90 days unresolved",
-    "integrity_gaps": "Releases with planning/delivery discrepancy — see Delivery Overview",
-    "nov_uat_load": "94% of November 2026 features awaiting test sign-off (60 of 64)"
+    "integrity_gaps": "Delivery Overview highlights releases where milestone progress and work completion are moving at different speeds",
+    "nov_uat_load": "94% of November 2026 features remain in test-related stages (64 of 68)"
   }
 }

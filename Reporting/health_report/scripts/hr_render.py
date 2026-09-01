@@ -184,6 +184,25 @@ REPORT_EXTRA_CSS = """
   margin-bottom: var(--sp-1);
   line-height: 1.4;
 }
+.pi-bottom-line {
+  background: oklch(0.97 0.02 240);
+  border-bottom: 1px solid oklch(0.89 0.03 240);
+  padding: var(--sp-4) var(--sp-6);
+}
+.pi-bottom-line h3 {
+  font-size: var(--pi-text-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: oklch(0.32 0.08 240);
+  margin: 0 0 var(--sp-2);
+}
+.pi-bottom-line p {
+  margin: 0;
+  font-size: var(--pi-text-base);
+  line-height: 1.5;
+  color: var(--pi-text);
+}
 
 /* ── Two-column section body ────────────────────────────────────────────── */
 .pi-section-body {
@@ -454,6 +473,7 @@ def _render_section(section: dict, window_end: str) -> str:
     section_label = _e(section.get("section_label") or "")
     leader = _e(section.get("leader") or "")
     window_end_safe = _e(window_end)
+    bottom_line = _e(section.get("bottom_line") or "")
 
     # Top Focus Areas
     focus_areas: list = section.get("top_focus_areas") or []
@@ -486,6 +506,11 @@ def _render_section(section: dict, window_end: str) -> str:
     <span class="pi-section-date">{window_end_safe}</span>
     <h2 class="pi-section-title">{section_label}</h2>
     {leader_span}
+  </div>
+
+  <div class="pi-bottom-line">
+    <h3>Bottom Line</h3>
+    <p>{bottom_line or 'No section summary available.'}</p>
   </div>
 
   <div class="pi-top-focus">

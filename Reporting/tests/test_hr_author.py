@@ -26,10 +26,13 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "shared" / "scripts"))
 
 from ai_client import AIUnavailableError
 from hr_author import (
+    _section_bottom_line,
     _rag_to_chip,
+    author_field,
     author_exec_summary,
     author_section,
     interpret_nl_scope,
+    validate_language,
 )
 
 # ---------------------------------------------------------------------------
@@ -73,6 +76,7 @@ def _make_ai_result(content: str) -> MagicMock:
 
 
 _SECTION_JSON = json.dumps({
+    "bottom_line": "Delivery is on track, but UAT timing needs active watch.",
     "top_focus_areas": ["Focus area 1", "Focus area 2"],
     "accomplished": ["Completed integration testing", "Closed 12 defects"],
     "planned": ["Will finalize UAT by 2026-09-01", "Targeting sign-off by 2026-09-15"],
@@ -123,6 +127,7 @@ class TestAuthorSection:
         assert result["authored"] is True
         assert result["section_id"] == "sec_test"
         assert result["section_label"] == "Test Section"
+        assert result["bottom_line"] == "Delivery is on track, but UAT timing needs active watch."
         assert isinstance(result["top_focus_areas"], list)
         assert len(result["top_focus_areas"]) == 2
         assert "Focus area 1" in result["top_focus_areas"]
@@ -142,6 +147,8 @@ class TestAuthorSection:
 
     def test_ai_unavailable_returns_fallback_with_all_keys(self):
         section_data = _make_section_data(
+            accomplished=[{"label": "Cutover rehearsal", "source": "ipp", "date": "2026-08-20"}],
+            planned=[{"label": "Go-live prep", "source": "jira", "date": "2026-08-28", "activity_owner": "asmith"}],
             raids=[{"issue_key": "BDEV-200", "summary": "Another raid",
                     "priority": "High", "status": "Open", "assignee": "asmith"}],
         )
@@ -150,10 +157,13 @@ class TestAuthorSection:
 
         assert result["authored"] is False
         # All required keys must be present
-        for key in ("section_id", "section_label", "top_focus_areas", "accomplished",
+        for key in ("section_id", "section_label", "bottom_line", "top_focus_areas", "accomplished",
                     "planned", "raid_narratives", "track_rag", "milestones",
                     "raids", "data_flags"):
             assert key in result, f"Missing key: {key}"
+        assert result["top_focus_areas"]
+        assert result["accomplished"][0] != "ipp_detail_insufficient"
+        assert result["planned"][0].startswith("Targeting")
         # raid_narratives should have fallback narrative
         assert result["raid_narratives"][0]["narrative"] == "ipp_detail_insufficient"
 
@@ -164,10 +174,57 @@ class TestAuthorSection:
             result = author_section(section_data)
 
         assert result["authored"] is False
-        for key in ("section_id", "section_label", "top_focus_areas", "accomplished",
+        for key in ("section_id", "section_label", "bottom_line", "top_focus_areas", "accomplished",
                     "planned", "raid_narratives", "track_rag", "milestones",
                     "raids", "data_flags"):
             assert key in result, f"Missing key: {key}"
+
+    def test_markdown_wrapped_json_is_parsed(self):
+        section_data = _make_section_data()
+        with patch("hr_author.ai_call") as mock_call:
+            mock_call.return_value = _make_ai_result("```json\n" + _SECTION_JSON + "\n```")
+            result = author_section(section_data)
+
+        assert result["authored"] is True
+        assert result["top_focus_areas"][0] == "Focus area 1"
+
+
+class TestAuthoringHelpers:
+    def test_section_bottom_line_uses_feature_and_defect_backlog_language(self):
+        section_data = _make_section_data(
+            track_rag="R",
+            planned=[{"label": "Retro Site Readiness"}],
+        )
+        section_data["delivery_summary"] = {
+            "count_open_carryover": 97,
+            "open_feature_count": 60,
+            "open_bug_count": 37,
+        }
+        text = _section_bottom_line(section_data)
+        assert "60 open feature(s) and 37 open defect(s)" in text
+        assert "carryover item" not in text
+
+    def test_mechanical_focus_draft_retries_until_thematic(self):
+        section_data = _make_section_data()
+        bad = json.dumps({
+            "bottom_line": "BDEV-100 remains open and 2026-08-28 is the key date.",
+            "top_focus_areas": ["BDEV-100 and BDEV-101 remain open on 2026-08-28 and 2026-09-01."],
+            "accomplished": ["Closed 2 defects."],
+            "planned": ["Targeting UAT prep by 2026-08-28."],
+            "raid_narratives": [],
+        })
+        good = json.dumps({
+            "bottom_line": "Readiness remains the gating theme for the next UAT window.",
+            "top_focus_areas": ["Printer readiness remains the gating theme for the next UAT window."],
+            "accomplished": ["Closed 2 defects."],
+            "planned": ["Targeting UAT prep by 2026-08-28."],
+            "raid_narratives": [],
+        })
+        with patch("hr_author.ai_call", side_effect=[_make_ai_result(bad), _make_ai_result(good)]) as mock_call:
+            result = author_section(section_data)
+
+        assert mock_call.call_count == 2
+        assert result["bottom_line"] == "Readiness remains the gating theme for the next UAT window."
 
     def test_passes_run_id_to_ai_call(self):
         section_data = _make_section_data()
@@ -215,6 +272,7 @@ class TestAuthorExecSummary:
             "section_id": section_id,
             "section_label": "Test Section",
             "track_rag": "G",
+            "bottom_line": "Test section is steady with one watch item.",
             "top_focus_areas": ["Focus area 1"],
             "accomplished": ["Completed X"],
             "planned": ["Will do Y"],
@@ -247,6 +305,7 @@ class TestAuthorExecSummary:
         assert "exec_summary_needs_review" in result["gated_fields"]
         for key in ("key_things_to_know", "program_narrative", "key_takeaways", "gated_fields"):
             assert key in result, f"Missing key: {key}"
+        assert result["key_things_to_know"]
 
     def test_gated_fields_always_includes_exec_summary_needs_review(self):
         sections = [self._authored_section()]
@@ -269,6 +328,15 @@ class TestAuthorExecSummary:
 
         assert result["authored"] is False
         assert "exec_summary_needs_review" in result["gated_fields"]
+
+    def test_exec_summary_parses_markdown_wrapped_json(self):
+        sections = [self._authored_section()]
+        with patch("hr_author.ai_call") as mock_call:
+            mock_call.return_value = _make_ai_result("```json\n" + _EXEC_JSON + "\n```")
+            result = author_exec_summary(sections)
+
+        assert result["authored"] is True
+        assert result["program_narrative"] == "Paragraph one.\n\nParagraph two."
 
     def test_multiple_sections_processed(self):
         sections = [self._authored_section("s1"), self._authored_section("s2")]
@@ -479,3 +547,61 @@ class TestGatedFieldsLogic:
         user_content = captured_messages[0]["content"]
         assert "Milestone Done" in user_content, "completed milestone not in exec summary user message"
         assert "Milestone Slipped" in user_content, "slipped milestone not in exec summary user message"
+
+
+class TestLanguageValidation:
+    def test_banned_filler_rejected(self):
+        result = validate_language("The team is progressing well on various items.")
+        assert result["valid"] is False
+        assert any(issue.startswith("banned_filler") for issue in result["issues"])
+
+    def test_at_risk_will_is_downgraded_to_targeting(self):
+        result = validate_language("Will close the risk next week.", context={"track_rag": "R"})
+        assert result["valid"] is False
+        assert result["normalized_text"].startswith("Targeting")
+
+    def test_mechanical_status_phrase_rejected(self):
+        result = validate_language("In-progress; owner Aaron Becerra.")
+        assert result["valid"] is False
+        assert "mechanical_status_phrase" in result["issues"]
+
+    def test_actioning_language_rejected(self):
+        result = validate_language("Leadership should confirm the revised timeline this week.")
+        assert result["valid"] is False
+        assert "actioning_language" in result["issues"]
+
+    def test_rag_jargon_is_rejected_and_softened(self):
+        result = validate_language("Q4 Nov 2026 is tracking red with three milestones at risk.")
+        assert result["valid"] is False
+        assert "rag_jargon" in result["issues"]
+        assert "under pressure" in result["normalized_text"] or "faces pressure" in result["normalized_text"]
+
+    def test_gating_dependency_is_softened_and_flagged(self):
+        result = validate_language("Printer readiness is the single gating dependency for site entry.")
+        assert result["valid"] is False
+        assert "dependency_jargon" in result["issues"]
+        assert "main dependency" in result["normalized_text"]
+
+    def test_mid_sentence_will_is_not_bluntly_rewritten(self):
+        text = "Printer readiness remains unresolved and will narrow UAT scope if it slips again."
+        result = validate_language(text, context={"track_rag": "R"})
+        assert result["normalized_text"] == text
+
+
+class TestAuthorField:
+    def test_empty_facts_emit_insufficient_flag(self):
+        result = author_field("planned", [], context={"track_rag": "G"})
+        assert result["text"] == "ipp_detail_insufficient"
+        assert result["review_flag"] == "ipp_detail_insufficient"
+
+    def test_validation_failure_retries_and_normalizes(self):
+        responses = [
+            _make_ai_result(json.dumps({"text": "Will close the risk next week.", "review_flag": "net_new", "compliance_check": {}})),
+            _make_ai_result(json.dumps({"text": "Targeting risk closure next week.", "review_flag": "slipped", "compliance_check": {"valid": True}})),
+        ]
+        with patch("hr_author.ai_call", side_effect=responses) as mock_call:
+            result = author_field("planned", [{"label": "Risk"}], context={"track_rag": "R"})
+
+        assert mock_call.call_count == 2
+        assert result["text"].startswith("Targeting")
+        assert result["review_flag"] == "slipped"

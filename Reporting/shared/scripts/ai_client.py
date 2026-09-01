@@ -25,6 +25,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+try:
+    from env_loader import find_env_value
+except ImportError:  # pragma: no cover - package import fallback
+    from .env_loader import find_env_value
+
 _CONFIG: Optional[dict] = None
 _CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "ai_models.json"
 _SONNET_DOWNGRADE = "claude-sonnet-4-6"
@@ -62,22 +67,7 @@ def _load_config() -> dict:
 
 def _resolve_api_key() -> Optional[str]:
     """Return API key from env var or .env files; None if not found."""
-    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if key:
-        return key
-    search_dirs = [
-        Path(inspect.stack()[-1].filename).parent,
-        Path(__file__).resolve().parent.parent.parent,  # Reporting/
-    ]
-    for d in search_dirs:
-        env_file = d / ".env"
-        if env_file.exists():
-            for line in env_file.read_text(encoding="utf-8").splitlines():
-                if line.strip().startswith("ANTHROPIC_API_KEY="):
-                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    if val:
-                        return val
-    return None
+    return find_env_value("ANTHROPIC_API_KEY", Path(__file__).resolve())
 
 
 def _get_model(task: str) -> str:

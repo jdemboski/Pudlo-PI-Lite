@@ -117,6 +117,9 @@ Reporting/.pipeline.lock
 Reporting/reporting.db
 Reporting/shared/db/reporting.db
 Reporting/shared/db/*.db
+Reporting/shared/db/*.db-shm
+Reporting/shared/db/*.db-wal
+Reporting/shared/db/backups/
 
 # Server logs (runtime)
 Reporting/server.log

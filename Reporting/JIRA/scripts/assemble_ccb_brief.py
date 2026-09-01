@@ -47,6 +47,9 @@ except ImportError:
         pass  # type: ignore[no-redef]
 
 
+_CCB_EXCLUSION_FILE = "excluded_issues.json"
+
+
 # ── DB metadata helpers ───────────────────────────────────────────────────────
 
 def _get_db_meta(jira_root: str) -> dict:
@@ -102,6 +105,25 @@ def _load_briefs(responses_dir: str, suffix: str = "_brief.md") -> list[dict]:
     return items
 
 
+def _load_excluded_issue_keys(run_dir: str) -> set[str]:
+    path = Path(run_dir) / _CCB_EXCLUSION_FILE
+    if not path.exists():
+        return set()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return set()
+    items = payload if isinstance(payload, list) else payload.get("items", []) if isinstance(payload, dict) else []
+    keys: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("issue_key") or item.get("key") or "").strip().upper()
+        if key:
+            keys.add(key)
+    return keys
+
+
 def _separate_cr_raid(items: list[dict]) -> tuple[list, list]:
     """Split items into CR and RAID lists based on record type or content heuristics."""
     crs, raids = [], []
@@ -115,6 +137,101 @@ def _separate_cr_raid(items: list[dict]) -> tuple[list, list]:
     return crs, raids
 
 
+def _item_inclusion(item: dict) -> dict:
+    record = item.get("record") or {}
+    inclusion = record.get("inclusion")
+    return inclusion if isinstance(inclusion, dict) else {}
+
+
+def _markdown_cell(value) -> str:
+    text = str(value or "—").strip()
+    text = re.sub(r"\s+", " ", text)
+    return text.replace("|", "/")
+
+
+def _impact_label(flag: str) -> str:
+    labels = {
+        "action_needed": "Affects recommendation",
+        "monitor": "Monitor during discussion",
+        "informational": "Context for discussion",
+    }
+    return labels.get((flag or "").strip().lower(), "Context for discussion")
+
+
+def _render_related_issues_section(item: dict) -> str:
+    record = item.get("record") or {}
+    linked_issues = record.get("linked_issues")
+    if not isinstance(linked_issues, list):
+        return ""
+    rows = []
+    for linked in linked_issues:
+        if not isinstance(linked, dict):
+            continue
+        key = linked.get("key", "")
+        if not key:
+            continue
+        rows.append(
+            "| `{}` | {} | {} | {} | {} |".format(
+                _markdown_cell(key),
+                _markdown_cell(linked.get("type", "")),
+                _markdown_cell(linked.get("status", "")),
+                _markdown_cell(linked.get("relevance", "")),
+                _markdown_cell(_impact_label(linked.get("flag", ""))),
+            )
+        )
+    if not rows:
+        return ""
+    return "\n".join([
+        "### Related Issues and Dependencies",
+        "",
+        "| Key | Type | Status | Why it matters | Potential impact |",
+        "|---|---|---|---|---|",
+        *rows,
+    ])
+
+
+def _inject_related_issues_section(content: str, item: dict) -> str:
+    if re.search(r"^### Related Issues(?: and Dependencies)?\s*$", content, flags=re.MULTILINE):
+        return content
+    section = _render_related_issues_section(item)
+    if not section:
+        return content
+    for heading in ("### CCB Decision Points", "### CCB Action Required", "### Recommended Decision", "### CCB Posture"):
+        idx = content.find(heading)
+        if idx >= 0:
+            return content[:idx].rstrip() + "\n\n" + section + "\n\n" + content[idx:].lstrip()
+    return content.rstrip() + "\n\n" + section + "\n"
+
+
+def _clean_written_brief_content(text: str) -> str:
+    emoji_re = re.compile(
+        "["
+        "\U0001F300-\U0001FAFF"
+        "\U00002300-\U000027BF"
+        "\U0000FE00-\U0000FE0F"
+        "\U00002702-\U000027B0"
+        "\U000024C2-\U0001F251"
+        "]+",
+        flags=re.UNICODE,
+    )
+    lines = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#"):
+            line = emoji_re.sub("", line).strip()
+            line = re.sub(r"(#+)\s{2,}", r"\1 ", line)
+        else:
+            line = re.sub(r"[⚠️✅⏸🔴🟡🟢🔵⬆️⬇️⏩⏪]+\s*", "", line)
+        if line.startswith("**RAID:"):
+            line = re.sub(r"^\*\*RAID:\s+RAID:\s+", "**", line)
+            line = re.sub(r"^\*\*RAID:\s+", "**", line)
+            line = line.replace(" | ", " · ")
+            line = line.replace("ESCALATED", "Escalated")
+            line = line.replace("Exposure Score:", "Exposure")
+        lines.append(line)
+    return "\n".join(lines)
+
+
 # ── Decision table builders ───────────────────────────────────────────────────
 
 def _cr_decision_table(crs: list[dict]) -> str:
@@ -122,7 +239,10 @@ def _cr_decision_table(crs: list[dict]) -> str:
             "|---|---|---|---|"]
     for item in crs:
         rec = item["record"]
+        inclusion = _item_inclusion(item)
         key = f"`{item['key']}`"
+        if inclusion.get("mode") == "exception":
+            key += " *(Additional item for review)*"
         decision = rec.get("recommended_decision", "—").replace("_", " ").title()
         intent = rec.get("change_intent", "")
         # Extract short title from content — handles both old and new heading styles:
@@ -286,6 +406,9 @@ def assemble(
 ) -> str:
     responses_dir = os.path.join(run_dir, "responses")
     all_items = _load_briefs(responses_dir)
+    excluded_keys = _load_excluded_issue_keys(run_dir)
+    if excluded_keys:
+        all_items = [item for item in all_items if str(item.get("key", "")).strip().upper() not in excluded_keys]
     crs, raids = _separate_cr_raid(all_items)
 
     _now = datetime.now(timezone.utc)
@@ -341,7 +464,7 @@ def assemble(
 
         ---
 
-        ## Decision Summary — RAID ESCALATE\\_TO\\_CCB
+        ## Decision Summary — RAID Items for Board Attention
 
         {raid_table}
 
@@ -370,8 +493,7 @@ def assemble(
             conditions_table = "*conditions_outstanding.json found but could not be parsed.*"
     else:
         conditions_table = (
-            "*No conditions outstanding file found.*  \n"
-            f"*Create `{conditions_path}` to populate this section automatically.*"
+            "*No previously approved change requests with tracked open conditions are currently included in this session.*"
         )
 
     conditions_section = textwrap.dedent(f"""\
@@ -386,33 +508,6 @@ def assemble(
 
     # ── Sections 5 & 6: Full write-ups ───────────────────────────────────────
     # Emoji pattern — covers common Unicode emoji ranges
-    _EMOJI_RE = re.compile(
-        "["
-        "\U0001F300-\U0001FAFF"   # misc symbols, transport, supplemental
-        "\U00002300-\U000027BF"   # misc technical (⏸ U+23F8), symbols, dingbats
-        "\U0000FE00-\U0000FE0F"   # variation selectors
-        "\U00002702-\U000027B0"
-        "\U000024C2-\U0001F251"
-        "]+",
-        flags=re.UNICODE,
-    )
-
-    def _clean_content(text: str) -> str:
-        """Strip emoji from headings; clean known emoji tokens from meta lines."""
-        lines = []
-        for line in text.splitlines():
-            stripped = line.lstrip()
-            if stripped.startswith("#"):
-                # Remove all emoji from heading lines
-                line = _EMOJI_RE.sub("", line).strip()
-                line = re.sub(r"(#+)\s{2,}", r"\1 ", line)
-            else:
-                # In body/meta lines only remove the specific status-badge emoji
-                # that AI models inject (⚠️ ESCALATED, ✅, ⏸, etc.)
-                line = re.sub(r"[⚠️✅⏸🔴🟡🟢🔵⬆️⬇️⏩⏪]+\s*", "", line)
-            lines.append(line)
-        return "\n".join(lines)
-
     def _write_ups(items: list[dict], section_title: str) -> str:
         if not items:
             return ""
@@ -420,7 +515,14 @@ def assemble(
         for item in items:
             # Strip the HTML comment header if present (<!-- Generated ... -->)
             content = re.sub(r"^<!--.*?-->\n+", "", item["content"], flags=re.DOTALL)
-            content = _clean_content(content)
+            content = _inject_related_issues_section(content, item)
+            content = _clean_written_brief_content(content)
+            inclusion = _item_inclusion(item)
+            if inclusion.get("mode") == "exception":
+                note = inclusion.get("note") or (
+                    "Included by session request as an additional item for review alongside the standard CCB scope."
+                )
+                content = f"> **Additional item for review** — {note}\n\n{content.strip()}"
             parts.append(content.strip())
             parts.append("\n---\n")
         return "\n\n".join(parts)

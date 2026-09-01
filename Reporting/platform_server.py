@@ -29,23 +29,20 @@ import threading
 import time
 import uuid
 import webbrowser
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
+
+_SHARED_SCRIPTS_DIR = str(Path(__file__).resolve().parent / "shared" / "scripts")
+if _SHARED_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SHARED_SCRIPTS_DIR)
+
+from env_loader import load_env_vars
 
 # ── Load .env for API keys (ANTHROPIC_API_KEY etc.) ──────────────────────────
 
 def _load_env_file() -> None:
-    env_path = Path(__file__).resolve().parent / ".env"
-    if not env_path.exists():
-        return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            k = k.strip()
-            if k and k not in os.environ:  # don't override existing env vars
-                os.environ[k] = v.strip().strip('"').strip("'")
+    load_env_vars(Path(__file__).resolve().parent, overwrite=False)
 
 _load_env_file()
 
@@ -92,6 +89,19 @@ except ImportError:
     def _load_sentinel_warnings(pages_dir): return []  # type: ignore[misc]
     def _sentinel_by_release(warnings): return {}  # type: ignore[misc]
 
+# RAID Hygiene Console's data-freshness signal reuses JIRA/scripts/raid_hygiene.py's
+# own compute_data_freshness() so the "is the source fresh" definition never
+# drifts from the deterministic core (see _compute_raid_hygiene_freshness below).
+_JIRA_SCRIPTS = _SCRIPT_DIR / "JIRA" / "scripts"
+if str(_JIRA_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_JIRA_SCRIPTS))
+try:
+    from business_calendar import BusinessCalendar as _RaidBusinessCalendar
+    import raid_hygiene as _raid_hygiene_mod
+except ImportError:
+    _RaidBusinessCalendar = None  # type: ignore[assignment]
+    _raid_hygiene_mod = None  # type: ignore[assignment]
+
 # ── Path constants ────────────────────────────────────────────────────────────
 
 _APP_HTML    = _SCRIPT_DIR / "platform_server" / "app.html"
@@ -108,6 +118,12 @@ _DB_REL            = "shared/db/reporting.db"
 _INTELLIGENCE_REL  = "exec_report/outputs/payloads/intelligence_latest.json"
 _PROGRAM_OPS_PAYLOAD = "program_ops/outputs/program_ops_payload_latest.json"
 _CCB_RUN_SUFFIXES  = ("_cr_review", "_raid_review")
+_CCB_EXCEPTION_FILE = "exception_issues.json"
+_CCB_EXCLUSION_FILE = "excluded_issues.json"
+_CCB_EXCEPTION_LABEL = "Additional item for review"
+_CCB_EXCEPTION_NOTE = (
+    "Included by session request as an additional item for review alongside the standard CCB scope."
+)
 _EXEC_CFG_REL      = "exec_report/config/exec_report_config.json"
 _ORCH_CFG_REL      = "orchestrator/config/orchestrator_config.json"
 
@@ -311,9 +327,116 @@ def _load_intelligence(root: Path) -> dict:
     if not p.exists():
         return {}
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        payload = json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return {}
+    return _sanitize_intelligence_payload(root, payload)
+
+
+def _strip_markdown_code_fences(raw: str) -> str:
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text, count=1)
+        text = re.sub(r"\s*```$", "", text, count=1).strip()
+    return text
+
+
+def _parse_json_text(raw: str):
+    text = _strip_markdown_code_fences(raw)
+    if not text:
+        return None
+    return json.loads(text)
+
+
+def _read_release_narratives_file(root: Path) -> dict:
+    import glob as _glob
+
+    pattern = str(root / _RELEASE_PAGES_DIR / "release_narratives_*_latest.json")
+    matches = _glob.glob(pattern)
+    if not matches:
+        return {}
+    path = max(matches, key=os.path.getmtime)
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _normalize_release_token(value: str) -> str:
+    return (value or "").lower().replace(" ", "_").replace("-", "_")
+
+
+def _preferred_intelligence_headline(payload: dict, release_narratives: dict) -> Optional[str]:
+    embedded_narratives = payload.get("release_narratives")
+    if isinstance(embedded_narratives, dict):
+        merged_narratives = dict(embedded_narratives)
+        merged_narratives.update(release_narratives)
+    else:
+        merged_narratives = dict(release_narratives)
+    scope = [part.strip() for part in str(payload.get("verdict_scope") or "").split(",") if part.strip()]
+    for release in scope:
+        headline = str((merged_narratives.get(release) or {}).get("headline") or "").strip()
+        if headline:
+            return headline
+    for narrative in merged_narratives.values():
+        headline = str((narrative or {}).get("headline") or "").strip()
+        if headline:
+            return headline
+    return None
+
+
+def _sanitize_intelligence_payload(root: Path, payload: dict) -> dict:
+    if not isinstance(payload, dict) or not payload:
+        return {}
+
+    sanitized = dict(payload)
+    release_narratives = _read_release_narratives_file(root)
+
+    headline = str(sanitized.get("headline") or "").strip()
+    if headline:
+        headline_lower = headline.lower()
+        if any(term in headline_lower for term in ("board action", "ipp/jira gap", "hygiene", "integrity gap")):
+            preferred = _preferred_intelligence_headline(sanitized, release_narratives)
+            if preferred:
+                sanitized["headline"] = preferred
+
+    raw_ktk = sanitized.get("key_things_to_know") or []
+    if isinstance(raw_ktk, list):
+        filtered_ktk = []
+        for item in raw_ktk:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            text_lower = text.lower()
+            if not text:
+                continue
+            if any(
+                term in text_lower
+                for term in (
+                    "hygiene",
+                    "integrity gap",
+                    "plan-vs-delivery visibility",
+                    "lack plan-vs-delivery visibility",
+                    "signals unknown",
+                    "missing approvals",
+                    "stale records",
+                )
+            ):
+                continue
+            filtered_ktk.append(item)
+        sanitized["key_things_to_know"] = filtered_ktk
+
+    kpi_context = sanitized.get("kpi_context")
+    if isinstance(kpi_context, dict):
+        kpi_copy = dict(kpi_context)
+        if kpi_copy.get("integrity_gaps"):
+            kpi_copy["integrity_gaps"] = (
+                "Delivery Overview highlights releases where milestone progress and work completion are moving at different speeds"
+            )
+        sanitized["kpi_context"] = kpi_copy
+
+    return sanitized
 
 
 def _load_qual_data(root: Path) -> list:
@@ -415,18 +538,7 @@ def _load_release_narratives(root: Path) -> dict:
       { "August 2026": { "at_risk_bullets": [...], "accomplished_bullets": [...],
                          "key_ask": "...", "wtm": "..." }, ... }
     """
-    import glob as _glob
-
-    pattern = str(root / _RELEASE_PAGES_DIR / "release_narratives_*_latest.json")
-    matches = _glob.glob(pattern)
-    if not matches:
-        result = {}
-    else:
-        path = max(matches, key=os.path.getmtime)
-        try:
-            result = json.loads(Path(path).read_text(encoding="utf-8"))
-        except Exception:
-            result = {}
+    result = _read_release_narratives_file(root)
     if not result:
         # Fallback: check intelligence_latest.json written by generate_structural_findings.py
         intel = _load_intelligence(root)
@@ -669,16 +781,187 @@ def _load_ccb_candidates(root: Path, run_name: str) -> list:
         return []
 
 
+def _normalize_ccb_issue_key(value: str) -> str:
+    return re.sub(r"\s+", "", (value or "").strip().upper())
+
+
+def _ccb_exception_file(run_dir: Path) -> Path:
+    return run_dir / _CCB_EXCEPTION_FILE
+
+
+def _ccb_exclusion_file(run_dir: Path) -> Path:
+    return run_dir / _CCB_EXCLUSION_FILE
+
+
+def _load_ccb_exception_items(run_dir: Path) -> dict[str, dict]:
+    path = _ccb_exception_file(run_dir)
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    items = payload if isinstance(payload, list) else payload.get("items", []) if isinstance(payload, dict) else []
+    result: dict[str, dict] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = _normalize_ccb_issue_key(str(item.get("issue_key") or item.get("key") or ""))
+        if not key:
+            continue
+        result[key] = {
+            "issue_key": key,
+            "label": str(item.get("label") or _CCB_EXCEPTION_LABEL),
+            "note": str(item.get("note") or _CCB_EXCEPTION_NOTE),
+            "source": str(item.get("source") or "explicit_session_request"),
+            "added_at_utc": str(item.get("added_at_utc") or ""),
+        }
+    return result
+
+
+def _save_ccb_exception_items(run_dir: Path, issue_keys: list[str]) -> dict[str, dict]:
+    existing = _load_ccb_exception_items(run_dir)
+    timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    for raw_key in issue_keys:
+        key = _normalize_ccb_issue_key(raw_key)
+        if not key:
+            continue
+        existing[key] = {
+            "issue_key": key,
+            "label": _CCB_EXCEPTION_LABEL,
+            "note": _CCB_EXCEPTION_NOTE,
+            "source": "explicit_session_request",
+            "added_at_utc": existing.get(key, {}).get("added_at_utc") or timestamp,
+        }
+    payload = {
+        "items": sorted(existing.values(), key=lambda item: item["issue_key"]),
+        "updated_at_utc": timestamp,
+    }
+    path = _ccb_exception_file(run_dir)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return existing
+
+
+def _set_ccb_exception_items(run_dir: Path, issue_keys: list[str]) -> dict[str, dict]:
+    timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    items: dict[str, dict] = {}
+    for raw_key in issue_keys:
+        key = _normalize_ccb_issue_key(raw_key)
+        if not key:
+            continue
+        items[key] = {
+            "issue_key": key,
+            "label": _CCB_EXCEPTION_LABEL,
+            "note": _CCB_EXCEPTION_NOTE,
+            "source": "explicit_session_request",
+            "added_at_utc": timestamp,
+        }
+    payload = {
+        "items": sorted(items.values(), key=lambda item: item["issue_key"]),
+        "updated_at_utc": timestamp,
+    }
+    path = _ccb_exception_file(run_dir)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return items
+
+
+def _load_ccb_excluded_items(run_dir: Path) -> dict[str, dict]:
+    path = _ccb_exclusion_file(run_dir)
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    items = payload if isinstance(payload, list) else payload.get("items", []) if isinstance(payload, dict) else []
+    result: dict[str, dict] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = _normalize_ccb_issue_key(str(item.get("issue_key") or item.get("key") or ""))
+        if not key:
+            continue
+        result[key] = {
+            "issue_key": key,
+            "reason": str(item.get("reason") or "Removed from this session"),
+            "removed_at_utc": str(item.get("removed_at_utc") or ""),
+        }
+    return result
+
+
+def _save_ccb_excluded_items(run_dir: Path, issue_keys: list[str]) -> dict[str, dict]:
+    timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    items: dict[str, dict] = {}
+    for raw_key in issue_keys:
+        key = _normalize_ccb_issue_key(raw_key)
+        if not key:
+            continue
+        items[key] = {
+            "issue_key": key,
+            "reason": "Removed from this session",
+            "removed_at_utc": timestamp,
+        }
+    payload = {
+        "items": sorted(items.values(), key=lambda item: item["issue_key"]),
+        "updated_at_utc": timestamp,
+    }
+    path = _ccb_exclusion_file(run_dir)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return items
+
+
+def _lookup_ccb_issue(root: Path, issue_key: str) -> Optional[dict]:
+    key = _normalize_ccb_issue_key(issue_key)
+    if not key:
+        return None
+    conn = _db_conn(root)
+    if not conn:
+        return None
+    try:
+        row = conn.execute(
+            """
+            SELECT ic.issue_key, ic.summary, ic.priority, ic.status, ic.assignee, ic.due_date, ic.issue_type,
+                   GROUP_CONCAT(DISTINCT ifv.fix_version_name) AS fix_versions
+            FROM issue_current ic
+            LEFT JOIN issue_fix_version ifv
+                   ON ifv.issue_key = ic.issue_key
+                  AND ifv.client = ic.client AND ifv.account = ic.account
+            WHERE ic.client='SW' AND ic.account='BIOS' AND ic.issue_key=?
+            GROUP BY ic.issue_key, ic.summary, ic.priority, ic.status, ic.assignee, ic.due_date, ic.issue_type
+            """,
+            (key,),
+        ).fetchone()
+    except Exception:
+        return None
+    finally:
+        conn.close()
+    if not row:
+        return None
+    return {
+        "key": row["issue_key"],
+        "summary": row["summary"] or "",
+        "priority": row["priority"] or "",
+        "status": row["status"] or "",
+        "assignee": row["assignee"] or "",
+        "due_date": row["due_date"] or "",
+        "fix_versions": row["fix_versions"] or "",
+        "issue_type": row["issue_type"] or "",
+    }
+
+
 def _load_ccb_responses(root: Path, run_name: str) -> list:
     """List individual brief files in the responses/ folder of a run."""
     run_dir = root / _CCB_RUNS_DIR / run_name
     resp_dir = run_dir / "responses"
     if not resp_dir.exists():
         return []
+    excluded_map = _load_ccb_excluded_items(run_dir)
     import json as _json
     result = []
     for md_file in sorted(resp_dir.glob("*_brief.md")):
         key = md_file.stem.replace("_brief", "")
+        if _normalize_ccb_issue_key(key) in excluded_map:
+            continue
         record = {}
         json_path = md_file.with_name(md_file.stem.replace("_brief", "_record") + ".json")
         if json_path.exists():
@@ -695,11 +978,15 @@ def _load_ccb_responses(root: Path, run_name: str) -> list:
         intent   = (record.get("change_intent")
                     or record.get("situation_summary", ""))[:80]
         raid_type = record.get("raid_type", "")
+        inclusion = record.get("inclusion") if isinstance(record.get("inclusion"), dict) else {}
         result.append({
             "key":      key,
             "decision": decision,
             "intent":   intent,
             "raid":     bool(raid_type),
+            "exception_item": inclusion.get("mode") == "exception",
+            "inclusion_label": inclusion.get("label") or "",
+            "inclusion_note": inclusion.get("note") or "",
             "mtime":    md_file.stat().st_mtime,
         })
     result.sort(key=lambda x: x["key"])
@@ -1199,6 +1486,418 @@ def _build_hygiene_package(root: Path, owner: str) -> dict:
     }
 
 
+# ── RAID Hygiene Console ──────────────────────────────────────────────────────
+# Detection (raid_hygiene_finding / raid_hygiene_item_snapshot) is objective/
+# batch, written by JIRA/scripts/raid_hygiene.py + raid_hygiene_pov.py via
+# migration 0014_raid_hygiene.sql, over the same JIRA canonical issue tables
+# (client='SW', account='BIOS') used elsewhere in this file. Whether a finding
+# is ready to route, acknowledged, or held as a deliberate PMO exception is a
+# human judgment call, tracked exactly like ipp_hygiene_routing_decision above:
+# a small table, a defensive CREATE TABLE IF NOT EXISTS, and load/save helpers
+# wired to REST endpoints. Nothing is ever auto-sent or routed to Jira —
+# /package only assembles a copy-ready text block; the actual send stays a
+# manual, human action in the SPA.
+
+_RAID_HYGIENE_ROUTING_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS raid_hygiene_routing_decision (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    client                      TEXT NOT NULL,
+    account                     TEXT NOT NULL,
+    issue_key                   TEXT NOT NULL,
+    check_type                  TEXT NOT NULL,
+    status                      TEXT NOT NULL DEFAULT 'pending',
+    queue                       TEXT,
+    reviewed_by                 TEXT,
+    reviewed_at_utc             TEXT,
+    notes                       TEXT,
+    exception_reason            TEXT,
+    exception_reserved_by       TEXT,
+    exception_reserved_at_utc   TEXT,
+    exception_expires_date      TEXT,
+    UNIQUE(client, account, issue_key, check_type)
+);
+CREATE INDEX IF NOT EXISTS idx_rhrd_status ON raid_hygiene_routing_decision (client, account, status);
+"""
+
+_RAID_HYGIENE_STALE_BUSINESS_DAYS = 14
+_RAID_HYGIENE_ALLOWED_DECISION_STATUSES = (
+    "pending", "acknowledged", "exception_reserved", "routed", "resolved",
+)
+
+
+def _ensure_raid_hygiene_routing_table(conn: sqlite3.Connection) -> None:
+    # Defensive create — platform_server.py runs standalone and isn't
+    # guaranteed to run after migration 0014 has been applied by the pipeline.
+    conn.executescript(_RAID_HYGIENE_ROUTING_TABLE_SQL)
+    conn.commit()
+
+
+def _load_raid_hygiene_config(root: Path) -> dict:
+    cfg_path = root / "JIRA" / "config" / "profiles" / "raid_hygiene_config_sw_bios.json"
+    if not cfg_path.exists():
+        return {}
+    with open(cfg_path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _compute_raid_hygiene_freshness(root: Path, conn: sqlite3.Connection) -> dict:
+    """Run-level source-freshness signal, computed with raid_hygiene.py's own
+    compute_data_freshness() so this never drifts from the deterministic
+    core's definition of "fresh". Returns an explicit "unavailable" status
+    (never silently omitted) when the config or module can't be loaded."""
+    if not _raid_hygiene_mod or not _RaidBusinessCalendar:
+        return {"status": "unavailable", "limitation": "raid_hygiene module is not importable."}
+    config = _load_raid_hygiene_config(root)
+    if not config:
+        return {"status": "unavailable", "limitation": "RAID hygiene config not found."}
+    try:
+        calendar = _RaidBusinessCalendar.from_config(config)
+        max_days = int((config.get("data_freshness") or {}).get("max_source_age_business_days", 1))
+        as_of = datetime.now(timezone.utc).date()
+        return _raid_hygiene_mod.compute_data_freshness(conn, "SW", "BIOS", calendar, as_of, max_days)
+    except Exception as exc:
+        return {"status": "unavailable", "limitation": f"Freshness computation failed: {exc}"}
+
+
+def _load_raid_hygiene_findings(root: Path, queue: str = "", assignee: str = "", cohort: str = "",
+                                 action_priority: str = "", status: str = "", theme: str = "") -> list:
+    """Open findings joined with routing status (default 'pending' when no
+    decision recorded yet) and the finding's own cached AI POV."""
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        _ensure_raid_hygiene_routing_table(conn)
+        clauses = ["f.client = 'SW'", "f.account = 'BIOS'"]
+        params: list = []
+        if theme:
+            clauses.append("f.theme = ?")
+            params.append(theme)
+        if queue:
+            clauses.append("f.queue = ?")
+            params.append(queue)
+        if assignee:
+            clauses.append("f.assignee = ?")
+            params.append(assignee)
+        if cohort:
+            clauses.append("f.cohort = ?")
+            params.append(cohort)
+        if action_priority:
+            clauses.append("f.action_priority = ?")
+            params.append(action_priority)
+        sql = f"""
+            SELECT f.issue_key, f.check_type, f.theme, f.severity, f.queue, f.cohort,
+                   f.action_priority, f.issue_type, f.route_bucket, f.status, f.priority,
+                   f.assignee, f.summary, f.created_at, f.due_date, f.age_business_days,
+                   f.staleness_business_days, f.last_meaningful_update_date,
+                   f.overdue_flag, f.overdue_business_days, f.sla_breach,
+                   f.response_sla_business_days, f.response_due_date,
+                   f.clean_compliance_eligible, f.description,
+                   f.first_detected_date, f.last_seen_date,
+                   f.pov_text, f.pov_fingerprint, f.pov_generated_at_utc,
+                   COALESCE(d.status, 'pending') AS routing_status,
+                   d.reviewed_by, d.reviewed_at_utc, d.notes,
+                   d.exception_reason, d.exception_reserved_by,
+                   d.exception_reserved_at_utc, d.exception_expires_date
+            FROM raid_hygiene_finding f
+            LEFT JOIN raid_hygiene_routing_decision d
+                ON d.client = f.client AND d.account = f.account
+               AND d.issue_key = f.issue_key AND d.check_type = f.check_type
+            WHERE {' AND '.join(clauses)}
+            ORDER BY CASE f.action_priority
+                         WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1
+                         WHEN 'MEDIUM' THEN 2 ELSE 3 END,
+                     f.first_detected_date ASC
+        """
+        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        if status:
+            rows = [r for r in rows if r["routing_status"] == status]
+        return rows
+    finally:
+        conn.close()
+
+
+def _load_raid_hygiene_summary(root: Path) -> dict:
+    """Population/compliance/priority/freshness rollup for the KPI strip.
+
+    active_population / clean_eligible_count / clean_compliant_count are
+    derived from the latest raid_hygiene_item_snapshot date (which covers
+    every in-scope issue, active AND closed — see migration 0014's docstring)
+    filtered to is_closed=0, so the population count doesn't depend on a
+    findings table that only tracks currently-open findings. Everything else
+    (Action Priority mix, overdue/stale/missing-data counts) comes from the
+    current findings themselves.
+    """
+    findings = _load_raid_hygiene_findings(root)
+    action_queue = [f for f in findings if f["theme"] == "Action Queue"]
+    data_hygiene_issue_keys: set = {
+        f["issue_key"] for f in findings if f["theme"] == "Data Hygiene"
+    }
+
+    action_priority_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "ROUTINE": 0}
+    overdue_count = 0
+    stale_count = 0
+    for f in action_queue:
+        ap = f.get("action_priority") or ""
+        if ap in action_priority_counts:
+            action_priority_counts[ap] += 1
+        if f.get("overdue_flag"):
+            overdue_count += 1
+        sbd = f.get("staleness_business_days")
+        if sbd is not None and sbd > _RAID_HYGIENE_STALE_BUSINESS_DAYS:
+            stale_count += 1
+
+    missing_data_count = len({
+        f["issue_key"] for f in findings if f["check_type"] == "missing_required_fields"
+    })
+
+    active_population = len(action_queue)
+    clean_eligible_count = 0
+    clean_compliant_count = 0
+    latest_snapshot_date = None
+    freshness = {"status": "unavailable", "limitation": "Database unavailable."}
+
+    conn = _db_conn(root)
+    if conn:
+        try:
+            tables = {
+                r[0] for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "raid_hygiene_item_snapshot" in tables:
+                row = conn.execute(
+                    "SELECT MAX(snapshot_date) FROM raid_hygiene_item_snapshot "
+                    "WHERE client = 'SW' AND account = 'BIOS'"
+                ).fetchone()
+                latest_snapshot_date = row[0] if row else None
+                if latest_snapshot_date:
+                    snap_rows = conn.execute(
+                        "SELECT issue_key, clean_compliance_eligible FROM raid_hygiene_item_snapshot "
+                        "WHERE client = 'SW' AND account = 'BIOS' AND snapshot_date = ? AND is_closed = 0",
+                        (latest_snapshot_date,),
+                    ).fetchall()
+                    active_population = len(snap_rows)
+                    clean_eligible_count = sum(1 for r in snap_rows if r[1])
+                    clean_compliant_count = sum(
+                        1 for r in snap_rows if r[1] and r[0] not in data_hygiene_issue_keys
+                    )
+            freshness = _compute_raid_hygiene_freshness(root, conn)
+        finally:
+            conn.close()
+
+    return {
+        "active_population":      active_population,
+        "clean_eligible_count":   clean_eligible_count,
+        "clean_compliant_count":  clean_compliant_count,
+        "action_priority_counts": action_priority_counts,
+        "overdue_count":          overdue_count,
+        "stale_count":            stale_count,
+        "missing_data_count":     missing_data_count,
+        "data_freshness":         freshness,
+        "latest_snapshot_date":   latest_snapshot_date,
+    }
+
+
+def _load_raid_hygiene_trends(root: Path, days: int = 30) -> dict:
+    """Compare consecutive daily raid_hygiene_item_snapshot rows to derive
+    inflow/closures/reopened/newly-overdue/newly-stale/cohort-movement,
+    returning a bounded recent daily series (see migration 0014's docstring
+    on why snapshots cover ALL issues, including closed, for exactly this
+    purpose)."""
+    n_days = max(1, min(int(days or 30), 180))
+    conn = _db_conn(root)
+    if not conn:
+        return {"as_of": None, "days": []}
+    try:
+        tables = {
+            r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        if "raid_hygiene_item_snapshot" not in tables:
+            return {"as_of": None, "days": []}
+
+        all_dates = [r[0] for r in conn.execute(
+            "SELECT DISTINCT snapshot_date FROM raid_hygiene_item_snapshot "
+            "WHERE client = 'SW' AND account = 'BIOS' ORDER BY snapshot_date ASC"
+        ).fetchall()]
+        if not all_dates:
+            return {"as_of": None, "days": []}
+
+        # +1 day of lookback so the oldest day in the bounded series can still
+        # compute a diff against its predecessor.
+        bounded_dates = all_dates[-(n_days + 1):]
+
+        by_date: dict = {}
+        for d in bounded_dates:
+            rows = conn.execute(
+                "SELECT issue_key, is_closed, cohort, overdue_flag, staleness_business_days "
+                "FROM raid_hygiene_item_snapshot "
+                "WHERE client = 'SW' AND account = 'BIOS' AND snapshot_date = ?",
+                (d,),
+            ).fetchall()
+            by_date[d] = {
+                r[0]: {
+                    "is_closed": bool(r[1]),
+                    "cohort": r[2],
+                    "overdue_flag": bool(r[3]),
+                    "staleness_business_days": r[4],
+                }
+                for r in rows
+            }
+
+        series = []
+        for i in range(1, len(bounded_dates)):
+            prev_date, cur_date = bounded_dates[i - 1], bounded_dates[i]
+            prev, cur = by_date[prev_date], by_date[cur_date]
+
+            inflow = sum(1 for k in cur if k not in prev)
+            closures = sum(
+                1 for k in cur if k in prev and not prev[k]["is_closed"] and cur[k]["is_closed"]
+            )
+            reopened = sum(
+                1 for k in cur if k in prev and prev[k]["is_closed"] and not cur[k]["is_closed"]
+            )
+            newly_overdue = sum(
+                1 for k in cur
+                if k in prev and not cur[k]["is_closed"]
+                and not prev[k]["overdue_flag"] and cur[k]["overdue_flag"]
+            )
+            newly_stale = sum(
+                1 for k in cur
+                if k in prev and not cur[k]["is_closed"]
+                and (prev[k]["staleness_business_days"] or 0) <= _RAID_HYGIENE_STALE_BUSINESS_DAYS
+                and (cur[k]["staleness_business_days"] or 0) > _RAID_HYGIENE_STALE_BUSINESS_DAYS
+            )
+            cohort_movement = sum(
+                1 for k in cur
+                if k in prev and not cur[k]["is_closed"] and not prev[k]["is_closed"]
+                and prev[k]["cohort"] != cur[k]["cohort"]
+            )
+            active_count = sum(1 for v in cur.values() if not v["is_closed"])
+            prev_active_count = sum(1 for v in prev.values() if not v["is_closed"])
+
+            series.append({
+                "date":                cur_date,
+                "active_count":        active_count,
+                "inflow":              inflow,
+                "closures":            closures,
+                "reopened":            reopened,
+                "newly_overdue":       newly_overdue,
+                "newly_stale":         newly_stale,
+                "cohort_movement":     cohort_movement,
+                "net_backlog_change":  active_count - prev_active_count,
+            })
+
+        return {"as_of": bounded_dates[-1], "days": series}
+    finally:
+        conn.close()
+
+
+def _save_raid_hygiene_decision(root: Path, issue_key: str, check_type: str, status: str,
+                                 reviewed_by: str = "", notes: str = "",
+                                 exception_reason: str = "", exception_reserved_by: str = "",
+                                 exception_expires_date: str = "") -> dict:
+    if status not in _RAID_HYGIENE_ALLOWED_DECISION_STATUSES:
+        return {"ok": False, "error": f"Invalid status: {status}"}
+    conn = _db_conn(root)
+    if not conn:
+        return {"ok": False, "error": "DB not available"}
+    try:
+        _ensure_raid_hygiene_routing_table(conn)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        exception_reserved_at_utc = now if status == "exception_reserved" else None
+        conn.execute("""
+            INSERT INTO raid_hygiene_routing_decision
+                (client, account, issue_key, check_type, status, reviewed_by, reviewed_at_utc,
+                 notes, exception_reason, exception_reserved_by, exception_reserved_at_utc,
+                 exception_expires_date)
+            VALUES ('SW', 'BIOS', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(client, account, issue_key, check_type) DO UPDATE SET
+                status                    = excluded.status,
+                reviewed_by               = excluded.reviewed_by,
+                reviewed_at_utc           = excluded.reviewed_at_utc,
+                notes                     = excluded.notes,
+                exception_reason          = excluded.exception_reason,
+                exception_reserved_by     = excluded.exception_reserved_by,
+                exception_reserved_at_utc = excluded.exception_reserved_at_utc,
+                exception_expires_date    = excluded.exception_expires_date
+        """, (issue_key, check_type, status, reviewed_by, now, notes,
+              exception_reason, exception_reserved_by, exception_reserved_at_utc,
+              exception_expires_date))
+        conn.commit()
+        return {"ok": True}
+    except sqlite3.Error as exc:
+        return {"ok": False, "error": str(exc)}
+    finally:
+        conn.close()
+
+
+def _build_raid_hygiene_package(root: Path, queue: str = "") -> dict:
+    """Assemble actionable (pending/acknowledged) findings into a copy-ready
+    text block, grouped by operating queue then assignee, each with its
+    deterministic detection reason (the finding's own `description`) and
+    optional cached AI POV. Pure server-side templating — no AI call here
+    and nothing is ever sent; POV text is already cached on the finding."""
+    findings = [
+        f for f in _load_raid_hygiene_findings(root, theme="Action Queue", queue=queue)
+        if f["routing_status"] in ("pending", "acknowledged")
+    ]
+
+    by_queue: dict = {}
+    for f in findings:
+        q = by_queue.setdefault(f["queue"] or "unassigned_queue", {})
+        a = q.setdefault((f["assignee"] or "").strip() or "(unassigned)", [])
+        a.append(f)
+
+    lines = ["RAID Hygiene Package", ""]
+    groups = []
+    for queue_name in sorted(by_queue.keys()):
+        assignees = by_queue[queue_name]
+        lines.append(f"## Queue: {queue_name}")
+        assignee_groups = []
+        queue_item_count = 0
+        for assignee_name in sorted(assignees.keys()):
+            items = assignees[assignee_name]
+            lines.append(f"### {assignee_name}")
+            item_payload = []
+            for f in items:
+                lines.append(f"- {f['issue_key']} [{f['action_priority'] or 'n/a'}]: {f['description']}")
+                if f.get("pov_text"):
+                    lines.append(f"  POV (please validate): {f['pov_text']}")
+                item_payload.append({
+                    "issue_key":       f["issue_key"],
+                    "summary":         f["summary"],
+                    "cohort":          f["cohort"],
+                    "action_priority": f["action_priority"],
+                    "reason":          f["description"],
+                    "pov_text":        f.get("pov_text") or None,
+                    "routing_status":  f["routing_status"],
+                })
+            assignee_groups.append({
+                "assignee":   assignee_name,
+                "item_count": len(items),
+                "items":      item_payload,
+            })
+            queue_item_count += len(items)
+        groups.append({
+            "queue":          queue_name,
+            "item_count":     queue_item_count,
+            "assignee_count": len(assignee_groups),
+            "assignees":      assignee_groups,
+        })
+        lines.append("")
+
+    return {
+        "queue_filter":  queue or None,
+        "item_count":    len(findings),
+        "queue_count":   len(groups),
+        "groups":        groups,
+        "package_text":  "\n".join(lines).strip(),
+    }
+
+
 def _load_minutes_summary(root: Path) -> dict:
     conn = _db_conn(root)
     if not conn:
@@ -1209,24 +1908,448 @@ def _load_minutes_summary(root: Path) -> dict:
             "SELECT COUNT(*) FROM meeting_action_item WHERE status = 'open'"
         ).fetchone() or [0])[0]
         high_patterns = (conn.execute(
-            "SELECT COUNT(*) FROM meeting_pattern WHERE severity = 'HIGH'"
+            "SELECT COUNT(*) FROM meeting_pattern WHERE severity IN ('HIGH', 'MEDIUM')"
         ).fetchone() or [0])[0]
-        top_row = conn.execute("""
-            SELECT pattern_label FROM meeting_pattern
-            WHERE pattern_type = 'theme_frequency'
-            ORDER BY occurrence_count DESC LIMIT 1
-        """).fetchone()
-        top_theme = top_row[0] if top_row else None
+        theme_counts: dict[str, int] = {}
+        top_theme = None
+        top_theme_count = 0
+        for row in conn.execute("SELECT ai_themes FROM meeting_session WHERE ai_themes IS NOT NULL").fetchall():
+            for theme in _normalize_minutes_themes(_safe_json(row["ai_themes"])):
+                theme_counts[theme] = theme_counts.get(theme, 0) + 1
+        if theme_counts:
+            top_theme, top_theme_count = sorted(theme_counts.items(), key=lambda item: (-item[1], item[0]))[0]
         return {
             "session_count": session_count,
             "open_actions": open_actions,
             "high_patterns": high_patterns,
-            "top_theme": top_theme,
+            "top_theme": _sanitize_minutes_text(top_theme or ""),
+            "top_theme_count": top_theme_count,
         }
     except sqlite3.OperationalError:
         return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
     finally:
         conn.close()
+
+
+_MM_FULL_DATE_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b")
+_MM_SHORT_DATE_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?![/-]\d)\b")
+_MM_MOJIBAKE_REPLACEMENTS = {
+    "â": "—",
+    "â": "–",
+    "â": "'",
+    "â": "'",
+    "â": '"',
+    "â": '"',
+    "â€¦": "...",
+    "Â ": " ",
+    "Â": "",
+}
+
+
+def _collapse_minutes_whitespace(value: str) -> str:
+    return re.sub(r"\s+", " ", (value or "").strip())
+
+
+def _sanitize_minutes_text(value: str, *, collapse: bool = True) -> str:
+    text = str(value or "")
+    for bad, good in _MM_MOJIBAKE_REPLACEMENTS.items():
+        text = text.replace(bad, good)
+    text = text.replace("\ufeff", "")
+    text = text.replace("\u00a0", " ")
+    text = text.replace("\u200b", "")
+    text = text.replace("\ufffd", "—")
+    if collapse:
+        return _collapse_minutes_whitespace(text)
+    return text.strip()
+
+
+def _sanitize_minutes_list(values) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    result: list[str] = []
+    for value in values:
+        cleaned = _sanitize_minutes_text(str(value or ""))
+        if cleaned:
+            result.append(cleaned)
+    return result
+
+
+def _normalize_minutes_theme(theme: str) -> str:
+    normalized = " ".join(str(theme or "").strip().lower().split())
+    if not normalized:
+        return ""
+    theme_map = [
+        (("testing", "uat", "sit", "validation", "sign-off"), "Testing and business readiness"),
+        (("deployment", "cutover", "hypercare", "go-live"), "Deployment and cutover readiness"),
+        (("timeline", "schedule", "deadline", "timing", "date shift"), "Timeline and milestone pressure"),
+        (("resource", "capacity", "staffing", "hiring"), "Staffing and capacity constraints"),
+        (("dependency", "blocker"), "Cross-team dependencies and blockers"),
+        (("scope", "feature", "backlog", "prioritization", "change request"), "Scope changes and prioritization"),
+        (("cross-team", "cross team", "cross-functional", "coordination", "alignment"), "Cross-team coordination and alignment"),
+        (("meeting", "communication", "operating rhythm", "cadence"), "Operating rhythm and communication"),
+        (("cost", "budget", "funding"), "Cost and funding pressure"),
+    ]
+    for needles, label in theme_map:
+        if any(needle in normalized for needle in needles):
+            return label
+    return normalized
+
+
+def _normalize_minutes_themes(values) -> list[str]:
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for value in _sanitize_minutes_list(values):
+        canonical = _normalize_minutes_theme(value)
+        if canonical and canonical not in seen:
+            seen.add(canonical)
+            normalized.append(canonical)
+    return normalized
+
+
+def _year_from_reference(*values: str) -> int:
+    for value in values:
+        text = str(value or "").strip()
+        if not text:
+            continue
+        match = re.search(r"(20\d{2})", text)
+        if match:
+            try:
+                return int(match.group(1))
+            except ValueError:
+                pass
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).year
+        except ValueError:
+            continue
+    return datetime.now(timezone.utc).year
+
+
+def _coerce_minutes_date(raw_date: str, session_title: str = "", source_ref: str = "",
+                         ingested_at: str = "", extracted_at: str = "") -> Optional[str]:
+    text = str(raw_date or "").strip()
+    if text:
+        match = re.match(r"^\d{4}-\d{2}-\d{2}", text)
+        if match:
+            return match.group(0)
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date().isoformat()
+        except ValueError:
+            pass
+    year = _year_from_reference(ingested_at, extracted_at)
+    for source in (session_title, source_ref):
+        src = str(source or "")
+        full_match = _MM_FULL_DATE_RE.search(src)
+        if full_match:
+            month, day, year_token = full_match.groups()
+            if len(year_token) == 2:
+                year_token = f"20{year_token}"
+            try:
+                return datetime(int(year_token), int(month), int(day)).date().isoformat()
+            except ValueError:
+                continue
+        short_match = _MM_SHORT_DATE_RE.search(src)
+        if short_match:
+            month, day = short_match.groups()
+            try:
+                return datetime(year, int(month), int(day)).date().isoformat()
+            except ValueError:
+                continue
+    for fallback in (extracted_at, ingested_at):
+        try:
+            return datetime.fromisoformat(str(fallback or "").replace("Z", "+00:00")).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _format_minutes_action_preview(action: dict) -> str:
+    owner = _sanitize_minutes_text(str(action.get("owner") or ""))
+    description = _sanitize_minutes_text(str(action.get("description") or ""))
+    if not description:
+        return ""
+    return f"{owner}: {description}" if owner else description
+
+
+def _derive_takeaways_from_brief(brief_text: str, limit: int = 3) -> list[str]:
+    cleaned = _sanitize_minutes_text(brief_text or "", collapse=False)
+    if not cleaned:
+        return []
+    normalized = _collapse_minutes_whitespace(cleaned.replace("\n", " "))
+    sentences = re.split(r"(?<=[.!?])\s+", normalized)
+    takeaways: list[str] = []
+    for sentence in sentences:
+        candidate = _sanitize_minutes_text(sentence)
+        if len(candidate) < 24:
+            continue
+        takeaways.append(candidate)
+        if len(takeaways) >= limit:
+            break
+    return takeaways
+
+
+_MINUTES_RECAP_RANGES = {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "this_week": "This Week",
+    "last_7_days": "Last 7 Days",
+    "last_30_days": "Last 30 Days",
+    "all": "All Available Sessions",
+}
+
+
+def _minutes_recap_window(range_key: str, now: Optional[datetime] = None) -> dict:
+    normalized = str(range_key or "this_week").strip().lower()
+    if normalized not in _MINUTES_RECAP_RANGES:
+        raise ValueError(f"Unsupported recap range '{range_key}'")
+    current = (now or datetime.now(timezone.utc)).date()
+    if normalized == "today":
+        start_date = current
+    elif normalized == "yesterday":
+        start_date = current - timedelta(days=1)
+        current = start_date
+    elif normalized == "this_week":
+        start_date = current - timedelta(days=current.weekday())
+    elif normalized == "last_7_days":
+        start_date = current - timedelta(days=6)
+    elif normalized == "last_30_days":
+        start_date = current - timedelta(days=29)
+    else:
+        start_date = None
+    return {
+        "key": normalized,
+        "label": _MINUTES_RECAP_RANGES[normalized],
+        "start_date": start_date.isoformat() if start_date else None,
+        "end_date": current.isoformat(),
+    }
+
+
+def _load_minutes_recap_context(root: Path, range_key: str, now: Optional[datetime] = None) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {}
+    window = _minutes_recap_window(range_key, now=now)
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, source_ref, session_title, session_date, meeting_type, recurring_cadence,
+                   series_key, attendees_normalized, takeaways, decisions, risks, ai_themes,
+                   brief_text, ingested_at, extracted_at
+            FROM meeting_session
+            ORDER BY COALESCE(session_date, ingested_at) DESC, ingested_at DESC
+            """
+        ).fetchall()
+        sessions: list[dict] = []
+        session_ids: list[str] = []
+        theme_counts: dict[str, int] = {}
+        type_counts: dict[str, int] = {}
+        recurring_series: dict[str, int] = {}
+        for row in rows:
+            session_date = _coerce_minutes_date(
+                row["session_date"],
+                session_title=row["session_title"] or "",
+                source_ref=row["source_ref"] or "",
+                ingested_at=row["ingested_at"] or "",
+                extracted_at=row["extracted_at"] or "",
+            )
+            if not session_date:
+                continue
+            if window["start_date"] and (session_date < window["start_date"] or session_date > window["end_date"]):
+                continue
+            takeaways = _sanitize_minutes_list(_safe_json(row["takeaways"]))
+            if not takeaways:
+                takeaways = _derive_takeaways_from_brief(row["brief_text"] or "", limit=4)
+            decisions = _sanitize_minutes_list(_safe_json(row["decisions"]))
+            risks = _sanitize_minutes_list(_safe_json(row["risks"]))
+            themes = _normalize_minutes_themes(_safe_json(row["ai_themes"]))
+            session = {
+                "id": row["id"],
+                "session_date": session_date,
+                "session_title": _sanitize_minutes_text(row["session_title"] or ""),
+                "meeting_type": _sanitize_minutes_text(row["meeting_type"] or ""),
+                "recurring_cadence": _sanitize_minutes_text(row["recurring_cadence"] or ""),
+                "series_key": _sanitize_minutes_text(row["series_key"] or ""),
+                "takeaways": takeaways[:4],
+                "decisions": decisions[:3],
+                "risks": risks[:3],
+                "ai_themes": themes,
+                "brief_text": _sanitize_minutes_text(row["brief_text"] or "", collapse=False),
+            }
+            sessions.append(session)
+            session_ids.append(row["id"])
+            if session["meeting_type"]:
+                type_counts[session["meeting_type"]] = type_counts.get(session["meeting_type"], 0) + 1
+            if session["series_key"]:
+                recurring_series[session["series_key"]] = recurring_series.get(session["series_key"], 0) + 1
+            for theme in themes:
+                theme_counts[theme] = theme_counts.get(theme, 0) + 1
+
+        actions_by_session: dict[str, list[dict]] = {}
+        all_actions: list[dict] = []
+        if session_ids:
+            placeholders = ",".join("?" * len(session_ids))
+            action_rows = conn.execute(
+                f"""
+                SELECT mais.session_id, ai.owner, ai.description, ai.status, ai.inferred_priority,
+                       ai.recurrence_count, ai.linked_jira_key, ai.due_date
+                FROM meeting_action_item ai
+                JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+                WHERE mais.session_id IN ({placeholders})
+                ORDER BY
+                    CASE ai.inferred_priority WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 WHEN 'Low' THEN 2 ELSE 3 END,
+                    ai.recurrence_count DESC,
+                    COALESCE(ai.due_date, ''),
+                    ai.description
+                """,
+                session_ids,
+            ).fetchall()
+            for row in action_rows:
+                action = {
+                    "session_id": row["session_id"],
+                    "owner": _sanitize_minutes_text(row["owner"] or ""),
+                    "description": _sanitize_minutes_text(row["description"] or "", collapse=False),
+                    "status": _sanitize_minutes_text(row["status"] or ""),
+                    "inferred_priority": _sanitize_minutes_text(row["inferred_priority"] or ""),
+                    "recurrence_count": row["recurrence_count"] or 0,
+                    "linked_jira_key": _sanitize_minutes_text(row["linked_jira_key"] or ""),
+                    "due_date": _sanitize_minutes_text(row["due_date"] or ""),
+                }
+                actions_by_session.setdefault(row["session_id"], []).append(action)
+                all_actions.append(action)
+
+        for session in sessions:
+            linked_actions = actions_by_session.get(session["id"], [])
+            session["action_count"] = len(linked_actions)
+            session["open_action_count"] = sum(1 for item in linked_actions if item["status"] != "closed")
+            session["top_actions"] = linked_actions[:3]
+
+        session_id_set = set(session_ids)
+        patterns: list[dict] = []
+        if session_id_set:
+            pattern_rows = conn.execute(
+                """
+                SELECT pattern_type, pattern_label, occurrence_count, affected_sessions, severity, summary_text
+                FROM meeting_pattern
+                ORDER BY
+                    CASE severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,
+                    occurrence_count DESC
+                """
+            ).fetchall()
+            for row in pattern_rows:
+                affected_sessions = _safe_json(row["affected_sessions"])
+                overlap_count = sum(1 for session_id in affected_sessions if session_id in session_id_set)
+                if overlap_count <= 0:
+                    continue
+                patterns.append({
+                    "pattern_type": _sanitize_minutes_text(row["pattern_type"] or ""),
+                    "pattern_label": _sanitize_minutes_text(row["pattern_label"] or ""),
+                    "occurrence_count": row["occurrence_count"] or overlap_count,
+                    "severity": _sanitize_minutes_text(row["severity"] or ""),
+                    "summary_text": _sanitize_minutes_text(row["summary_text"] or ""),
+                    "overlap_session_count": overlap_count,
+                })
+
+        recurring_meetings = [
+            {"series_key": key, "session_count": count}
+            for key, count in sorted(recurring_series.items(), key=lambda item: (-item[1], item[0]))
+            if count >= 2
+        ]
+        top_themes = [
+            {"theme": key, "session_count": count}
+            for key, count in sorted(theme_counts.items(), key=lambda item: (-item[1], item[0]))[:8]
+        ]
+        meeting_mix = [
+            {"meeting_type": key, "session_count": count}
+            for key, count in sorted(type_counts.items(), key=lambda item: (-item[1], item[0]))
+        ]
+        pending_actions = [
+            action for action in all_actions
+            if action["status"] != "closed"
+        ][:10]
+        return {
+            "window": window,
+            "session_count": len(sessions),
+            "open_action_count": sum(1 for action in all_actions if action["status"] != "closed"),
+            "high_priority_action_count": sum(1 for action in all_actions if action["status"] != "closed" and action["inferred_priority"] == "High"),
+            "decision_session_count": sum(1 for session in sessions if session["decisions"]),
+            "risk_session_count": sum(1 for session in sessions if session["risks"]),
+            "sessions_with_actions": sum(1 for session in sessions if session["action_count"]),
+            "sessions": sessions[:20],
+            "pending_actions": pending_actions,
+            "patterns": patterns[:10],
+            "top_themes": top_themes,
+            "meeting_mix": meeting_mix,
+            "recurring_meetings": recurring_meetings[:10],
+        }
+    finally:
+        conn.close()
+
+
+def _generate_minutes_recap(root: Path, range_key: str) -> dict:
+    context = _load_minutes_recap_context(root, range_key)
+    if not context:
+        return {"error": "Minutes data is unavailable."}
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if context["session_count"] == 0:
+        return {
+            "range_key": context["window"]["key"],
+            "range_label": context["window"]["label"],
+            "generated_at": generated_at,
+            "session_count": 0,
+            "open_action_count": 0,
+            "high_priority_action_count": 0,
+            "title": f"{context['window']['label']} Executive Recap",
+            "overview": "No meeting sessions were captured in this time window.",
+            "impact": "There was no meeting activity available to assess for delivery impact during this period.",
+            "pending_items": [],
+            "conversation_effectiveness": "No facilitated conversations were available to evaluate for this period.",
+            "notable_meetings": [],
+            "recurring_meetings": [],
+        }
+    if ai_call is None:
+        raise AIUnavailableError("Executive recaps require ANTHROPIC_API_KEY and an available AI client.")
+    prompt = (
+        "You are preparing an executive recap of recent meeting activity.\n"
+        "Return ONLY valid JSON with this exact structure:\n"
+        "{\n"
+        '  "title": "string",\n'
+        '  "overview": "2-4 sentence executive overview of what happened across the meetings.",\n'
+        '  "impact": "2-3 sentence business and delivery impact assessment.",\n'
+        '  "pending_items": ["bullet", "..."],\n'
+        '  "conversation_effectiveness": "2-3 sentence point of view on whether the meetings were effective and where follow-through is strong or weak.",\n'
+        '  "notable_meetings": ["short meeting-specific highlight", "..."]\n'
+        "}\n"
+        "Rules:\n"
+        "- Be factual and concise.\n"
+        "- Focus on delivery posture, pending decisions/actions, cross-team risks, and usefulness of the meetings.\n"
+        "- pending_items must contain only the highest-signal unresolved items.\n"
+        "- notable_meetings should call out the most consequential conversations, not every session.\n"
+        "- Do not mention missing data, JSON, or the prompt.\n\n"
+        f"Structured context:\n{json.dumps(context, ensure_ascii=True)}"
+    )
+    result = ai_call(
+        task="meeting_minutes_recap",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    parsed = _parse_json_text(getattr(result, "content", ""))
+    if not isinstance(parsed, dict):
+        raise RuntimeError("AI recap response was not a JSON object.")
+    pending_items = _sanitize_minutes_list(parsed.get("pending_items"))
+    notable_meetings = _sanitize_minutes_list(parsed.get("notable_meetings"))
+    return {
+        "range_key": context["window"]["key"],
+        "range_label": context["window"]["label"],
+        "generated_at": generated_at,
+        "session_count": context["session_count"],
+        "open_action_count": context["open_action_count"],
+        "high_priority_action_count": context["high_priority_action_count"],
+        "recurring_meetings": context["recurring_meetings"],
+        "title": f"{context['window']['label']} Executive Recap",
+        "overview": _sanitize_minutes_text(parsed.get("overview") or ""),
+        "impact": _sanitize_minutes_text(parsed.get("impact") or ""),
+        "pending_items": pending_items[:6],
+        "conversation_effectiveness": _sanitize_minutes_text(parsed.get("conversation_effectiveness") or ""),
+        "notable_meetings": notable_meetings[:6],
+    }
 
 
 def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
@@ -1235,9 +2358,14 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
         return []
     try:
         sql = """
-            SELECT ms.id, ms.session_date, ms.meeting_type, ms.session_title,
-                   ms.brief_text,
-                   (SELECT COUNT(*) FROM meeting_action_item ai WHERE ai.session_id = ms.id) AS action_count,
+            SELECT ms.id, ms.source_ref, ms.session_date, ms.meeting_type, ms.session_title,
+                   ms.series_key,
+                   ms.brief_text, ms.takeaways, ms.ingested_at, ms.extracted_at,
+                   (
+                       SELECT COUNT(*)
+                       FROM meeting_action_item_session mais
+                       WHERE mais.session_id = ms.id
+                   ) AS action_count,
                    ms.attendees_normalized, ms.ai_themes, ms.ingested_at
             FROM meeting_session ms
         """
@@ -1247,24 +2375,70 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
             params.append(meeting_type)
         sql += " ORDER BY ms.session_date DESC, ms.ingested_at DESC"
         rows = conn.execute(sql, params).fetchall()
+        series_counts: dict[str, int] = {}
+        for row in conn.execute(
+            """
+            SELECT series_key, COUNT(*) AS cnt
+            FROM meeting_session
+            WHERE series_key IS NOT NULL AND TRIM(series_key) != ''
+            GROUP BY series_key
+            """
+        ).fetchall():
+            series_counts[row["series_key"]] = row["cnt"]
+        session_ids = [r["id"] for r in rows]
+        action_map: dict[str, list[str]] = {}
+        if session_ids:
+            ph = ",".join("?" * len(session_ids))
+            action_rows = conn.execute(
+                f"""SELECT mais.session_id, ai.owner, ai.description
+                    FROM meeting_action_item ai
+                    JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+                    WHERE mais.session_id IN ({ph})
+                    ORDER BY ai.recurrence_count DESC, ai.inferred_priority, ai.description""",
+                session_ids,
+            ).fetchall()
+            for action_row in action_rows:
+                session_id = action_row["session_id"]
+                action_map.setdefault(session_id, [])
+                if len(action_map[session_id]) >= 2:
+                    continue
+                preview = _format_minutes_action_preview(dict(action_row))
+                if preview:
+                    action_map[session_id].append(preview)
         result = []
         for r in rows:
-            brief = r["brief_text"] or ""
+            brief = _sanitize_minutes_text(r["brief_text"] or "")
             # First sentence as excerpt
             excerpt = brief.split(".")[0].strip() + "." if "." in brief else brief[:120]
+            takeaways = _sanitize_minutes_list(_safe_json(r["takeaways"]))
+            if not takeaways:
+                takeaways = _derive_takeaways_from_brief(brief)
+            session_date = _coerce_minutes_date(
+                r["session_date"],
+                session_title=r["session_title"] or "",
+                source_ref=r["source_ref"] or "",
+                ingested_at=r["ingested_at"] or "",
+                extracted_at=r["extracted_at"] or "",
+            )
             try:
                 attendee_count = len(json.loads(r["attendees_normalized"] or "[]"))
             except (json.JSONDecodeError, TypeError):
                 attendee_count = 0
+            series_key = _sanitize_minutes_text(r["series_key"] or "")
+            normalized_themes = _normalize_minutes_themes(_safe_json(r["ai_themes"]))
             result.append({
                 "id": r["id"],
-                "session_date": r["session_date"],
-                "meeting_type": r["meeting_type"],
-                "session_title": r["session_title"],
+                "session_date": session_date,
+                "meeting_type": _sanitize_minutes_text(r["meeting_type"] or ""),
+                "session_title": _sanitize_minutes_text(r["session_title"] or ""),
+                "series_key": series_key,
+                "series_count": series_counts.get(r["series_key"], 0) if r["series_key"] else 0,
                 "brief_excerpt": excerpt,
                 "attendee_count": attendee_count,
                 "action_count": r["action_count"],
-                "ai_themes": json.loads(r["ai_themes"]) if r["ai_themes"] else [],
+                "ai_themes": normalized_themes,
+                "takeaway_preview": takeaways[:2],
+                "action_preview": action_map.get(r["id"], []),
             })
         return result
     except sqlite3.OperationalError:
@@ -1292,30 +2466,62 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
         ).fetchone()
         if not row:
             return {}
+        series_count = 0
+        if row["series_key"]:
+            series_count = (
+                conn.execute(
+                    "SELECT COUNT(*) FROM meeting_session WHERE series_key = ?",
+                    (row["series_key"],),
+                ).fetchone()
+                or [0]
+            )[0]
         actions = conn.execute(
-            """SELECT id, owner, description, due_date, status, inferred_priority,
-                      confidence, recurrence_count, first_seen_date, last_seen_date,
-                      linked_jira_key, linked_ss_row_id
-               FROM meeting_action_item WHERE session_id = ?
+            """SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status, ai.inferred_priority,
+                      ai.confidence, ai.recurrence_count, ai.first_seen_date, ai.last_seen_date,
+                      ai.linked_jira_key, ai.linked_ss_row_id
+               FROM meeting_action_item ai
+               JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+               WHERE mais.session_id = ?
                ORDER BY recurrence_count DESC, inferred_priority""",
             (session_id,)
         ).fetchall()
+        session_date = _coerce_minutes_date(
+            row["session_date"],
+            session_title=row["session_title"] or "",
+            source_ref=row["source_ref"] or "",
+            ingested_at=row["ingested_at"] or "",
+            extracted_at=row["extracted_at"] or "",
+        )
+        takeaways = _sanitize_minutes_list(_safe_json(row["takeaways"]))
+        if not takeaways:
+            takeaways = _derive_takeaways_from_brief(row["brief_text"] or "")
         return {
             "id": row["id"],
             "source_ref": row["source_ref"],
-            "session_title": row["session_title"],
-            "session_date": row["session_date"],
-            "meeting_type": row["meeting_type"],
+            "session_title": _sanitize_minutes_text(row["session_title"] or ""),
+            "session_date": session_date,
+            "meeting_type": _sanitize_minutes_text(row["meeting_type"] or ""),
             "recurring_cadence": row["recurring_cadence"],
-            "attendees_normalized": _safe_json(row["attendees_normalized"]),
-            "takeaways": _safe_json(row["takeaways"]),
-            "decisions": _safe_json(row["decisions"]),
-            "risks": _safe_json(row["risks"]),
-            "ai_themes": _safe_json(row["ai_themes"]),
-            "brief_text": row["brief_text"],
+            "series_key": _sanitize_minutes_text(row["series_key"] or ""),
+            "series_count": series_count,
+            "attendees_normalized": _sanitize_minutes_list(_safe_json(row["attendees_normalized"])),
+            "takeaways": takeaways,
+            "takeaways_source": "extracted" if _sanitize_minutes_list(_safe_json(row["takeaways"])) else "derived_brief",
+            "decisions": _sanitize_minutes_list(_safe_json(row["decisions"])),
+            "risks": _sanitize_minutes_list(_safe_json(row["risks"])),
+            "ai_themes": _normalize_minutes_themes(_safe_json(row["ai_themes"])),
+            "brief_text": _sanitize_minutes_text(row["brief_text"] or "", collapse=False),
             "ingested_at": row["ingested_at"],
             "extracted_at": row["extracted_at"],
-            "action_items": [dict(a) for a in actions],
+            "action_items": [
+               {
+                   **dict(a),
+                   "owner": _sanitize_minutes_text(a["owner"] or ""),
+                   "description": _sanitize_minutes_text(a["description"] or "", collapse=False),
+                   "linked_jira_key": _sanitize_minutes_text(a["linked_jira_key"] or ""),
+               }
+               for a in actions
+            ],
         }
     except sqlite3.OperationalError:
         return {}
@@ -1333,9 +2539,10 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.inferred_priority, ai.recurrence_count,
                    ai.first_seen_date, ai.last_seen_date,
                    ai.linked_jira_key, ai.linked_ss_row_id,
-                   ms.session_title, ms.session_date
+                   ms.session_title, ms.session_date, ms.source_ref, ms.ingested_at, ms.extracted_at
             FROM meeting_action_item ai
-            JOIN meeting_session ms ON ai.session_id = ms.id
+            JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+            JOIN meeting_session ms ON mais.session_id = ms.id
             WHERE 1=1
         """
         params = []
@@ -1347,7 +2554,24 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
             params.append(status)
         sql += " ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC"
         rows = conn.execute(sql, params).fetchall()
-        return [dict(r) for r in rows]
+        result = []
+        for r in rows:
+            session_date = _coerce_minutes_date(
+                r["session_date"],
+                session_title=r["session_title"] or "",
+                source_ref=r["source_ref"] or "",
+                ingested_at=r["ingested_at"] or r["first_seen_date"] or "",
+                extracted_at=r["extracted_at"] or r["last_seen_date"] or "",
+            )
+            result.append({
+                **dict(r),
+                "owner": _sanitize_minutes_text(r["owner"] or ""),
+                "description": _sanitize_minutes_text(r["description"] or "", collapse=False),
+                "session_title": _sanitize_minutes_text(r["session_title"] or ""),
+                "session_date": session_date,
+                "linked_jira_key": _sanitize_minutes_text(r["linked_jira_key"] or ""),
+            })
+        return result
     except sqlite3.OperationalError:
         return []
     finally:
@@ -1359,6 +2583,22 @@ def _load_minutes_patterns(root: Path) -> list:
     if not conn:
         return []
     try:
+        session_rows = conn.execute(
+            "SELECT id, session_title, session_date, source_ref, ingested_at, extracted_at FROM meeting_session"
+        ).fetchall()
+        session_map = {}
+        for session_row in session_rows:
+            session_map[session_row["id"]] = {
+                "id": session_row["id"],
+                "session_title": _sanitize_minutes_text(session_row["session_title"] or ""),
+                "session_date": _coerce_minutes_date(
+                    session_row["session_date"],
+                    session_title=session_row["session_title"] or "",
+                    source_ref=session_row["source_ref"] or "",
+                    ingested_at=session_row["ingested_at"] or "",
+                    extracted_at=session_row["extracted_at"] or "",
+                ),
+            }
         rows = conn.execute("""
             SELECT id, pattern_type, pattern_label, occurrence_count,
                    affected_sessions, affected_owners, severity,
@@ -1370,16 +2610,24 @@ def _load_minutes_patterns(root: Path) -> list:
         """).fetchall()
         result = []
         for r in rows:
+            affected_sessions = _safe_json(r["affected_sessions"])
+            session_details = [
+                session_map[sid]
+                for sid in affected_sessions
+                if sid in session_map
+            ]
+            affected_owners = _sanitize_minutes_list(_safe_json(r["affected_owners"]))
             result.append({
                 "id": r["id"],
-                "pattern_type": r["pattern_type"],
-                "pattern_label": r["pattern_label"],
+                "pattern_type": _sanitize_minutes_text(r["pattern_type"] or ""),
+                "pattern_label": _sanitize_minutes_text(r["pattern_label"] or ""),
                 "occurrence_count": r["occurrence_count"],
-                "affected_sessions": _safe_json(r["affected_sessions"]),
-                "affected_owners": _safe_json(r["affected_owners"]),
-                "severity": r["severity"],
+                "affected_sessions": affected_sessions,
+                "affected_session_details": session_details[:4],
+                "affected_owners": affected_owners,
+                "severity": _sanitize_minutes_text(r["severity"] or ""),
                 "detected_at": r["detected_at"],
-                "summary_text": r["summary_text"],
+                "summary_text": _sanitize_minutes_text(r["summary_text"] or ""),
             })
         return result
     except sqlite3.OperationalError:
@@ -1447,6 +2695,8 @@ def _load_agenda(root: Path, run_name: str) -> dict:
 
     run_dir  = root / _CCB_RUNS_DIR / run_name
     resp_dir = run_dir / "responses"
+    exception_map = _load_ccb_exception_items(run_dir)
+    excluded_map = _load_ccb_excluded_items(run_dir)
 
     # ── Load candidates from readiness CSV ───────────────────────────────────
     cand_map: dict = {}
@@ -1468,6 +2718,8 @@ def _load_agenda(root: Path, run_name: str) -> dict:
     if resp_dir.exists():
         for md_file in sorted(resp_dir.glob("*_brief.md")):
             key = md_file.stem.replace("_brief", "")
+            if _normalize_ccb_issue_key(key) in excluded_map:
+                continue
             record: dict = {}
             json_path = resp_dir / f"{key}_record.json"
             if json_path.exists():
@@ -1482,10 +2734,14 @@ def _load_agenda(root: Path, run_name: str) -> dict:
                         or record.get("recommended_posture") or "")
             intent   = (record.get("change_intent")
                         or record.get("situation_summary", ""))[:120]
+            inclusion = record.get("inclusion") if isinstance(record.get("inclusion"), dict) else {}
             resp_map[key] = {
                 "decision": decision,
                 "intent":   intent,
                 "raid":     bool(record.get("raid_type")),
+                "exception_item": inclusion.get("mode") == "exception" or key in exception_map,
+                "inclusion_label": inclusion.get("label") or exception_map.get(key, {}).get("label", ""),
+                "inclusion_note": inclusion.get("note") or exception_map.get(key, {}).get("note", ""),
             }
 
     # ── Brief status ──────────────────────────────────────────────────────
@@ -1511,16 +2767,24 @@ def _load_agenda(root: Path, run_name: str) -> dict:
     }
 
     # ── Build unified item list ───────────────────────────────────────────
-    all_keys = sorted(set(cand_map) | set(resp_map))
+    all_keys = sorted(set(cand_map) | set(resp_map) | set(excluded_map))
     in_scope: list  = []
     out_scope: list = []
 
     for key in all_keys:
         cand = cand_map.get(key, {})
         resp = resp_map.get(key, {})
+        excluded_meta = excluded_map.get(_normalize_ccb_issue_key(key), {})
         ai_elig_raw = (cand.get("ai_eligible") or "").strip().lower()
+        exception_item = bool(resp.get("exception_item") or key in exception_map)
         # An item is in scope if it passed pre-validation OR has a generated brief
-        eligible = (ai_elig_raw in ("true", "1", "yes")) or (key in resp_map and not cand)
+        eligible = (
+            (ai_elig_raw in ("true", "1", "yes"))
+            or exception_item
+            or (key in resp_map and not cand)
+        )
+        if excluded_meta:
+            eligible = False
         verdict  = cand.get("verdict", "")
         item = {
             "key":        key,
@@ -1535,7 +2799,11 @@ def _load_agenda(root: Path, run_name: str) -> dict:
             "decision":   resp.get("decision", ""),
             "intent":     resp.get("intent", ""),
             "raid":       resp.get("raid", False),
-            "hold_reason": _hold_reasons.get(verdict, "Not included in this session"),
+            "exception_item": exception_item,
+            "excluded": bool(excluded_meta),
+            "inclusion_label": resp.get("inclusion_label") or exception_map.get(key, {}).get("label", ""),
+            "inclusion_note": resp.get("inclusion_note") or exception_map.get(key, {}).get("note", ""),
+            "hold_reason": excluded_meta.get("reason") or _hold_reasons.get(verdict, "Not included in this session"),
         }
         (in_scope if eligible else out_scope).append(item)
 
@@ -1664,7 +2932,8 @@ def _po_summary(root: Path) -> dict:
                     kpi["raid_open"] = int(r[0] or 0)
                 r = conn.execute(
                     "SELECT COUNT(*) FROM meeting_action_item mai "
-                    "JOIN meeting_session ms ON mai.session_id=ms.id "
+                    "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
+                    "JOIN meeting_session ms ON mais.session_id=ms.id "
                     "WHERE ms.meeting_type='Program Operations' AND mai.status!='done'"
                 ).fetchone()
                 kpi["open_actions"] = int(r[0] or 0)
@@ -1775,7 +3044,8 @@ def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: boo
             "SELECT mai.id, mai.owner, mai.description, mai.due_date, mai.status, "
             "mai.recurrence_count, ms.session_date, ms.session_title "
             "FROM meeting_action_item mai "
-            "JOIN meeting_session ms ON mai.session_id=ms.id "
+            "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
+            "JOIN meeting_session ms ON mais.session_id = ms.id "
             "WHERE ms.meeting_type='Program Operations'"
         )
         params = []
@@ -1882,7 +3152,7 @@ def _hr_get_config(root: Path) -> dict:
 def _hr_update_config(root: Path, updates: dict) -> dict:
     """Merge updates into health_report_config.json.
 
-    Only allows updating these top-level keys: cadence, sections, raid_filter, generation.
+    Only allows updating supported top-level health-report config keys.
     Ignores unknown keys. Returns updated config.
     """
     cfg_path = root / "health_report" / "config" / "health_report_config.json"
@@ -1890,7 +3160,17 @@ def _hr_update_config(root: Path, updates: dict) -> dict:
         return {"error": "config not found"}
     try:
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        allowed_keys = {"cadence", "sections", "raid_filter", "generation"}
+        allowed_keys = {
+            "cadence",
+            "sections",
+            "raid_filter",
+            "generation",
+            "areas_requiring_update",
+            "resolution",
+            "windows",
+            "field_map",
+            "delivery_filter",
+        }
         for key in allowed_keys:
             if key in updates:
                 cfg[key] = updates[key]
@@ -1960,6 +3240,72 @@ def _hr_save_review(root: Path, cycle_id: str, section_id: str, decision: dict) 
         return {"error": str(exc)}
     finally:
         conn.close()
+
+
+def _hr_manifest_dir(root: Path) -> Path:
+    return root / "health_report" / "manifests"
+
+
+def _hr_manifest_path(root: Path, manifest_id: str) -> Path:
+    safe_id = "".join(ch for ch in str(manifest_id or "") if ch.isalnum() or ch in ("_", "-")).strip("._-")
+    if not safe_id:
+        raise ValueError("invalid manifest id")
+    return _hr_manifest_dir(root) / f"{safe_id}.json"
+
+
+def _hr_read_manifest(path: Path) -> dict:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["manifest_id"] = path.stem
+    return payload
+
+
+def _hr_list_manifests(root: Path) -> list:
+    manifest_dir = _hr_manifest_dir(root)
+    if not manifest_dir.is_dir():
+        return []
+
+    manifests = []
+    for path in sorted(manifest_dir.glob("*.json")):
+        payload = _hr_read_manifest(path)
+        manifests.append(
+            {
+                "manifest_id": path.stem,
+                "anchor": payload.get("anchor", path.stem),
+                "status": payload.get("status", "pending"),
+                "review_queue_count": len(payload.get("review_queue") or []),
+                "review_queue": payload.get("review_queue") or [],
+                "updated_at": payload.get("updated_at", ""),
+            }
+        )
+    return manifests
+
+
+def _hr_get_manifest(root: Path, manifest_id: str) -> dict:
+    try:
+        path = _hr_manifest_path(root, manifest_id)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    if not path.exists():
+        return {}
+    return _hr_read_manifest(path)
+
+
+def _hr_update_manifest(root: Path, manifest_id: str, updates: dict) -> dict:
+    try:
+        path = _hr_manifest_path(root, manifest_id)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    if not path.exists():
+        return {"error": "manifest not found"}
+
+    current = _hr_read_manifest(path)
+    allowed_keys = {"anchor", "status", "resolved", "review_queue", "field_map", "source_state"}
+    for key in allowed_keys:
+        if key in updates:
+            current[key] = updates[key]
+    current["manifest_id"] = path.stem
+    path.write_text(json.dumps({k: v for k, v in current.items() if k != "manifest_id"}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return current
 
 
 def _hr_nl_interpret(root: Path, payload: dict) -> dict:
@@ -2032,10 +3378,92 @@ _ACTION_SYSTEM = (
 
 
 def _intel_cache_key(focus: list, signals: list, root: Path) -> str:
+    import glob as _glob
+
     intel_path = root / _INTELLIGENCE_REL
-    mtime = intel_path.stat().st_mtime if intel_path.exists() else 0.0
-    raw = json.dumps({"f": sorted(focus), "s": sorted(signals), "m": mtime})
+    hub_path = root / _RELEASE_PAGES_DIR / ".hub_cache.json"
+    narrative_paths = _glob.glob(str(root / _RELEASE_PAGES_DIR / "release_narratives_*_latest.json"))
+    mtimes = [
+        intel_path.stat().st_mtime if intel_path.exists() else 0.0,
+        hub_path.stat().st_mtime if hub_path.exists() else 0.0,
+        max((Path(path).stat().st_mtime for path in narrative_paths), default=0.0),
+    ]
+    raw = json.dumps({"f": sorted(focus), "s": sorted(signals), "m": mtimes})
     return hashlib.md5(raw.encode()).hexdigest()
+
+
+def _severity_from_release_health(health_code: str) -> str:
+    return "critical" if health_code == "R" else "high" if health_code == "Y" else "medium"
+
+
+def _impact_from_release_health(health_code: str) -> str:
+    return "high" if health_code == "R" else "medium" if health_code == "Y" else "low"
+
+
+def _release_intelligence_fallback(root: Path, focus: list, signals: list) -> tuple[list, list, dict]:
+    qual_rows = _load_qual_data(root)
+    narratives = _load_release_narratives(root)
+    focus_norm = {_normalize_release_token(name) for name in focus} if focus else set()
+    signal_set = set(signals or [])
+
+    selected_releases: list[str] = []
+    health_by_release: dict[str, str] = {}
+    for row in qual_rows:
+        release = str(row.get("ipp_release") or "").strip()
+        if not release:
+            continue
+        if focus_norm and _normalize_release_token(release) not in focus_norm:
+            continue
+        if signal_set and str(row.get("signal") or "") not in signal_set:
+            continue
+        selected_releases.append(release)
+        signal = str(row.get("signal") or "")
+        health_by_release[release] = "R" if signal == "significant_gap" else "Y" if signal in ("jira_ahead", "ipp_ahead", "partial_match", "no_match") else "G"
+
+    if not selected_releases:
+        selected_releases = [
+            release for release in narratives.keys()
+            if not focus_norm or _normalize_release_token(release) in focus_norm
+        ]
+
+    action_items: list[dict] = []
+    notable_changes: list[dict] = []
+    visualizations: dict[str, dict] = {}
+    seen_action_text: set[str] = set()
+
+    for release in selected_releases[:6]:
+        narrative = narratives.get(release) or {}
+        health_code = health_by_release.get(release, "Y")
+        headline = str(narrative.get("headline") or "").strip()
+        at_risk = narrative.get("at_risk_bullets") or []
+        key_ask = str(narrative.get("key_ask") or "").strip()
+
+        if key_ask and key_ask not in seen_action_text and len(action_items) < 3:
+            action_items.append({
+                "severity": _severity_from_release_health(health_code),
+                "text": key_ask,
+                "owner": "",
+                "deadline": "",
+            })
+            seen_action_text.add(key_ask)
+
+        notable_text = headline or (str(at_risk[0]).strip() if at_risk else "")
+        if notable_text and len(notable_changes) < 4:
+            notable_changes.append({
+                "text": f"{release}: {notable_text}",
+                "impact": _impact_from_release_health(health_code),
+            })
+
+        points = _read_velocity_history(root, release, n=5)
+        if len(points) >= 2:
+            direction = "rising" if points[-1] > points[0] else "holding steady" if points[-1] == points[0] else "slipping"
+            visualizations[release] = {
+                "type": "velocity_trend",
+                "caption": f"{release} completion trend is {direction} across the most recent reporting runs.",
+                "data": {"points": points, "current_pct": points[-1]},
+            }
+
+    return action_items, notable_changes, visualizations
 
 
 def _read_velocity_history(root, release_name: str, n: int = 5) -> list[float]:
@@ -2805,12 +4233,24 @@ def create_app(root: Path) -> FastAPI:
         try:
             result = ai_call("release_intelligence", messages, system=_ACTION_SYSTEM)
             if getattr(result, "ok", True):
-                parsed = json.loads(result.content)
-                action_items = parsed.get("action_items", [])[:3]
-                notable_changes = parsed.get("notable_changes", [])[:4]
-                visualizations = parsed.get("visualizations", {})
+                parsed = _parse_json_text(result.content)
+                if isinstance(parsed, dict):
+                    action_items = (parsed.get("action_items") or [])[:3]
+                    notable_changes = (parsed.get("notable_changes") or [])[:4]
+                    visualizations = parsed.get("visualizations") or {}
         except Exception:
-            pass  # empty lists → page shows "No escalations today"
+            pass
+
+        if not action_items or not notable_changes or not visualizations:
+            fallback_actions, fallback_notables, fallback_visualizations = _release_intelligence_fallback(
+                root, focus, signals
+            )
+            if not action_items:
+                action_items = fallback_actions[:3]
+            if not notable_changes:
+                notable_changes = fallback_notables[:4]
+            if not visualizations:
+                visualizations = fallback_visualizations
 
         response = {
             "action_items": action_items,
@@ -3078,6 +4518,8 @@ def create_app(root: Path) -> FastAPI:
     async def api_ccb_candidates_rich(run: str):
         import csv as _csv
         run_dir = root / _CCB_RUNS_DIR / run
+        exception_map = _load_ccb_exception_items(run_dir)
+        excluded_map = _load_ccb_excluded_items(run_dir)
         raw: list = []
         for csv_name in ("ccb_readiness_report.csv", "cr_review_candidates.csv"):
             csv_path = run_dir / csv_name
@@ -3091,6 +4533,71 @@ def create_app(root: Path) -> FastAPI:
                 except Exception:
                     pass
                 break
+
+        raw_keys = {
+            _normalize_ccb_issue_key(r.get("issue_key") or r.get("key") or "")
+            for r in raw
+        }
+        for key, meta in exception_map.items():
+            if key in raw_keys:
+                continue
+            snapshot = _lookup_ccb_issue(root, key)
+            raw.append({
+                "issue_key": key,
+                "summary": snapshot.get("summary", "") if snapshot else "",
+                "priority": snapshot.get("priority", "") if snapshot else "",
+                "status": snapshot.get("status", "") if snapshot else "",
+                "assignee": snapshot.get("assignee", "") if snapshot else "",
+                "due_date": snapshot.get("due_date", "") if snapshot else "",
+                "fix_versions": snapshot.get("fix_versions", "") if snapshot else "",
+                "verdict": "EXCEPTION_INCLUDED",
+                "warn_count": 0,
+                "fail_count": 0,
+                "ai_eligible": "false",
+                "inclusion_label": meta.get("label") or _CCB_EXCEPTION_LABEL,
+                "inclusion_note": meta.get("note") or _CCB_EXCEPTION_NOTE,
+            })
+            raw_keys.add(key)
+        response_map = {item["key"]: item for item in _load_ccb_responses(root, run)}
+        agenda = _load_agenda(root, run)
+        scope_map = {item["key"]: item for item in (agenda.get("in_scope", []) + agenda.get("out_of_scope", []))}
+        for key, resp in response_map.items():
+            if key in raw_keys:
+                continue
+            snapshot = _lookup_ccb_issue(root, key)
+            raw.append({
+                "issue_key": key,
+                "summary": snapshot.get("summary", "") if snapshot else resp.get("intent", ""),
+                "priority": snapshot.get("priority", "") if snapshot else "",
+                "status": snapshot.get("status", "") if snapshot else "",
+                "assignee": snapshot.get("assignee", "") if snapshot else "",
+                "due_date": snapshot.get("due_date", "") if snapshot else "",
+                "fix_versions": snapshot.get("fix_versions", "") if snapshot else "",
+                "verdict": "GENERATED_RESPONSE",
+                "warn_count": 0,
+                "fail_count": 0,
+                "ai_eligible": "true",
+            })
+            raw_keys.add(key)
+        for key, meta in excluded_map.items():
+            if key in raw_keys or key in response_map:
+                continue
+            snapshot = _lookup_ccb_issue(root, key)
+            raw.append({
+                "issue_key": key,
+                "summary": snapshot.get("summary", "") if snapshot else "",
+                "priority": snapshot.get("priority", "") if snapshot else "",
+                "status": snapshot.get("status", "") if snapshot else "",
+                "assignee": snapshot.get("assignee", "") if snapshot else "",
+                "due_date": snapshot.get("due_date", "") if snapshot else "",
+                "fix_versions": snapshot.get("fix_versions", "") if snapshot else "",
+                "verdict": "SESSION_EXCLUDED",
+                "warn_count": 0,
+                "fail_count": 0,
+                "ai_eligible": "false",
+                "hold_reason": meta.get("reason", "Removed from this session"),
+            })
+            raw_keys.add(key)
         if not raw:
             return []
 
@@ -3139,6 +4646,10 @@ def create_app(root: Path) -> FastAPI:
             db      = db_map.get(key, {})
             verdict = cand.get("verdict", "")
             ai_elig = (cand.get("ai_eligible") or "").strip().lower() in ("true","1","yes")
+            exception_meta = exception_map.get(_normalize_ccb_issue_key(key), {})
+            excluded_meta = excluded_map.get(_normalize_ccb_issue_key(key), {})
+            response_meta = response_map.get(key, {})
+            scope_meta = scope_map.get(key, {})
             result.append({
                 "key":          key,
                 "summary":      db.get("db_summary")      or cand.get("summary",""),
@@ -3151,7 +4662,13 @@ def create_app(root: Path) -> FastAPI:
                 "warn_count":   int(cand.get("warn_count",0) or 0),
                 "fail_count":   int(cand.get("fail_count",0) or 0),
                 "ai_eligible":  ai_elig,
-                "hold_reason":  _hold_reasons.get(verdict,""),
+                "raid":         bool(response_meta.get("raid") or scope_meta.get("raid")),
+                "has_brief":    bool(response_meta),
+                "excluded":     bool(excluded_meta),
+                "exception_item": bool(exception_meta) or verdict == "EXCEPTION_INCLUDED",
+                "inclusion_label": cand.get("inclusion_label") or exception_meta.get("label", ""),
+                "inclusion_note": cand.get("inclusion_note") or exception_meta.get("note", ""),
+                "hold_reason":  excluded_meta.get("reason") or cand.get("hold_reason") or _hold_reasons.get(verdict,""),
             })
         return result
 
@@ -3160,6 +4677,22 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/ccb/agenda")
     async def api_ccb_agenda(run: str):
         return _load_agenda(root, run)
+
+    @app.get("/api/ccb/issue-lookup")
+    async def api_ccb_issue_lookup(run: str, key: str):
+        issue = _lookup_ccb_issue(root, key)
+        if issue is None:
+            return JSONResponse({"error": f"{key} was not found in the JIRA dataset"}, status_code=404)
+        return {
+            **issue,
+            "verdict": "EXCEPTION_INCLUDED",
+            "warn_count": 0,
+            "fail_count": 0,
+            "ai_eligible": False,
+            "exception_item": True,
+            "inclusion_label": _CCB_EXCEPTION_LABEL,
+            "inclusion_note": _CCB_EXCEPTION_NOTE,
+        }
 
     # ── /api/ccb/cr-detail ────────────────────────────────────────────────────
 
@@ -3258,6 +4791,49 @@ def create_app(root: Path) -> FastAPI:
     async def api_hygiene_package(owner: str):
         return _build_hygiene_package(root, owner)
 
+    # ── /api/raid-hygiene — RAID Hygiene Console ──────────────────────────────
+
+    @app.get("/api/raid-hygiene/summary")
+    async def api_raid_hygiene_summary():
+        return _load_raid_hygiene_summary(root)
+
+    @app.get("/api/raid-hygiene/findings")
+    async def api_raid_hygiene_findings(queue: str = "", assignee: str = "", cohort: str = "",
+                                         action_priority: str = "", status: str = "", theme: str = ""):
+        return _load_raid_hygiene_findings(
+            root, queue=queue, assignee=assignee, cohort=cohort,
+            action_priority=action_priority, status=status, theme=theme,
+        )
+
+    @app.get("/api/raid-hygiene/trends")
+    async def api_raid_hygiene_trends(days: int = 30):
+        return _load_raid_hygiene_trends(root, days=days)
+
+    @app.get("/api/raid-hygiene/package")
+    async def api_raid_hygiene_package(queue: str = ""):
+        return _build_raid_hygiene_package(root, queue=queue)
+
+    @app.post("/api/raid-hygiene/decision")
+    async def api_raid_hygiene_decision(payload: dict):
+        issue_key = payload.get("issue_key", "")
+        check_type = payload.get("check_type", "")
+        status = payload.get("status", "")
+        if not issue_key or not check_type or not status:
+            return JSONResponse(
+                {"ok": False, "error": "issue_key, check_type, and status are required"}, status_code=400
+            )
+        result = _save_raid_hygiene_decision(
+            root, issue_key, check_type, status,
+            reviewed_by=payload.get("reviewed_by", ""),
+            notes=payload.get("notes", ""),
+            exception_reason=payload.get("exception_reason", ""),
+            exception_reserved_by=payload.get("exception_reserved_by", ""),
+            exception_expires_date=payload.get("exception_expires_date", ""),
+        )
+        if not result.get("ok"):
+            return JSONResponse(result, status_code=400 if "Invalid status" in result.get("error", "") else 500)
+        return result
+
     # ── /api/minutes — Meeting Minutes Intelligence ────────────────────────────
 
     @app.get("/api/minutes/summary")
@@ -3283,6 +4859,20 @@ def create_app(root: Path) -> FastAPI:
     async def api_minutes_patterns():
         return _load_minutes_patterns(root)
 
+    @app.get("/api/minutes/recap")
+    async def api_minutes_recap(range: str = "this_week"):
+        try:
+            result = _generate_minutes_recap(root, range)
+            if result.get("error"):
+                return JSONResponse(result, status_code=500)
+            return result
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        except AIUnavailableError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+        except RuntimeError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=502)
+
     # ── /api/ccb/brief-item ───────────────────────────────────────────────────
 
     @app.get("/api/ccb/brief-item")
@@ -3304,6 +4894,10 @@ def create_app(root: Path) -> FastAPI:
         run   = payload.get("run", "")
         mode  = payload.get("mode", "cr")
         keys  = payload.get("keys", [])   # optional list of issue keys to pass to --issues
+        cr_keys = payload.get("cr_keys", [])
+        raid_keys = payload.get("raid_keys", [])
+        exception_keys = payload.get("exception_keys", [])
+        excluded_keys = payload.get("excluded_keys", [])
 
         run_dir   = root / _CCB_RUNS_DIR / run
         jira_root = root / "JIRA"
@@ -3314,35 +4908,96 @@ def create_app(root: Path) -> FastAPI:
         if not run or not run_dir.exists():
             return JSONResponse({"error": "Run directory not found"}, status_code=404)
 
-        argv = [
-            "python", str(runner),
-            "--root",    str(jira_root),
-            "--run-dir", str(run_dir),
-            "--mode",    mode,
-            "--use-claude-cli",
-        ]
-        # Pass specific issue keys when the user has made a selection
+        safe_keys = []
         if keys and isinstance(keys, list):
             safe_keys = [k for k in keys if k and isinstance(k, str)]
-            if safe_keys:
-                argv += ["--issues", ",".join(safe_keys)]
+        safe_cr_keys = []
+        if cr_keys and isinstance(cr_keys, list):
+            safe_cr_keys = [_normalize_ccb_issue_key(k) for k in cr_keys if k and isinstance(k, str)]
+            safe_cr_keys = [k for k in safe_cr_keys if k]
+        safe_raid_keys = []
+        if raid_keys and isinstance(raid_keys, list):
+            safe_raid_keys = [_normalize_ccb_issue_key(k) for k in raid_keys if k and isinstance(k, str)]
+            safe_raid_keys = [k for k in safe_raid_keys if k]
+        safe_exception_keys = []
+        if exception_keys and isinstance(exception_keys, list):
+            safe_exception_keys = [
+                _normalize_ccb_issue_key(k) for k in exception_keys if k and isinstance(k, str)
+            ]
+            safe_exception_keys = [k for k in safe_exception_keys if k]
+        safe_excluded_keys = []
+        if excluded_keys and isinstance(excluded_keys, list):
+            safe_excluded_keys = [
+                _normalize_ccb_issue_key(k) for k in excluded_keys if k and isinstance(k, str)
+            ]
+            safe_excluded_keys = [k for k in safe_excluded_keys if k]
+        if not safe_cr_keys and safe_keys:
+            safe_cr_keys = [_normalize_ccb_issue_key(k) for k in safe_keys if k and isinstance(k, str)]
+            safe_cr_keys = [k for k in safe_cr_keys if k]
+        if safe_exception_keys:
+            missing = [k for k in safe_exception_keys if _lookup_ccb_issue(root, k) is None]
+            if missing:
+                return JSONResponse(
+                    {"error": f"Exception issue(s) not found in JIRA dataset: {', '.join(missing)}"},
+                    status_code=400,
+                )
+        _set_ccb_exception_items(run_dir, safe_exception_keys)
+        selected_keys = set(safe_cr_keys) | set(safe_raid_keys) | set(safe_exception_keys)
+        safe_excluded_keys = [k for k in safe_excluded_keys if k not in selected_keys]
+        _save_ccb_excluded_items(run_dir, safe_excluded_keys)
 
         async def event_stream():
-            m = mode.upper()
-            yield f'data: {{"type":"start","label":"Generating CCB briefs ({m})"}}\n\n'
+            label_modes = []
+            if safe_cr_keys or safe_exception_keys:
+                label_modes.append("CR")
+            if safe_raid_keys:
+                label_modes.append("RAID")
+            if not label_modes:
+                label_modes.append(mode.upper())
+            yield f'data: {{"type":"start","label":"Generating CCB briefs ({"/".join(label_modes)})"}}\n\n'
             try:
-                proc = await asyncio.create_subprocess_exec(
-                    *argv,
-                    cwd=str(root),
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-                )
-                async for raw in proc.stdout:
-                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-                    safe = line.replace("\\", "\\\\").replace('"', '\\"')
-                    yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
-                code = await proc.wait()
+                code = 0
+                run_specs = []
+                if safe_cr_keys or safe_exception_keys:
+                    run_specs.append({
+                        "mode": "cr",
+                        "keys": list(dict.fromkeys(safe_cr_keys + safe_exception_keys)),
+                        "exception_keys": safe_exception_keys,
+                    })
+                if safe_raid_keys:
+                    run_specs.append({
+                        "mode": "raid",
+                        "keys": list(dict.fromkeys(safe_raid_keys)),
+                        "exception_keys": [],
+                    })
+                if not run_specs:
+                    yield 'data: {"type":"line","text":"[ccb] No items selected for regeneration; rebuilding assembled brief only."}\n\n'
+                for spec in run_specs:
+                    argv = [
+                        "python", str(runner),
+                        "--root", str(jira_root),
+                        "--run-dir", str(run_dir),
+                        "--mode", spec["mode"],
+                        "--use-claude-cli",
+                    ]
+                    if spec["keys"]:
+                        argv += ["--issues", ",".join(spec["keys"])]
+                    if spec["exception_keys"]:
+                        argv += ["--exception-issues", ",".join(spec["exception_keys"])]
+                    proc = await asyncio.create_subprocess_exec(
+                        *argv,
+                        cwd=str(root),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                    )
+                    async for raw in proc.stdout:
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                        yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                    code = await proc.wait()
+                    if code != 0:
+                        break
 
                 if code == 0 and assembler.exists():
                     yield 'data: {"type":"line","text":"[ccb] Assembling final brief..."}\n\n'
@@ -3502,6 +5157,18 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/health-report/latest")
     async def api_hr_latest():
         return _hr_get_latest(root)
+
+    @app.get("/api/health-report/manifests")
+    async def api_hr_manifests():
+        return _hr_list_manifests(root)
+
+    @app.get("/api/health-report/manifest/{manifest_id}")
+    async def api_hr_manifest(manifest_id: str):
+        return _hr_get_manifest(root, manifest_id)
+
+    @app.put("/api/health-report/manifest/{manifest_id}")
+    async def api_hr_update_manifest(manifest_id: str, payload: dict):
+        return _hr_update_manifest(root, manifest_id, payload)
 
     @app.get("/api/health-report/cycle/{cycle_id}")
     async def api_hr_cycle(cycle_id: str):

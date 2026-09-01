@@ -176,6 +176,24 @@ class TestCheckMissingScripts:
         assert all(f.severity == "ERROR" for f in findings)
 
 
+class TestCheckMissingEnvFiles:
+    def test_missing_local_env_not_flagged_when_canonical_reporting_env_exists(self, tmp_path):
+        canonical_root = tmp_path / "repo"
+        reporting_root = tmp_path / "repo.worktrees" / "feature" / "Reporting"
+        (canonical_root / "Reporting").mkdir(parents=True)
+        reporting_root.mkdir(parents=True)
+        (canonical_root / "Reporting" / ".env").write_text("SMARTSHEET_API_TOKEN=example\n", encoding="utf-8")
+
+        findings = _check_missing_env_files([_step(env_file=".env")], str(reporting_root))
+
+        assert findings == []
+
+    def test_missing_env_still_warns_when_no_candidate_exists(self, tmp_path):
+        findings = _check_missing_env_files([_step(env_file=".env")], str(tmp_path))
+        assert len(findings) == 1
+        assert findings[0].check == "missing_env_file"
+
+
 # ===========================================================================
 # _check_broken_depends_on
 # ===========================================================================

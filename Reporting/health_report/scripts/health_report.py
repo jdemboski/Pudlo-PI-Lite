@@ -35,12 +35,53 @@ if _SHARED_DIR not in sys.path:
 # Local module imports (after sys.path is set)
 # ---------------------------------------------------------------------------
 import hr_section_mapper  # noqa: E402
+import hr_resolution  # noqa: E402
 import shared_lib  # noqa: E402
 from hr_author import author_exec_summary, author_section  # noqa: E402
-from hr_data import gather_section_data, save_milestone_snapshot  # noqa: E402
+from hr_data import (  # noqa: E402
+    gather_anchor_section_data,
+    gather_section_data,
+    resolve_windows,
+    save_milestone_snapshot,
+)
 from hr_render import render_report  # noqa: E402
 
 _SCRIPT_NAME = "health_report"
+_CONFIG_DEFAULTS = {
+    "areas_requiring_update": [],
+    "resolution": {
+        "confidence_threshold": 0.75,
+        "cache_dir": "./manifests",
+        "reresolve": "deltas_only",
+    },
+    "windows": {
+        "report_date": "auto",
+        "lookback": {"unit": "business_days", "value": 10},
+        "lookahead": {"unit": "business_days", "value": 10},
+        "milestone_horizon": {"unit": "business_days", "value": 30},
+    },
+    "field_map": hr_resolution._DEFAULT_FIELD_MAP,
+    "raid_filter": {
+        "include_types": ["Risk", "Issue", "Dependency"],
+        "priority_in": ["High", "Critical"],
+        "status_in": ["Open", "In Progress", "Escalated"],
+        "exclude_status": ["Closed", "Resolved", "Rejected", "Done", "Cancelled", "Implemented"],
+        "freshness": {"field": "updated_at", "within": {"unit": "business_days", "value": 30}},
+        "sort": {"by": ["priority_rank", "due_date"]},
+        "max_items": 5,
+        "minimum_priority": "High",
+        "max_per_section": 5,
+    },
+    "delivery_filter": {
+        "issue_types": {"features": ["Story", "Feature", "Epic"], "bugs": ["Bug", "Defect"]},
+        "delivered_status_in": ["Done", "Closed", "Resolved", "Fixed", "Implemented"],
+        "delivered_date_field": "resolved_at",
+        "window": "lookback",
+        "scope": {"source": "manifest"},
+        "group_by": ["workstream", "issue_class"],
+        "metrics": ["count_delivered", "count_open_carryover"],
+    },
+}
 
 
 # ===========================================================================
@@ -55,7 +96,22 @@ def _load_config(root: Path) -> dict:
             f"Config not found at {cfg_path}. "
             "Run hr_section_mapper.py --root <Reporting/> to generate it."
         )
-    return json.loads(cfg_path.read_text(encoding="utf-8"))
+    raw_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    return _normalize_config(raw_cfg)
+
+
+def _merge_config(defaults: dict, overrides: dict) -> dict:
+    merged = json.loads(json.dumps(defaults))
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_config(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _normalize_config(cfg: dict) -> dict:
+    return _merge_config(_CONFIG_DEFAULTS, cfg)
 
 
 # ===========================================================================
@@ -144,6 +200,8 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
         1 — error during generation
         2 — success, but gated fields require human review
     """
+    cfg = _normalize_config(cfg)
+    anchor_mode = bool(cfg.get("areas_requiring_update"))
     print(f"[{_SCRIPT_NAME}] starting generation (dry_run={dry_run})", flush=True)
 
     # ------------------------------------------------------------------
@@ -152,7 +210,7 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
     # get_db_path() expects a source-module subdirectory of Reporting/ so it
     # can derive the Reporting/ root via dirname().  Pass health_report/ as the
     # source module root so the DB resolves to Reporting/shared/db/reporting.db.
-    db_path = shared_lib.get_db_path(str(root / "health_report"))
+    db_path = shared_lib.ensure_shared_db_dir(str(root / "health_report"))
     try:
         conn = shared_lib.open_db_with_migrations(db_path, str(root))
     except Exception as exc:
@@ -161,24 +219,51 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
 
     try:
         # --------------------------------------------------------------
-        # Step 2: Compute cycle window
+        # Step 2: Compute cycle window / reporting windows
         # --------------------------------------------------------------
         cycle_id, window_start, window_end = _compute_window(cfg)
+        (
+            lookback_start,
+            lookback_end,
+            lookahead_start,
+            lookahead_end,
+            milestone_end,
+        ) = resolve_windows((cfg.get("windows") or {}).get("report_date"), cfg)
+        windows = {
+            "report_date": lookback_end,
+            "lookback_start": lookback_start,
+            "lookback_end": lookback_end,
+            "lookahead_start": lookahead_start,
+            "lookahead_end": lookahead_end,
+            "milestone_end": milestone_end,
+        }
+        cycle_id = windows["report_date"]
         generated_utc = shared_lib.utc_now().isoformat()
         print(
             f"[{_SCRIPT_NAME}] cycle_id={cycle_id!r} "
-            f"window={window_start}..{window_end}",
+            f"window={lookback_start}..{lookback_end} "
+            f"lookahead={lookahead_start}..{lookahead_end}",
             flush=True,
         )
 
         # --------------------------------------------------------------
-        # Step 3: Per-section data gather + author + milestone snapshot
+        # Step 3: Resolve anchors to manifests
         # --------------------------------------------------------------
-        enabled_sections = [s for s in (cfg.get("sections") or []) if s.get("enabled", True)]
+        manifests = hr_resolution.resolve_release_manifests(conn, root, cfg) if anchor_mode else []
+        enabled_sections = (
+            [hr_resolution.build_section_from_manifest(manifest["anchor"], manifest) for manifest in manifests]
+            if anchor_mode
+            else [s for s in (cfg.get("sections") or []) if s.get("enabled", True)]
+        )
         print(
             f"[{_SCRIPT_NAME}] {len(enabled_sections)} enabled section(s)",
             flush=True,
         )
+        unresolved_manifest_flags = [
+            f"manifest_review_required:{manifest['anchor']}"
+            for manifest in manifests
+            if manifest.get("status") != "confirmed"
+        ]
 
         # Load prior authored sections for delta framing
         prior_authored = {}
@@ -199,7 +284,9 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
         raid_cfg = cfg.get("raid_filter", {})
 
         authored_sections: list = []
-        for section in enabled_sections:
+        dry_run_counts: list = []
+        manifest_iter = manifests if anchor_mode else [None] * len(enabled_sections)
+        for section, manifest in zip(enabled_sections, manifest_iter):
             # 3a. Inject top-level raid_filter into section config
             section_with_raid = {
                 **section,
@@ -208,7 +295,37 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
             }
 
             # 3b. Gather data
-            section_data = gather_section_data(conn, section_with_raid, window_start, window_end)
+            if anchor_mode and manifest is not None:
+                section_data = gather_anchor_section_data(conn, section_with_raid, windows, manifest, cfg)
+            else:
+                section_data = gather_section_data(conn, section_with_raid, window_start, window_end)
+
+            dry_run_counts.append(
+                {
+                    "section_id": section_with_raid["id"],
+                    "section_label": section_with_raid["label"],
+                    "milestones": len(section_data.get("milestones") or []),
+                    "raids": len(section_data.get("raids") or []),
+                    "accomplished": len(section_data.get("accomplished") or []),
+                    "planned": len(section_data.get("planned") or []),
+                    "delivered_features": (section_data.get("delivery_summary") or {}).get("delivered_feature_count", 0),
+                    "delivered_bugs": (section_data.get("delivery_summary") or {}).get("delivered_bug_count", 0),
+                    "open_carryover": (section_data.get("delivery_summary") or {}).get("count_open_carryover", 0),
+                }
+            )
+
+            if dry_run:
+                authored_sections.append(
+                    {
+                        **section_data,
+                        "top_focus_areas": [],
+                        "raid_narratives": [],
+                        "completed_milestones": section_data.get("prior_delta", {}).get("completed_milestones", []),
+                        "slipped_milestones": section_data.get("prior_delta", {}).get("slipped_milestones", []),
+                        "authored": False,
+                    }
+                )
+                continue
 
             # 3c. Author section (AI or fallback)
             prior = prior_authored.get(section_with_raid.get("id"))
@@ -216,30 +333,50 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
 
             # 3d. Save milestone snapshot
             milestones = section_data.get("milestones") or []
-            if not dry_run:
-                save_milestone_snapshot(conn, cycle_id, section_with_raid["id"], milestones)
-
+            save_milestone_snapshot(conn, cycle_id, section_with_raid["id"], milestones)
             authored_sections.append(authored)
 
         # --------------------------------------------------------------
         # Step 4: Author executive summary
         # --------------------------------------------------------------
-        exec_summary = author_exec_summary(authored_sections, run_id=cycle_id)
+        if dry_run:
+            print(
+                f"[{_SCRIPT_NAME}] [dry-run] manifests:\n"
+                f"{json.dumps(manifests, indent=2, ensure_ascii=True)}",
+                flush=True,
+            )
+            print(
+                f"[{_SCRIPT_NAME}] [dry-run] per-workstream counts:\n"
+                f"{json.dumps(dry_run_counts, indent=2, ensure_ascii=True)}",
+                flush=True,
+            )
+            exec_summary = {
+                "key_things_to_know": [],
+                "program_narrative": "Dry run only - authoring skipped.",
+                "key_takeaways": [],
+                "gated_fields": unresolved_manifest_flags,
+                "authored": False,
+            }
+        else:
+            exec_summary = author_exec_summary(authored_sections, run_id=cycle_id)
 
         # --------------------------------------------------------------
         # Step 5: Build payload
         # --------------------------------------------------------------
-        gated_fields = collect_gated_fields(authored_sections, exec_summary)
+        gated_fields = sorted(set(collect_gated_fields(authored_sections, exec_summary) + unresolved_manifest_flags))
         payload = {
             "program_name": cfg.get("program", {}).get("name", ""),
             "cycle_id": cycle_id,
-            "window_start": window_start,
-            "window_end": window_end,
+            "window_start": lookback_start,
+            "window_end": lookback_end,
             "generated_utc": generated_utc,
             "sections": authored_sections,
             "exec_summary": exec_summary,
             "gated_fields": gated_fields,
             "config_snapshot": cfg,
+            "manifests": manifests,
+            "windows": windows,
+            "dry_run_counts": dry_run_counts,
         }
 
         # --------------------------------------------------------------
@@ -259,9 +396,9 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
         if dry_run:
             print(
                 f"[{_SCRIPT_NAME}] [dry-run] would write:\n"
-                f"  payload → {payload_path}\n"
-                f"  html    → {html_path}\n"
-                f"  latest  → {latest_payload_path}, {latest_html_path}",
+                f"  payload -> {payload_path}\n"
+                f"  html    -> {html_path}\n"
+                f"  latest  -> {latest_payload_path}, {latest_html_path}",
                 flush=True,
             )
         else:
@@ -271,7 +408,7 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
                 json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
-            print(f"[{_SCRIPT_NAME}] payload written → {payload_path}", flush=True)
+            print(f"[{_SCRIPT_NAME}] payload written -> {payload_path}", flush=True)
 
             # Step 7: latest/ payload JSON
             latest_dir.mkdir(parents=True, exist_ok=True)
@@ -285,7 +422,7 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
 
             # Step 9: copy HTML to latest/
             shutil.copy2(str(html_path), str(latest_html_path))
-            print(f"[{_SCRIPT_NAME}] latest updated → {latest_html_path}", flush=True)
+            print(f"[{_SCRIPT_NAME}] latest updated -> {latest_html_path}", flush=True)
 
         # --------------------------------------------------------------
         # Step 10–11: DB upserts (skipped in dry-run)
@@ -351,12 +488,12 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
         # --------------------------------------------------------------
         if gated_fields:
             print(
-                f"[{_SCRIPT_NAME}] gated fields present — exit 2: {gated_fields}",
+                f"[{_SCRIPT_NAME}] gated fields present - exit 2: {gated_fields}",
                 flush=True,
             )
             return 2
 
-        print(f"[{_SCRIPT_NAME}] generation complete — exit 0", flush=True)
+        print(f"[{_SCRIPT_NAME}] generation complete - exit 0", flush=True)
         return 0
 
     except Exception as exc:
@@ -442,7 +579,7 @@ def main(argv=None) -> int:
                 f"[{_SCRIPT_NAME}] cycle not due yet (frequency="
                 f"{cfg.get('cadence', {}).get('frequency', '?')!r}, "
                 f"last_cycle_date="
-                f"{cfg.get('cadence', {}).get('last_cycle_date')!r}) — exiting 0",
+                f"{cfg.get('cadence', {}).get('last_cycle_date')!r}) - exiting 0",
                 flush=True,
             )
             return 0

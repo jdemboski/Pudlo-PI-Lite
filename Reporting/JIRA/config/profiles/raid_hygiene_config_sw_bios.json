@@ -1,0 +1,115 @@
+{
+  "_comment": "Config for JIRA/scripts/raid_hygiene.py — SW/BIOS engagement. Deliberately separate from jira_pipeline_config_sw_bios.json: RAID hygiene closed-status semantics (Approved/Done only) and severity math are intentionally narrower/different than the general pipeline's closed_status_keywords.",
+  "client": "SW",
+  "account": "BIOS",
+
+  "business_calendar": {
+    "weekend_days": [5, 6],
+    "holidays": [
+      "2026-01-01",
+      "2026-05-25",
+      "2026-06-19",
+      "2026-07-03",
+      "2026-09-07",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-12-25"
+    ]
+  },
+
+  "issue_types": {
+    "risk": ["risk"],
+    "issue": ["issue"],
+    "action_item": ["action item"],
+    "assumption": ["assumption"],
+    "dependency": ["dependency"]
+  },
+
+  "closed_statuses": ["Approved", "Done"],
+
+  "_comment_cohorts": "Explicit status-based cohort/action lane (requirement: distinct from the operating queue below). aged_new_intake is NOT configured here — it is derived at runtime as new_intake plus age > aged_new_intake_age_business_days. Data Hygiene is deliberately absent: it is a cross-cutting theme, never a cohort.",
+  "status_cohorts": {
+    "new_intake":            ["New", "Open"],
+    "decision_review":       ["Review"],
+    "execution_dependency":  ["In Progress", "Assessment", "Escalated"],
+    "monitor_mitigate":      ["Monitoring", "Mitigation"]
+  },
+  "aged_new_intake_age_business_days": 90,
+
+  "_comment_queue_rules": "The three operating queues are a config-driven mapping FROM cohort/missing-field-shape, not the same axis as cohort. decision_review cohort always routes to decision_required. A record whose only outstanding gap is a centrally-remediable data-quality field routes to pmo_remediation; everything else is owner_action. escalate_to_pmo_on_sla_breach is the config-driven escalation rule from owner_action -> pmo_remediation.",
+  "queue_rules": {
+    "decision_review_queue": "decision_required",
+    "owner_action_queue": "owner_action",
+    "pmo_remediation_queue": "pmo_remediation",
+    "pmo_remediable_fields": ["assignee", "due_date", "description", "product_line"],
+    "escalate_to_pmo_on_sla_breach": true
+  },
+
+  "meaningful_update_fields": [
+    "status", "priority", "assignee", "due_date", "resolved_at",
+    "summary", "description", "extras"
+  ],
+
+  "required_fields": {
+    "all": ["issue_key", "issue_type", "status", "summary"],
+    "by_queue": {
+      "owner_action": ["mitigation_plan"],
+      "pmo_remediation": ["escalation_path", "leadership_ask"]
+    }
+  },
+
+  "custom_field_aliases": {
+    "mitigation_plan": "Custom field (Mitigation Plan)",
+    "escalation_path": "Custom field (Escalation Path)",
+    "leadership_ask": "Custom field (Leadership Ask)",
+    "impact": "Custom field (Impact)",
+    "probability": "Custom field (Probability)",
+    "risk_exposure_score": "Custom field (Risk Exposure Score)",
+    "escalate": "Custom field (Escalate)",
+    "status_change_history": "Custom field (Status Change History)",
+    "product_line": "Custom field (Product Line)"
+  },
+
+  "_comment_priority_sla": "priority_sla_business_days is Jira-priority context ONLY (surfaced on findings for reference). It never drives owner response SLA or SLA-breach math — see action_priority.response_sla_business_days below, which is the sole driver of owner response SLA per the computed Action Priority.",
+  "priority_sla_business_days": {
+    "p1 critical": 3,
+    "p2 high": 10,
+    "p3 medium": 20,
+    "p4 low": 40,
+    "default": 20
+  },
+
+  "_comment_action_priority": "Action Priority is computed independently of Jira Priority. Triggers, in evaluation order: Critical (age > critical.age_over_business_days; OR a decision_review-cohort item older than critical.decision_review_age_over_business_days; OR a decision_review-cohort item that is overdue); High (overdue; OR age > high.age_over_business_days; OR staleness > high.staleness_over_business_days); Medium (staleness > medium.staleness_over_business_days; OR any of medium.missing_fields is blank); else Routine. response_sla_business_days maps the resulting Action Priority to the owner response SLA in business days (2/5/10/15) — never Jira priority.",
+  "action_priority": {
+    "critical": {
+      "age_over_business_days": 365,
+      "decision_review_age_over_business_days": 180
+    },
+    "high": {
+      "age_over_business_days": 90,
+      "staleness_over_business_days": 30
+    },
+    "medium": {
+      "staleness_over_business_days": 14,
+      "missing_fields": ["assignee", "due_date", "description", "product_line"]
+    },
+    "response_sla_business_days": {
+      "CRITICAL": 2,
+      "HIGH": 5,
+      "MEDIUM": 10,
+      "ROUTINE": 15
+    }
+  },
+
+  "data_freshness": {
+    "_comment": "Source freshness signal (requirement: source must be <= max_source_age_business_days old). Computed at run-level from ingest_batch.run_ts_utc metadata, the freshest available ingest signal in the current schema. If ingest_batch is unavailable/empty/unparseable, raid_hygiene.py surfaces an explicit limitation in its return/output rather than silently omitting the signal.",
+    "max_source_age_business_days": 1
+  },
+
+  "duplicate_scope_fields": ["route_bucket", "issue_type", "summary"],
+
+  "outputs": {
+    "findings_csv_basename": "raid_hygiene_findings",
+    "queue_summary_csv_basename": "raid_hygiene_queue_summary"
+  }
+}

@@ -14,6 +14,7 @@ TestUpsertSession           — _upsert_session DB writes via in-memory SQLite (
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -189,6 +190,76 @@ class TestOneNoteParser:
         assert "Alice Smith" in result["attendees"]
         assert "Bob Jones" in result["attendees"]
 
+    def test_parser_extracts_onenote_paragraph_sections(self):
+        """OneNote paragraph headings and paragraph bullets are parsed into structured sections."""
+        html = (
+            "<html><body>"
+            "<p style='font-family:\"Calibri Light\";font-size:20.0pt'>8/11 BIOS Program Management Sync</p>"
+            "<p style='font-family:Calibri;font-size:10.0pt'>Tuesday, August 11, 2026</p>"
+            "<p><span style='font-weight:bold'>Key Takeaways</span></p>"
+            "<p>• First takeaway</p>"
+            "<p>&nbsp;• Second takeaway <br /> • Third takeaway</p>"
+            "<p><span style='font-weight:bold'>Action Items</span></p>"
+            "<table>"
+            "<tr><td>#</td><td>Action Item</td><td>Owner</td><td>Target Date</td></tr>"
+            "<tr><td>1</td><td>Share the update</td><td>Jane Doe</td><td>2026-08-15</td></tr>"
+            "</table>"
+            "</body></html>"
+        )
+        result = self._parse(html)
+        assert result["session_title"] == "8/11 BIOS Program Management Sync"
+        assert result["session_date"] == "2026-08-11"
+        assert result["takeaways"] == ["First takeaway", "Second takeaway", "Third takeaway"]
+        assert result["action_items"] == [
+            {"owner": "Jane Doe", "description": "Share the update", "due_date": "2026-08-15"}
+        ]
+
+    def test_parser_ignores_bold_takeaway_subheaders(self):
+        """Bold subsection labels inside Key Takeaways should not be emitted as takeaways."""
+        html = (
+            "<html><body>"
+            "<p><span style='font-weight:bold'>Key Takeaways</span></p>"
+            "<p><span style='font-weight:bold'>Team update</span></p>"
+            "<p>• Alexandra joined as the new PMO lead.</p>"
+            "<p><span style='font-weight:bold'>Release scope and timeline (Q4/November)</span></p>"
+            "<p>• November scope decreased to 120 features.</p>"
+            "</body></html>"
+        )
+        result = self._parse(html)
+        assert result["takeaways"] == [
+            "Alexandra joined as the new PMO lead.",
+            "November scope decreased to 120 features.",
+        ]
+
+    def test_parser_maps_immediate_next_steps_to_action_items(self):
+        """Immediate Next Steps paragraphs should be treated as action items."""
+        html = (
+            "<html><body>"
+            "<p style='font-weight:bold'>Immediate Next Steps</p>"
+            "<ol><li>Complete cutover</li><li>Publish UAT schedule</li></ol>"
+            "</body></html>"
+        )
+        result = self._parse(html)
+        assert [item["description"] for item in result["action_items"]] == [
+            "Complete cutover",
+            "Publish UAT schedule",
+        ]
+
+    def test_parser_does_not_fragment_wrapped_onenote_bullets(self):
+        """Source line wrapping inside a paragraph should not split a single bullet into many takeaways."""
+        html = (
+            "<html><body>"
+            "<p><span style='font-weight:bold'>Key Takeaways</span></p>"
+            "<p>• Calendar/meeting\n"
+            "overload was raised as a real operational risk — the current pace\n"
+            "of ad hoc meetings is unsustainable.</p>"
+            "</body></html>"
+        )
+        result = self._parse(html)
+        assert result["takeaways"] == [
+            "Calendar/meeting overload was raised as a real operational risk — the current pace of ad hoc meetings is unsustainable."
+        ]
+
 
 # ===========================================================================
 # TestExtractDateFromTitle — helper
@@ -304,6 +375,25 @@ class TestParseSession:
         assert session["action_items"], "Expected at least one action item"
         for ai in session["action_items"]:
             assert ai["status"] == "open"
+
+    def test_parse_session_recovers_onenote_title_and_takeaways(self):
+        """Parse session should recover title/takeaways from common OneNote export markup."""
+        sr = self._make_sr(
+            "<html><body>"
+            "<p style='font-family:\"Calibri Light\";font-size:20.0pt'>8/11 BIOS Program Management Sync</p>"
+            "<p><span style='font-weight:bold'>Key Takeaways</span></p>"
+            "<p>• Calendar overload is creating execution risk.</p>"
+            "<p><span style='font-weight:bold'>Action Items</span></p>"
+            "<table>"
+            "<tr><td>#</td><td>Action Item</td><td>Owner</td><td>Target Date</td></tr>"
+            "<tr><td>1</td><td>Share updated cadence</td><td>Jane Doe</td><td>2026-08-15</td></tr>"
+            "</table>"
+            "</body></html>"
+        )
+        session = _parse_session(sr)
+        assert session["session_title"] == "8/11 BIOS Program Management Sync"
+        assert json.loads(session["takeaways"]) == ["Calendar overload is creating execution risk."]
+        assert session["action_items"][0]["description"] == "Share updated cadence"
 
 
 # ===========================================================================
@@ -490,3 +580,9 @@ class TestDeriveSeriesKey:
 
     def test_series_key_strips_day_number(self):
         assert _derive_series_key("PI Planning Day 3") == "PI Planning"
+
+    def test_series_key_strips_leading_date_prefix(self):
+        assert _derive_series_key("8/18 BIOS Program Management Sync") == "BIOS Program Management Sync"
+
+    def test_series_key_normalizes_program_ops_variants(self):
+        assert _derive_series_key("8/17 BIOS Program Ops | Week Kick-off") == "BIOS Program Operations"

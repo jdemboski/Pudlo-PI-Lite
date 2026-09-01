@@ -37,6 +37,11 @@
       "max_tokens": 150,
       "description": "Per-finding hygiene POV draft"
     },
+    "raid_hygiene_pov": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 200,
+      "description": "Per-finding RAID hygiene POV draft: why this matters / next action / caveat"
+    },
     "meeting_minutes_extraction": {
       "model": "claude-haiku-4-5-20251001",
       "max_tokens": 1024,
@@ -46,6 +51,11 @@
       "model": "claude-sonnet-4-6",
       "max_tokens": 512,
       "description": "Per-session executive brief"
+    },
+    "meeting_minutes_recap": {
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 900,
+      "description": "Cross-session executive recap for selectable time windows"
     },
     "delivery_insights": {
       "model": "claude-haiku-4-5-20251001",
@@ -88,13 +98,13 @@
       "description": "Cross-release program banner"
     },
     "health_report_section": {
-      "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 1500,
+      "model": "claude-sonnet-4-6",
+      "max_tokens": 2400,
       "description": "Per-section health report authoring: top focus areas, accomplished, planned, RAID narratives"
     },
     "health_report_exec_summary": {
       "model": "claude-sonnet-4-6",
-      "max_tokens": 2000,
+      "max_tokens": 2800,
       "description": "Health report executive summary and key takeaways — derived bottom-up from section payloads"
     },
     "health_report_nl_interpret": {

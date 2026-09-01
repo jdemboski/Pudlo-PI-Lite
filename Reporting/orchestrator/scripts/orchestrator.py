@@ -59,6 +59,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 # ---------------------------------------------------------------------------
@@ -76,6 +77,7 @@ for _p in (_SHARED_SCRIPTS_DIR, _ORCH_SCRIPTS_DIR):
         sys.path.insert(0, _p)
 
 from shared_lib import utc_now  # noqa: E402
+from env_loader import candidate_env_paths  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -140,6 +142,45 @@ def load_env_file(env_path: str) -> dict:
             if key:
                 result[key] = val
     return result
+
+
+def resolve_env_file_paths(reporting_root: str, env_file: str) -> list[str]:
+    """Return candidate env file paths for a step, preferring local then shared."""
+    env_text = str(env_file or "").strip()
+    if not env_text:
+        return []
+
+    env_path = Path(env_text).expanduser()
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(path: Path) -> None:
+        normalized = os.path.normcase(str(path.resolve()))
+        if normalized in seen:
+            return
+        seen.add(normalized)
+        candidates.append(str(path.resolve()))
+
+    if env_path.is_absolute():
+        _add(env_path)
+        return candidates
+
+    local = Path(reporting_root) / env_path
+    _add(local)
+
+    if env_path.name == ".env":
+        for shared_path in candidate_env_paths(Path(reporting_root)):
+            _add(shared_path)
+
+    return candidates
+
+
+def resolve_existing_env_file(reporting_root: str, env_file: str) -> str:
+    """Return the first existing env file path, or empty string if none exist."""
+    for candidate in resolve_env_file_paths(reporting_root, env_file):
+        if os.path.isfile(candidate):
+            return candidate
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -293,7 +334,9 @@ def _preload_wave_env_files(wave_steps: list, reporting_root: str) -> int:
         env_file = step.get("env_file", "")
         if not env_file:
             continue
-        env_abs = os.path.normpath(os.path.join(reporting_root, env_file))
+        env_abs = resolve_existing_env_file(reporting_root, env_file)
+        if not env_abs:
+            continue
         if env_abs in seen_files:
             continue
         seen_files.add(env_abs)
@@ -373,13 +416,14 @@ def run_step(
 
     # Load .env into current process environment (inherited by subprocess)
     if load_env and env_file:
-        env_abs = os.path.normpath(os.path.join(reporting_root, env_file))
+        env_abs = resolve_existing_env_file(reporting_root, env_file)
         env_vars = load_env_file(env_abs)
         if env_vars:
             os.environ.update(env_vars)
             result["message"] += f"Loaded {len(env_vars)} var(s) from {env_abs}.  "
-        elif not os.path.isfile(env_abs):
-            result["message"] += f"Note: env_file not found ({env_abs}).  "
+        else:
+            searched = ", ".join(resolve_env_file_paths(reporting_root, env_file))
+            result["message"] += f"Note: env_file not found ({searched}).  "
 
     # Run
     t0 = time.monotonic()

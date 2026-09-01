@@ -546,6 +546,74 @@ class TestGenerate:
         finally:
             shutil.rmtree(root.parent, ignore_errors=True)
 
+    def test_anchor_mode_dry_run_prints_manifests_and_counts_before_authoring(self, capsys):
+        root = _make_root()
+        try:
+            cfg = _minimal_cfg()
+            cfg["areas_requiring_update"] = ["November 2026"]
+            _init_db(root)
+            manifest = {
+                "anchor": "November 2026",
+                "resolved": {
+                    "ipp_milestones": {"match_on": ["release"], "values": ["November 2026"], "confidence": 0.99},
+                    "delivery": {"features": {"fix_version_in": ["2026.Nov"]}, "bugs": {"fix_version_in": ["2026.Nov"]}},
+                },
+                "review_queue": [],
+                "status": "confirmed",
+            }
+            section_data = {
+                **_make_section_data(),
+                "section_id": "november_2026",
+                "section_label": "November 2026",
+                "delivery_summary": {
+                    "delivered_feature_count": 3,
+                    "delivered_bug_count": 1,
+                    "count_open_carryover": 2,
+                },
+            }
+
+            with (
+                patch.object(hr.hr_resolution, "resolve_release_manifests", return_value=[manifest]),
+                patch.object(hr, "gather_anchor_section_data", return_value=section_data),
+                patch.object(hr, "author_section") as mock_as,
+                patch.object(hr, "author_exec_summary") as mock_aes,
+                patch.object(hr, "render_report") as mock_rr,
+            ):
+                exit_code = generate(root, cfg, dry_run=True)
+
+            output = capsys.readouterr().out
+            assert exit_code == 0
+            assert "manifests" in output
+            assert "per-workstream counts" in output
+            mock_as.assert_not_called()
+            mock_aes.assert_not_called()
+            mock_rr.assert_not_called()
+        finally:
+            shutil.rmtree(root.parent, ignore_errors=True)
+
+    def test_generate_creates_shared_db_directory_when_missing(self):
+        root = Path(tempfile.mkdtemp()) / "Reporting"
+        (root / "health_report" / "config").mkdir(parents=True)
+        try:
+            cfg = _minimal_cfg()
+            _write_config(root, cfg)
+            authored = [_make_authored()]
+            exec_summary = _make_exec_summary()
+
+            with (
+                patch.object(hr, "gather_section_data", return_value=_make_section_data()),
+                patch.object(hr, "author_section", return_value=authored[0]),
+                patch.object(hr, "author_exec_summary", return_value=exec_summary),
+                patch.object(hr, "render_report", return_value="<html></html>"),
+                patch.object(hr, "save_milestone_snapshot"),
+            ):
+                exit_code = generate(root, cfg, dry_run=True)
+
+            assert exit_code == 0
+            assert (root / "shared" / "db").is_dir()
+        finally:
+            shutil.rmtree(root.parent, ignore_errors=True)
+
 
 # ===========================================================================
 # 5. --cycle-check exits 0 when not due

@@ -21,6 +21,7 @@ from __future__ import annotations
 import sqlite3
 import sys
 from datetime import date, timedelta
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -47,6 +48,453 @@ _AT_RISK_STATUS = "At Risk"
 _RAG_PRIORITY = {"R": 5, "Y": 4, "G": 3, "NS": 2, "C": 1}
 
 _SCRIPT_NAME = "hr_data"
+
+_DEFAULT_WINDOWS = {
+    "report_date": "auto",
+    "lookback": {"unit": "business_days", "value": 10},
+    "lookahead": {"unit": "business_days", "value": 10},
+    "milestone_horizon": {"unit": "business_days", "value": 30},
+}
+
+_DEFAULT_RAID_FILTER = {
+    "include_types": ["Risk", "Issue", "Dependency"],
+    "priority_in": ["High", "Critical"],
+    "status_in": ["Open", "In Progress", "Escalated"],
+    "exclude_status": ["Closed", "Resolved", "Rejected", "Done", "Cancelled", "Implemented"],
+    "freshness": {"field": "updated_at", "within": {"unit": "business_days", "value": 30}},
+    "sort": {"by": ["priority_rank", "due_date"]},
+    "max_items": 5,
+}
+
+_DEFAULT_DELIVERY_FILTER = {
+    "issue_types": {
+        "features": ["Story", "Feature", "Epic"],
+        "bugs": ["Bug", "Defect"],
+    },
+    "delivered_status_in": ["Done", "Closed", "Resolved", "Fixed", "Implemented"],
+    "delivered_date_field": "resolved_at",
+    "window": "lookback",
+    "scope": {"source": "manifest"},
+    "group_by": ["workstream", "issue_class"],
+    "metrics": ["count_delivered", "count_open_carryover"],
+}
+
+
+def _merge_config(defaults: dict, overrides: Optional[dict]) -> dict:
+    merged = json.loads(json.dumps(defaults))
+    for key, value in (overrides or {}).items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_config(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _table_columns(conn: sqlite3.Connection, table_name: str) -> set[str]:
+    try:
+        rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    except sqlite3.OperationalError:
+        return set()
+    return {str(row[1]) for row in rows if len(row) > 1}
+
+
+def _normalize_text(value: str) -> str:
+    return "".join(ch.lower() if ch.isalnum() else " " for ch in str(value or "")).strip()
+
+
+def _is_terminal_status(status: str) -> bool:
+    return str(status or "").strip() in _TERMINAL_STATUSES
+
+
+def _parse_iso_date(value: Optional[str]) -> Optional[date]:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = text[:10]
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _nth_weekday_of_month(year: int, month: int, weekday: int, nth: int) -> date:
+    first = date(year, month, 1)
+    delta = (weekday - first.weekday()) % 7
+    return first + timedelta(days=delta + ((nth - 1) * 7))
+
+
+def _last_weekday_of_month(year: int, month: int, weekday: int) -> date:
+    if month == 12:
+        current = date(year + 1, 1, 1) - timedelta(days=1)
+    else:
+        current = date(year, month + 1, 1) - timedelta(days=1)
+    while current.weekday() != weekday:
+        current -= timedelta(days=1)
+    return current
+
+
+def _observed_day(value: date) -> date:
+    if value.weekday() == 5:
+        return value - timedelta(days=1)
+    if value.weekday() == 6:
+        return value + timedelta(days=1)
+    return value
+
+
+def _us_federal_holidays(year: int) -> set[date]:
+    return {
+        _observed_day(date(year, 1, 1)),
+        _nth_weekday_of_month(year, 1, 0, 3),
+        _nth_weekday_of_month(year, 2, 0, 3),
+        _last_weekday_of_month(year, 5, 0),
+        _observed_day(date(year, 6, 19)),
+        _observed_day(date(year, 7, 4)),
+        _nth_weekday_of_month(year, 9, 0, 1),
+        _nth_weekday_of_month(year, 10, 0, 2),
+        _observed_day(date(year, 11, 11)),
+        _nth_weekday_of_month(year, 11, 3, 4),
+        _observed_day(date(year, 12, 25)),
+    }
+
+
+def _is_business_day(value: date, include_holidays: bool = True) -> bool:
+    if value.weekday() >= 5:
+        return False
+    if include_holidays and value in _us_federal_holidays(value.year):
+        return False
+    return True
+
+
+def _shift_days(start: date, unit: str, amount: int) -> date:
+    if unit == "calendar_days":
+        return start + timedelta(days=amount)
+
+    current = start
+    step = 1 if amount >= 0 else -1
+    remaining = abs(amount)
+    while remaining > 0:
+        current += timedelta(days=step)
+        if _is_business_day(current):
+            remaining -= 1
+    return current
+
+
+def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str, str, str, str]:
+    windows_cfg = _merge_config(_DEFAULT_WINDOWS, config.get("windows") or {})
+    if report_date in (None, "", "auto"):
+        base_date = date.today()
+    else:
+        base_date = date.fromisoformat(str(report_date))
+
+    lookback_cfg = windows_cfg["lookback"]
+    lookahead_cfg = windows_cfg["lookahead"]
+    milestone_cfg = windows_cfg["milestone_horizon"]
+
+    lookback_start = _shift_days(base_date, lookback_cfg["unit"], -int(lookback_cfg["value"]))
+    lookback_end = base_date
+    lookahead_start = base_date
+    lookahead_end = _shift_days(base_date, lookahead_cfg["unit"], int(lookahead_cfg["value"]))
+    milestone_end = _shift_days(base_date, milestone_cfg["unit"], int(milestone_cfg["value"]))
+
+    return (
+        lookback_start.isoformat(),
+        lookback_end.isoformat(),
+        lookahead_start.isoformat(),
+        lookahead_end.isoformat(),
+        milestone_end.isoformat(),
+    )
+
+
+def _days_between_business(start: date, end: date) -> int:
+    if end < start:
+        return -_days_between_business(end, start)
+    count = 0
+    current = start
+    while current < end:
+        current += timedelta(days=1)
+        if _is_business_day(current):
+            count += 1
+    return count
+
+
+def _matches_scope_values(record_value, allowed_values: list[str]) -> bool:
+    if not allowed_values:
+        return True
+    if isinstance(record_value, list):
+        return any(str(item or "") in allowed_values for item in record_value)
+    return str(record_value or "") in allowed_values
+
+
+def _dedupe_records(records: list[dict], key_fields: list[str]) -> list[dict]:
+    seen: set[tuple[str, ...]] = set()
+    deduped: list[dict] = []
+    for record in records:
+        key = tuple(str(record.get(field) or "") for field in key_fields)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(record)
+    return deduped
+
+
+def _priority_rank(priority: str) -> int:
+    normalized = _normalize_text(priority)
+    if "critical" in normalized or normalized.startswith("p0") or normalized.startswith("p1"):
+        return 0
+    if "high" in normalized or normalized.startswith("p2"):
+        return 1
+    if "medium" in normalized or normalized.startswith("p3"):
+        return 2
+    return 3
+
+
+def _extract_manifest_scope(manifest: dict) -> dict:
+    resolved = manifest.get("resolved") or {}
+    delivery = resolved.get("delivery") or {}
+    features = delivery.get("features") or {}
+    bugs = delivery.get("bugs") or {}
+    raid = resolved.get("raid") or {}
+    return {
+        "fix_versions": sorted(
+            {
+                value
+                for value in list(features.get("fix_version_in") or [])
+                + list(bugs.get("fix_version_in") or [])
+                + list(raid.get("values") or [])
+                if value
+            }
+        ),
+        "business_units": sorted(
+            {
+                value
+                for value in list(features.get("business_unit_in") or [])
+                + list(bugs.get("business_unit_in") or [])
+                + ([raid.get("values")[0]] if raid.get("match_on") == ["business_unit"] and raid.get("values") else [])
+                if value
+            }
+        ),
+        "components": sorted(
+            {
+                value
+                for value in list(features.get("component_in") or []) + list(bugs.get("component_in") or [])
+                if value
+            }
+        ),
+    }
+
+
+def filter_raid(records: list[dict], raid_filter: dict, manifest: dict, windows: dict) -> list[dict]:
+    cfg = _merge_config(_DEFAULT_RAID_FILTER, raid_filter)
+    scope = _extract_manifest_scope(manifest)
+    report_date = _parse_iso_date(windows.get("report_date")) or date.today()
+    freshness_cfg = cfg.get("freshness") or {}
+    freshness_within = int(((freshness_cfg.get("within") or {}).get("value", 30)))
+    include_types = [_normalize_text(value) for value in cfg.get("include_types") or []]
+    include_priorities = {_normalize_text(value) for value in cfg.get("priority_in") or []}
+    include_statuses = {_normalize_text(value) for value in cfg.get("status_in") or []}
+    exclude_statuses = {_normalize_text(value) for value in cfg.get("exclude_status") or []}
+
+    filtered: list[dict] = []
+    for record in records:
+        issue_type = _normalize_text(record.get("issue_type", ""))
+        if include_types and not any(token in issue_type for token in include_types):
+            continue
+
+        priority = _normalize_text(record.get("priority", ""))
+        if include_priorities and not any(token in priority for token in include_priorities):
+            continue
+
+        status = _normalize_text(record.get("status", ""))
+        if exclude_statuses and any(token in status for token in exclude_statuses):
+            continue
+        if include_statuses and not any(token in status for token in include_statuses):
+            continue
+
+        if scope["fix_versions"] and not _matches_scope_values(record.get("fix_versions", []), scope["fix_versions"]):
+            continue
+        if scope["business_units"] and not _matches_scope_values(record.get("business_unit"), scope["business_units"]):
+            continue
+        if scope["components"] and not _matches_scope_values(record.get("components", []), scope["components"]):
+            continue
+
+        freshness_field = freshness_cfg.get("field", "updated_at")
+        freshness_date = _parse_iso_date(record.get(freshness_field))
+        if freshness_date is not None and freshness_cfg.get("within"):
+            age = _days_between_business(freshness_date, report_date)
+            if age > freshness_within:
+                continue
+
+        filtered.append(record)
+
+    filtered = _dedupe_records(filtered, ["issue_key"])
+    filtered.sort(
+        key=lambda item: (
+            _priority_rank(item.get("priority", "")),
+            item.get("due_date") or "9999-12-31",
+            item.get("updated_at") or "",
+        )
+    )
+    return filtered[: int(cfg.get("max_items", 5))]
+
+
+def pull_delivery(jira_issues: list[dict], delivery_filter: dict, windows: dict, manifest: dict) -> dict:
+    cfg = _merge_config(_DEFAULT_DELIVERY_FILTER, delivery_filter)
+    issue_types = cfg.get("issue_types") or {}
+    feature_types = {_normalize_text(value) for value in issue_types.get("features") or []}
+    bug_types = {_normalize_text(value) for value in issue_types.get("bugs") or []}
+    delivered_statuses = {_normalize_text(value) for value in cfg.get("delivered_status_in") or []}
+    delivered_date_field = str(cfg.get("delivered_date_field") or "resolved_at")
+    lookback_start = _parse_iso_date(windows.get("lookback_start"))
+    lookback_end = _parse_iso_date(windows.get("lookback_end"))
+    report_date = _parse_iso_date(windows.get("report_date")) or date.today()
+    scope = _extract_manifest_scope(manifest)
+
+    summary = {
+        "workstream": manifest.get("anchor", ""),
+        "delivered_feature_count": 0,
+        "delivered_bug_count": 0,
+        "delivered_feature_examples": [],
+        "delivered_bug_examples": [],
+        "count_open_carryover": 0,
+        "open_feature_count": 0,
+        "open_bug_count": 0,
+        "carryover_items": [],
+        "slipped_items": [],
+    }
+
+    scoped_issues: list[dict] = []
+    for issue in jira_issues:
+        issue_type = _normalize_text(issue.get("issue_type", ""))
+        status = _normalize_text(issue.get("status", ""))
+        if scope["fix_versions"] and not _matches_scope_values(issue.get("fix_versions", []), scope["fix_versions"]):
+            continue
+        if scope["business_units"] and not _matches_scope_values(issue.get("business_unit"), scope["business_units"]):
+            continue
+        if scope["components"] and not _matches_scope_values(issue.get("components", []), scope["components"]):
+            continue
+        scoped_issues.append(issue)
+
+    for issue in _dedupe_records(scoped_issues, ["issue_key"]):
+        issue_type = _normalize_text(issue.get("issue_type", ""))
+        status = _normalize_text(issue.get("status", ""))
+
+        delivered_date = _parse_iso_date(issue.get(delivered_date_field))
+        due_date = _parse_iso_date(issue.get("due_date"))
+        delivered_in_window = (
+            delivered_date is not None
+            and lookback_start is not None
+            and lookback_end is not None
+            and lookback_start <= delivered_date <= lookback_end
+            and any(token in status for token in delivered_statuses)
+        )
+
+        if any(token in issue_type for token in feature_types):
+            if delivered_in_window:
+                summary["delivered_feature_count"] += 1
+                summary["delivered_feature_examples"].append({
+                    "issue_key": issue.get("issue_key", ""),
+                    "summary": issue.get("summary", ""),
+                    "resolved_at": issue.get("resolved_at", ""),
+                })
+        elif any(token in issue_type for token in bug_types):
+            if delivered_in_window:
+                summary["delivered_bug_count"] += 1
+                summary["delivered_bug_examples"].append({
+                    "issue_key": issue.get("issue_key", ""),
+                    "summary": issue.get("summary", ""),
+                    "resolved_at": issue.get("resolved_at", ""),
+                })
+        else:
+            continue
+
+        if not delivered_in_window and not any(token in status for token in delivered_statuses):
+            carryover = {
+                "issue_key": issue.get("issue_key", ""),
+                "issue_type": issue.get("issue_type", ""),
+                "summary": issue.get("summary", ""),
+                "status": issue.get("status", ""),
+                "due_date": issue.get("due_date"),
+                "slipped": bool(due_date and lookback_start and due_date < lookback_start),
+            }
+            summary["carryover_items"].append(carryover)
+            summary["count_open_carryover"] += 1
+            if any(token in issue_type for token in feature_types):
+                summary["open_feature_count"] += 1
+            elif any(token in issue_type for token in bug_types):
+                summary["open_bug_count"] += 1
+            if carryover["slipped"]:
+                summary["slipped_items"].append(carryover)
+
+    summary["report_date"] = report_date.isoformat()
+    summary["delivered_feature_examples"] = _dedupe_records(
+        summary["delivered_feature_examples"],
+        ["issue_key", "summary"],
+    )[:5]
+    summary["delivered_bug_examples"] = _dedupe_records(
+        summary["delivered_bug_examples"],
+        ["issue_key", "summary"],
+    )[:5]
+    summary["carryover_items"] = _dedupe_records(summary["carryover_items"], ["issue_key", "issue_type"])
+    summary["slipped_items"] = _dedupe_records(summary["slipped_items"], ["issue_key", "issue_type"])
+    return summary
+
+
+def _load_jira_issue_rows(conn: sqlite3.Connection) -> list[dict]:
+    if not _table_exists(conn, "issue_current"):
+        return []
+
+    has_fix_version = _table_exists(conn, "issue_fix_version")
+    issue_to_fix_versions: dict[str, list[str]] = {}
+    if has_fix_version:
+        for issue_key, fix_version_name in conn.execute(
+            "SELECT issue_key, fix_version_name FROM issue_fix_version"
+        ).fetchall():
+            issue_to_fix_versions.setdefault(issue_key, []).append(fix_version_name)
+
+    issue_columns = _table_columns(conn, "issue_current")
+    extras_select = "COALESCE(extras_json, '')" if "extras_json" in issue_columns else "''"
+
+    rows = []
+    query = f"""
+        SELECT issue_key, issue_type, summary, priority, status, assignee,
+               updated_at, resolved_at, due_date, {extras_select}
+        FROM issue_current
+    """
+    for issue_key, issue_type, summary, priority, status, assignee, updated_at, resolved_at, due_date, extras_json in conn.execute(
+        query
+    ).fetchall():
+        try:
+            extras = json.loads(extras_json) if extras_json else {}
+        except json.JSONDecodeError:
+            extras = {}
+        components = extras.get("components") or extras.get("Components") or []
+        if isinstance(components, str):
+            components = [components]
+        rows.append(
+            {
+                "issue_key": issue_key or "",
+                "issue_type": issue_type or "",
+                "summary": summary or "",
+                "priority": priority or "",
+                "status": status or "",
+                "assignee": assignee or "",
+                "updated_at": updated_at or "",
+                "resolved_at": resolved_at or "",
+                "due_date": due_date or "",
+                "fix_versions": issue_to_fix_versions.get(issue_key, []),
+                "business_unit": str(extras.get("Custom field (Business Unit)") or "").strip(),
+                "components": [str(value).strip() for value in components if str(value).strip()],
+            }
+        )
+    return rows
 
 
 # ===========================================================================
@@ -104,7 +552,7 @@ def _rollup_rag(milestones: list) -> str:
 # Milestone query
 # ===========================================================================
 
-def _get_milestones(conn: sqlite3.Connection, section: dict) -> list:
+def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Optional[str] = None) -> list:
     """Query ss_ipp_row_current for depth_level=2 rows matching section scope.
 
     Filter: archive NOT IN ('Y', 'Pending') or archive IS NULL.
@@ -134,8 +582,12 @@ def _get_milestones(conn: sqlite3.Connection, section: dict) -> list:
         conditions.append(f"team_responsible IN ({placeholders})")
         params.extend(team_filter)
 
+    if milestone_end:
+        conditions.append("(end_date IS NULL OR end_date <= ?)")
+        params.append(milestone_end)
+
     sql = (
-        "SELECT activity, start_date, end_date, status, percent_complete, project_milestone "
+        "SELECT row_id, activity, start_date, end_date, status, percent_complete, project_milestone "
         "FROM ss_ipp_row_current "
         "WHERE " + " AND ".join(conditions)
     )
@@ -146,9 +598,10 @@ def _get_milestones(conn: sqlite3.Connection, section: dict) -> list:
         return []
 
     milestones = []
-    for activity, start_date, end_date, status, pct, proj_milestone in rows:
+    for row_id, activity, start_date, end_date, status, pct, proj_milestone in rows:
         rag = _derive_rag(status or "", end_date)
         milestones.append({
+            "row_id": row_id or "",
             "label": activity or "",
             "planned_start": start_date or None,
             "planned_end": end_date or None,
@@ -159,6 +612,76 @@ def _get_milestones(conn: sqlite3.Connection, section: dict) -> list:
             "project_milestone": proj_milestone or "",
         })
     return milestones
+
+
+def _recently_completed_row_ids(
+    conn: sqlite3.Connection,
+    section: dict,
+    window_start: str,
+    window_end: str,
+) -> set[str]:
+    if not _table_exists(conn, "ss_ipp_row_change") or not _table_exists(conn, "ss_ipp_row_current"):
+        return set()
+
+    release_filter: list = section.get("ipp_release_filter") or []
+    team_filter: list = section.get("ipp_team_filter") or []
+    if not release_filter and not team_filter:
+        return set()
+
+    terminal_vals = list(_TERMINAL_STATUSES)
+    tv_ph = ",".join("?" * len(terminal_vals))
+    scope_conditions: list[str] = []
+    scope_params: list[str] = []
+
+    if release_filter:
+        rp = ",".join("?" * len(release_filter))
+        scope_conditions.append(f"cur.release IN ({rp})")
+        scope_params.extend(release_filter)
+    if team_filter:
+        tp = ",".join("?" * len(team_filter))
+        scope_conditions.append(f"cur.team_responsible IN ({tp})")
+        scope_params.extend(team_filter)
+
+    scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
+    sql = f"""
+        SELECT DISTINCT chg.row_id
+        FROM ss_ipp_row_change chg
+        JOIN ss_ipp_row_current cur ON chg.row_id = cur.row_id
+        WHERE chg.change_type = 'status_change'
+          AND chg.new_value IN ({tv_ph})
+          AND chg.changed_at_utc BETWEEN ? AND ?
+          AND {scope_clause}
+    """
+    params = terminal_vals + [window_start, window_end] + scope_params
+    try:
+        return {row_id for (row_id,) in conn.execute(sql, params).fetchall() if row_id}
+    except sqlite3.OperationalError:
+        return set()
+
+
+def _filter_relevant_milestones(
+    milestones: list[dict],
+    recent_terminal_row_ids: set[str],
+) -> list[dict]:
+    if not milestones:
+        return []
+
+    filtered: list[dict] = []
+    for milestone in milestones:
+        if _is_terminal_status(milestone.get("ipp_status", "")):
+            if milestone.get("row_id") not in recent_terminal_row_ids:
+                continue
+        filtered.append(milestone)
+
+    filtered.sort(
+        key=lambda item: (
+            0 if not _is_terminal_status(item.get("ipp_status", "")) else 1,
+            -_RAG_PRIORITY.get(item.get("rag_flag", "NS"), 0),
+            item.get("planned_end") or "9999-12-31",
+            item.get("label") or "",
+        )
+    )
+    return filtered
 
 
 # ===========================================================================
@@ -302,7 +825,7 @@ def _get_accomplished(
     if fix_versions:
         fv_ph = ",".join("?" * len(fix_versions))
         jira_sql = f"""
-            SELECT ic.issue_key, ic.summary, ic.resolved_at, ic.issue_type
+            SELECT DISTINCT ic.issue_key, ic.summary, ic.resolved_at, ic.issue_type
             FROM issue_current ic
             JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
             WHERE ic.resolved_at BETWEEN ? AND ?
@@ -323,31 +846,36 @@ def _get_accomplished(
         except sqlite3.OperationalError:
             pass
 
-    # ------------------------------------------------------------------
-    # Source 3: Meeting notes — sessions in window
-    # ------------------------------------------------------------------
+    activities = _dedupe_records(activities, ["source", "label", "date"])
+    activities.sort(key=lambda item: (item.get("date") or "", item.get("source") or "", item.get("label") or ""), reverse=True)
+    return activities
+
+
+def _get_meeting_context(
+    conn: sqlite3.Connection,
+    window_start: str,
+    window_end: str,
+) -> list[dict]:
     try:
         meet_sql = """
             SELECT session_title, meeting_type, session_date, brief_text
             FROM meeting_session
             WHERE session_date BETWEEN ? AND ?
+            ORDER BY session_date DESC
         """
-        for session_title, meeting_type, session_date, brief_text in conn.execute(
-            meet_sql, [window_start, window_end]
-        ).fetchall():
-            label = session_title or meeting_type or "Meeting"
-            detail = (brief_text or "")[:300]
-            activities.append({
-                "label": label,
-                "source": "meeting_notes",
-                "activity_owner": "",
-                "date": session_date or "",
-                "detail": detail,
-            })
+        rows = conn.execute(meet_sql, [window_start, window_end]).fetchall()
     except sqlite3.OperationalError:
-        pass
+        return []
 
-    return activities
+    context_rows = []
+    for session_title, meeting_type, session_date, brief_text in rows:
+        context_rows.append({
+            "label": session_title or meeting_type or "Meeting",
+            "meeting_type": meeting_type or "",
+            "date": session_date or "",
+            "detail": (brief_text or "")[:300],
+        })
+    return context_rows
 
 
 # ===========================================================================
@@ -359,12 +887,13 @@ def _get_planned(
     section: dict,
     window_end: str,
     window_days: int = 14,
+    lookahead_end: Optional[str] = None,
 ) -> list:
     """Activities due in the next window_days after window_end.
 
     Sources: IPP (non-terminal items by end_date) and JIRA (by due_date).
     """
-    next_window_end = (date.fromisoformat(window_end) + timedelta(days=window_days)).isoformat()
+    next_window_end = lookahead_end or (date.fromisoformat(window_end) + timedelta(days=window_days)).isoformat()
 
     activities = []
     release_filter: list = section.get("ipp_release_filter") or []
@@ -416,7 +945,7 @@ def _get_planned(
     if fix_versions:
         fv_ph = ",".join("?" * len(fix_versions))
         jira_sql = f"""
-            SELECT ic.issue_key, ic.summary, ic.due_date, ic.assignee
+            SELECT DISTINCT ic.issue_key, ic.summary, ic.due_date, ic.assignee
             FROM issue_current ic
             JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
             WHERE ic.due_date BETWEEN ? AND ?
@@ -613,12 +1142,10 @@ def gather_section_data(
     # --- Accomplished activities ---
     accomplished = _get_accomplished(conn, section, window_start, window_end)
 
-    meeting_notes_count = sum(1 for a in accomplished if a["source"] == "meeting_notes")
-    if meeting_notes_count == 0:
-        data_flags.append("no_meeting_notes_in_window")
-
     # --- Planned activities ---
     planned = _get_planned(conn, section, window_end)
+
+    meeting_context = _get_meeting_context(conn, window_start, window_end)
 
     # --- Prior delta ---
     # cycle_id is derived from window_end (used as a deterministic identifier)
@@ -627,6 +1154,10 @@ def gather_section_data(
     if not prior_snapshot:
         data_flags.append("no_prior_cycle")
     prior_delta = _compute_delta(milestones, prior_snapshot)
+
+    meeting_notes_count = len(meeting_context)
+    if meeting_notes_count == 0:
+        data_flags.append("no_meeting_notes_in_window")
 
     print(
         f"[{_SCRIPT_NAME}] {section_id}: {len(milestones)} milestones, "
@@ -643,6 +1174,55 @@ def gather_section_data(
         "raids": raids,
         "accomplished": accomplished,
         "planned": planned,
+        "meeting_context": meeting_context,
         "prior_delta": prior_delta,
         "data_flags": data_flags,
+        "window_start": window_start,
+        "window_end": window_end,
     }
+
+
+def gather_anchor_section_data(
+    conn: sqlite3.Connection,
+    section: dict,
+    windows: dict,
+    manifest: dict,
+    cfg: dict,
+) -> dict:
+    """Gather anchor-driven section data using confirmed manifest scope."""
+    section_data = gather_section_data(
+        conn,
+        section,
+        windows["lookback_start"],
+        windows["lookback_end"],
+    )
+    section_data["window_start"] = windows["lookback_start"]
+    section_data["window_end"] = windows["lookback_end"]
+
+    recent_terminal_ids = _recently_completed_row_ids(
+        conn,
+        section,
+        windows["lookback_start"],
+        windows["lookback_end"],
+    )
+    milestones = _get_milestones(conn, section, milestone_end=windows.get("milestone_end"))
+    milestones = _filter_relevant_milestones(milestones, recent_terminal_ids)
+    if milestones:
+        section_data["milestones"] = milestones
+        section_data["track_rag"] = _rollup_rag(milestones)
+
+    raid_records = _load_jira_issue_rows(conn)
+    raids = filter_raid(raid_records, cfg.get("raid_filter") or {}, manifest, windows)
+    section_data["raids"] = raids
+    section_data["raid_summary_message"] = (
+        "No items currently require escalation." if not raids else ""
+    )
+
+    delivery_summary = pull_delivery(
+        raid_records,
+        cfg.get("delivery_filter") or {},
+        windows,
+        manifest,
+    )
+    section_data["delivery_summary"] = delivery_summary
+    return section_data

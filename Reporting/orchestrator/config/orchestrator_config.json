@@ -1,7 +1,8 @@
 {
   "_comment": "PI Enablement Lite â€” Pipeline orchestrator configuration. Edit 'enabled' and 'args' to control each step. Do not edit 'id' values â€” they are used by --run/--skip CLI flags.",
-  "version": "2.8.3",
+  "version": "2.9.0",
   "_changelog": {
+    "2.9.0": "RAID-1: RAID Hygiene Console. raid_hygiene (order 4.1, depends_on jira) reads the JIRA canonical tables (issue_current/issue_change/issue_history, route_bucket='raid') that the jira ingestion step already populates, detects mutually exclusive Action Queue assignment (owner_action/decision_required/pmo_remediation), a status-based cohort, an Action Priority independent of Jira Priority, and cross-cutting Data Hygiene findings (duplicate/duplicate_physical_row, unparseable dates, negative age, insufficient history, missing required fields) into raid_hygiene_finding (migration 0014_raid_hygiene.sql), and writes raid_hygiene_findings_*/raid_hygiene_queue_summary_* consumer CSVs. Runs on every daily pipeline execution (no weekly cutoff or scheduler); enabled by default. signal_exit_codes [2] surfaces any open CRITICAL Action Priority finding as a pipeline SIGNAL, not a FAILED step. raid_hygiene_pov (order 4.2, depends_on raid_hygiene, disabled by default) drafts a cached, tentative AI point-of-view per actionable (pending/acknowledged) finding via ai_models.json's 'raid_hygiene_pov' task, using the same optional Reporting/.env ANTHROPIC_API_KEY pattern as ss_hygiene_pov/exec_report; never writes Jira or routing decisions. Human approve/reject and exception-reserved workflow live in platform_server.py's /api/raid-hygiene/* endpoints.",
     "2.8.3": "GH-03: B8 resolved. Meeting Minutes action items now use session-agnostic identity plus a session junction table, so reruns are idempotent and Pattern A recurrence can be re-enabled safely. Also re-number steps so Meeting Minutes stages are enabled with deterministic ordering.",
     "2.8.2": "GH-02: make orchestrator step ordering deterministic again by removing duplicate order values among enabled steps after the pre-GitHub hardening pass.",
     "2.8.1": "GH-01: pre-GitHub hardening. Temporarily disable meeting_minutes_ingest/extract/brief until B8 recurrence tracking is fixed; current session-bound action-item IDs inflate recurrence_count on rerun and can create false cross-session signals.",
@@ -99,6 +100,45 @@
       "env_file": "",
       "depends_on": [],
       "_notes": "Ingests JIRA CSV extracts already present in JIRA/Extracts/ into reporting.db. Explicitly uses the sw_bios profile (client=SW, account=BIOS) to prevent duplicate ingestion under default_client/default_account."
+    },
+    {
+      "id": "raid_hygiene",
+      "label": "RAID Hygiene Detection",
+      "enabled": true,
+      "order": 4.1,
+      "script": "JIRA/scripts/raid_hygiene.py",
+      "args": [
+        "--root",
+        "{{JIRA_ROOT}}",
+        "--config",
+        "{{JIRA_ROOT}}/config/profiles/raid_hygiene_config_sw_bios.json"
+      ],
+      "env_file": "",
+      "depends_on": [
+        "jira"
+      ],
+      "signal_exit_codes": [
+        2
+      ],
+      "_notes": "RAID-1: deterministic hygiene detection over the JIRA canonical tables (issue_current/issue_change/issue_history, route_bucket='raid') that the jira step above just populated. Assigns each active RAID issue a mutually exclusive Action Queue (owner_action/decision_required/pmo_remediation), a status cohort, and an Action Priority (independent of Jira Priority), plus cross-cutting Data Hygiene flags (duplicates, unparseable dates, negative age, insufficient history, missing required fields). Upserts raid_hygiene_finding (migration 0014_raid_hygiene.sql), prunes findings that no longer reproduce, and writes raid_hygiene_findings_*/raid_hygiene_queue_summary_* consumer CSVs. Runs on every daily orchestrator execution -- there is no weekly cutoff. Exit 2 if any open finding is Critical Action Priority -- treated as SIGNAL (not FAILED) by the orchestrator."
+    },
+    {
+      "id": "raid_hygiene_pov",
+      "label": "RAID Hygiene AI Point-of-View",
+      "enabled": false,
+      "order": 4.2,
+      "script": "JIRA/scripts/raid_hygiene_pov.py",
+      "args": [
+        "--root",
+        "{{JIRA_ROOT}}",
+        "--config",
+        "{{JIRA_ROOT}}/config/profiles/raid_hygiene_config_sw_bios.json"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "raid_hygiene"
+      ],
+      "_notes": "RAID-1: drafts a short, tentative AI point-of-view per actionable (pending/acknowledged) RAID Action Queue finding lacking a fingerprint-matching one -- never asserted as fact, always framed as something for the owner/PMO to validate. Cached by (issue_key, check_type) fingerprint of the deterministic evidence; only regenerates on data change or --force. Uses ai_models.json 'raid_hygiene_pov' task (Haiku by default) via the shared optional Reporting/.env ANTHROPIC_API_KEY pattern -- disabled by default since it is optional AI, not required for daily hygiene detection. Never touches Jira or routing decisions; approve/reject happens in platform_server.py."
     },
     {
       "id": "ss_extract",

@@ -24,7 +24,11 @@ from hr_data import (
     _derive_rag,
     _get_planned,
     _rollup_rag,
+    filter_raid,
+    gather_anchor_section_data,
     gather_section_data,
+    pull_delivery,
+    resolve_windows,
     get_prior_milestone_snapshot,
     save_milestone_snapshot,
 )
@@ -366,6 +370,47 @@ class TestGatherSectionData:
         # Worst of G and R is R
         assert result["track_rag"] == "R"
 
+    def test_anchor_mode_excludes_historical_closed_milestones(self):
+        conn = _make_db()
+        conn.execute(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, end_date) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["old-complete", "Old complete", "2026.Nov", "TeamA", 2, "Complete", "2025-11-04"],
+        )
+        conn.execute(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, end_date) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["open-upcoming", "Upcoming open", "2026.Nov", "TeamA", 2, "In Progress", "2026-09-01"],
+        )
+        conn.commit()
+        section = self._base_section(
+            id="november_2026",
+            label="November 2026",
+            ipp_release_filter=["2026.Nov"],
+            jira_fix_versions=["2026.Nov"],
+        )
+        manifest = {
+            "anchor": "November 2026",
+            "resolved": {
+                "delivery": {
+                    "features": {"fix_version_in": ["2026.Nov"]},
+                    "bugs": {"fix_version_in": ["2026.Nov"]},
+                }
+            },
+        }
+        windows = {
+            "report_date": "2026-08-25",
+            "lookback_start": "2026-08-11",
+            "lookback_end": "2026-08-25",
+            "milestone_end": "2026-09-10",
+        }
+        result = gather_anchor_section_data(conn, section, windows, manifest, {})
+        labels = [m["label"] for m in result["milestones"]]
+        assert "Upcoming open" in labels
+        assert "Old complete" not in labels
+
     # --- RAIDs ---
 
     def test_raids_returned_with_jira_scope(self):
@@ -448,8 +493,8 @@ class TestGatherSectionData:
         section = self._base_section()
         result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
         assert "no_meeting_notes_in_window" not in result["data_flags"]
-        sources = [a["source"] for a in result["accomplished"]]
-        assert "meeting_notes" in sources
+        assert result["meeting_context"]
+        assert result["meeting_context"][0]["label"] == "Sprint Review"
 
     # --- Result structure ---
 
@@ -458,7 +503,7 @@ class TestGatherSectionData:
         section = self._base_section()
         result = gather_section_data(conn, section, self.WINDOW_START, self.WINDOW_END)
         for key in ("section_id", "section_label", "milestones", "track_rag",
-                    "raids", "accomplished", "planned", "prior_delta", "data_flags"):
+                    "raids", "accomplished", "planned", "meeting_context", "prior_delta", "data_flags"):
             assert key in result, f"Missing key: {key}"
 
     def test_prior_delta_keys_present(self):
@@ -625,3 +670,219 @@ class TestGetPlanned:
         assert "Activity a3" in labels
         assert "Activity a1" not in labels
         assert "Activity a2" not in labels
+
+    def test_dedupes_jira_items_across_multiple_fix_versions(self):
+        conn = _make_db()
+        conn.execute(
+            "INSERT INTO issue_current (issue_key, issue_type, summary, priority, status, assignee, due_date) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["BDEV-100", "Story", "Same issue twice", "High", "Open", "owner", "2026-08-28"],
+        )
+        conn.execute(
+            "INSERT INTO issue_fix_version (issue_key, fix_version_name) VALUES (?, ?)",
+            ["BDEV-100", "2026.Nov"],
+        )
+        conn.execute(
+            "INSERT INTO issue_fix_version (issue_key, fix_version_name) VALUES (?, ?)",
+            ["BDEV-100", "2026.Q4.Nov"],
+        )
+        conn.commit()
+        section = {"jira_fix_versions": ["2026.Nov", "2026.Q4.Nov"]}
+        results = _get_planned(conn, section, window_end="2026-08-25", lookahead_end="2026-09-08")
+        assert len(results) == 1
+
+
+class TestResolveWindows:
+    def test_business_day_window_skips_us_holiday_and_weekend(self):
+        lookback_start, lookback_end, lookahead_start, lookahead_end, milestone_end = resolve_windows(
+            "2026-07-06",
+            {
+                "windows": {
+                    "lookback": {"unit": "business_days", "value": 1},
+                    "lookahead": {"unit": "business_days", "value": 1},
+                    "milestone_horizon": {"unit": "business_days", "value": 5},
+                }
+            },
+        )
+
+        assert lookback_start == "2026-07-02"
+        assert lookback_end == "2026-07-06"
+        assert lookahead_start == "2026-07-06"
+        assert lookahead_end == "2026-07-07"
+        assert milestone_end == "2026-07-13"
+
+
+class TestFilterRaid:
+    def test_filters_scope_priority_freshness_and_caps(self):
+        windows = {"report_date": "2026-08-26"}
+        manifest = {
+            "anchor": "Payments",
+            "resolved": {
+                "delivery": {
+                    "features": {"business_unit_in": ["Payments"]},
+                    "bugs": {"business_unit_in": ["Payments"]},
+                }
+            },
+        }
+        records = [
+            {
+                "issue_key": "RAID-1",
+                "issue_type": "Risk",
+                "priority": "Critical",
+                "status": "Open",
+                "updated_at": "2026-08-25",
+                "due_date": "2026-08-27",
+                "fix_versions": [],
+                "business_unit": "Payments",
+                "components": [],
+            },
+            {
+                "issue_key": "RAID-2",
+                "issue_type": "Dependency",
+                "priority": "High",
+                "status": "Escalated",
+                "updated_at": "2026-08-24",
+                "due_date": "2026-08-28",
+                "fix_versions": [],
+                "business_unit": "Payments",
+                "components": [],
+            },
+            {
+                "issue_key": "RAID-3",
+                "issue_type": "Issue",
+                "priority": "Medium",
+                "status": "Open",
+                "updated_at": "2026-08-24",
+                "due_date": "2026-08-28",
+                "fix_versions": [],
+                "business_unit": "Payments",
+                "components": [],
+            },
+            {
+                "issue_key": "RAID-4",
+                "issue_type": "Risk",
+                "priority": "Critical",
+                "status": "Resolved",
+                "updated_at": "2026-08-24",
+                "due_date": "2026-08-26",
+                "fix_versions": [],
+                "business_unit": "Payments",
+                "components": [],
+            },
+            {
+                "issue_key": "RAID-5",
+                "issue_type": "Risk",
+                "priority": "Critical",
+                "status": "Open",
+                "updated_at": "2026-06-01",
+                "due_date": "2026-08-26",
+                "fix_versions": [],
+                "business_unit": "Payments",
+                "components": [],
+            },
+        ]
+
+        result = filter_raid(records, {"max_items": 2}, manifest, windows)
+
+        assert [item["issue_key"] for item in result] == ["RAID-1", "RAID-2"]
+
+
+class TestPullDelivery:
+    def test_counts_delivered_and_flags_carryover_and_slipped(self):
+        manifest = {
+            "anchor": "November 2026",
+            "resolved": {
+                "delivery": {
+                    "features": {"fix_version_in": ["2026.Nov"]},
+                    "bugs": {"fix_version_in": ["2026.Nov"]},
+                }
+            },
+        }
+        windows = {
+            "report_date": "2026-08-26",
+            "lookback_start": "2026-08-12",
+            "lookback_end": "2026-08-26",
+        }
+        issues = [
+            {
+                "issue_key": "BIOS-1",
+                "issue_type": "Feature",
+                "status": "Done",
+                "resolved_at": "2026-08-20",
+                "due_date": "2026-08-19",
+                "fix_versions": ["2026.Nov"],
+                "business_unit": "",
+                "components": [],
+            },
+            {
+                "issue_key": "BIOS-2",
+                "issue_type": "Bug",
+                "status": "Resolved",
+                "resolved_at": "2026-08-18",
+                "due_date": "2026-08-18",
+                "fix_versions": ["2026.Nov"],
+                "business_unit": "",
+                "components": [],
+            },
+            {
+                "issue_key": "BIOS-3",
+                "issue_type": "Story",
+                "status": "In Progress",
+                "resolved_at": "",
+                "due_date": "2026-08-10",
+                "fix_versions": ["2026.Nov"],
+                "business_unit": "",
+                "components": [],
+            },
+            {
+                "issue_key": "BIOS-4",
+                "issue_type": "Bug",
+                "status": "Done",
+                "resolved_at": "2026-08-01",
+                "due_date": "2026-08-01",
+                "fix_versions": ["2026.Nov"],
+                "business_unit": "",
+                "components": [],
+            },
+        ]
+
+        result = pull_delivery(issues, {}, windows, manifest)
+
+        assert result["delivered_feature_count"] == 1
+        assert result["delivered_bug_count"] == 1
+        assert result["count_open_carryover"] == 1
+        assert result["open_feature_count"] == 1
+        assert result["open_bug_count"] == 0
+        assert result["carryover_items"][0]["issue_key"] == "BIOS-3"
+        assert result["slipped_items"][0]["issue_key"] == "BIOS-3"
+
+    def test_dedupes_duplicate_issue_rows_in_carryover_counts(self):
+        manifest = {
+            "anchor": "November 2026",
+            "resolved": {
+                "delivery": {
+                    "features": {"fix_version_in": ["2026.Nov"]},
+                    "bugs": {"fix_version_in": ["2026.Nov"]},
+                }
+            },
+        }
+        windows = {
+            "report_date": "2026-08-26",
+            "lookback_start": "2026-08-12",
+            "lookback_end": "2026-08-26",
+        }
+        issue = {
+            "issue_key": "BIOS-3",
+            "issue_type": "Story",
+            "status": "In Progress",
+            "resolved_at": "",
+            "due_date": "2026-08-10",
+            "fix_versions": ["2026.Nov"],
+            "business_unit": "",
+            "components": [],
+        }
+        result = pull_delivery([issue, dict(issue)], {}, windows, manifest)
+        assert result["count_open_carryover"] == 1
+        assert result["open_feature_count"] == 1
+        assert result["open_bug_count"] == 0
+        assert len(result["carryover_items"]) == 1

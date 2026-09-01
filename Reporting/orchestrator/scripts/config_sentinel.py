@@ -49,6 +49,14 @@ import json
 import os
 import sys
 from dataclasses import dataclass
+from pathlib import Path
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+_SHARED_SCRIPTS_DIR = _SCRIPTS_DIR.parents[1] / "shared" / "scripts"
+if str(_SHARED_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SHARED_SCRIPTS_DIR))
+
+from env_loader import candidate_env_paths  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Finding type
@@ -234,6 +242,12 @@ def _check_missing_env_files(steps: list, reporting_root: str) -> list:
             continue
         seen.add(env_file)
         env_abs = os.path.normpath(os.path.join(reporting_root, env_file))
+        if os.path.isfile(env_abs):
+            continue
+        if Path(env_file).name == ".env":
+            shared_candidates = candidate_env_paths(Path(reporting_root))
+            if any(path.is_file() for path in shared_candidates):
+                continue
         if not os.path.isfile(env_abs):
             findings.append(Finding(
                 severity="WARN",

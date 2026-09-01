@@ -104,6 +104,31 @@ def test_intelligence_endpoint_returns_action_items():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_intelligence_endpoint_parses_fenced_json():
+    root = _make_root()
+    try:
+        _setup_root(root)
+        ps._intel_cache.clear()
+
+        mock_result = MagicMock()
+        mock_result.ok = True
+        mock_result.content = "```json\n" + MOCK_AI_RESPONSE + "\n```"
+
+        with patch("platform_server.ai_call", return_value=mock_result):
+            client = _get_client(root)
+            resp = client.post(
+                "/api/releases/intelligence",
+                json={"focus": [], "signals": [], "question": None}
+            )
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["action_items"][0]["text"] == "PMO decision on BDEV-64715 required before UAT opens"
+        assert body["notable_changes"][0]["text"] == "November training milestone shows no visible sub-task movement"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_intelligence_endpoint_empty_when_no_data():
     root = _make_root()
     try:
@@ -210,6 +235,58 @@ def test_release_narratives_endpoint():
         assert body["November 2026"]["headline"] == "Test headline"
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def test_load_intelligence_sanitizes_headline_and_visibility_ktk(tmp_path):
+    intel_dir = tmp_path / "exec_report" / "outputs" / "payloads"
+    intel_dir.mkdir(parents=True)
+    payload = {
+        "headline": "November 2026 is the critical path: 64 overdue milestones, a 38.9-point IPP/JIRA gap, and unresolved executive escalations require board action this week.",
+        "verdict_scope": "November 2026",
+        "kpi_context": {"integrity_gaps": "Releases with planning/delivery discrepancy — see Delivery Overview"},
+        "key_things_to_know": [
+            {"severity": "warning", "text": "All releases lack plan-vs-delivery visibility (signals unknown), preventing early detection of schedule slippage."},
+            {"severity": "critical", "text": "November 2026 release is severely bottlenecked in UAT with 94% of features stuck in testing."},
+        ],
+    }
+    (intel_dir / "intelligence_latest.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    pages_dir = tmp_path / "exec_report" / "outputs" / "release_pages"
+    pages_dir.mkdir(parents=True)
+    narratives = {
+        "November 2026": {
+            "headline": "Unresolved P1 defects and formulation non-compliance risk cascading UAT delays that could jeopardize the November go-live trajectory."
+        }
+    }
+    (pages_dir / "release_narratives_sw_bios_bios_ipp_latest.json").write_text(
+        json.dumps(narratives), encoding="utf-8"
+    )
+
+    intel = ps._load_intelligence(tmp_path)
+
+    assert intel["headline"] == narratives["November 2026"]["headline"]
+    assert intel["kpi_context"]["integrity_gaps"].startswith("Delivery Overview highlights releases")
+    assert len(intel["key_things_to_know"]) == 1
+    assert "visibility" not in intel["key_things_to_know"][0]["text"].lower()
+
+
+def test_load_intelligence_uses_embedded_release_narratives_for_headline(tmp_path):
+    intel_dir = tmp_path / "exec_report" / "outputs" / "payloads"
+    intel_dir.mkdir(parents=True)
+    payload = {
+        "headline": "November 2026 is the critical path: 64 overdue milestones, a 38.9-point IPP/JIRA gap, and unresolved executive escalations require board action this week.",
+        "verdict_scope": "November 2026",
+        "release_narratives": {
+            "November 2026": {
+                "headline": "Unresolved P1 defects and formulation non-compliance risk cascading UAT delays that could jeopardize the November go-live trajectory."
+            }
+        },
+    }
+    (intel_dir / "intelligence_latest.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    intel = ps._load_intelligence(tmp_path)
+
+    assert intel["headline"] == payload["release_narratives"]["November 2026"]["headline"]
 
 
 def test_intelligence_endpoint_returns_visualizations(tmp_path):

@@ -339,6 +339,32 @@ class TestPreloadWaveEnvFiles:
         n = orch._preload_wave_env_files(steps, str(tmp_path))
         assert n == 0
 
+    def test_resolves_canonical_reporting_env_for_worktree(self, tmp_path):
+        canonical_root = tmp_path / "repo"
+        reporting_root = tmp_path / "repo.worktrees" / "feature" / "Reporting"
+        (canonical_root / "Reporting").mkdir(parents=True)
+        reporting_root.mkdir(parents=True)
+        env_file = canonical_root / "Reporting" / ".env"
+        env_file.write_text("TEST_CANONICAL_VAR=hello_canonical\n", encoding="utf-8")
+
+        resolved = orch.resolve_existing_env_file(str(reporting_root), ".env")
+
+        assert resolved == str(env_file.resolve())
+
+    def test_preload_uses_canonical_reporting_env_when_local_missing(self, tmp_path, monkeypatch):
+        canonical_root = tmp_path / "repo"
+        reporting_root = tmp_path / "repo.worktrees" / "feature" / "Reporting"
+        (canonical_root / "Reporting").mkdir(parents=True)
+        reporting_root.mkdir(parents=True)
+        (canonical_root / "Reporting" / ".env").write_text("TEST_SHARED_ENV=from_canonical\n", encoding="utf-8")
+        steps = [{"id": "a", "env_file": ".env", "depends_on": []}]
+        monkeypatch.delenv("TEST_SHARED_ENV", raising=False)
+
+        n = orch._preload_wave_env_files(steps, str(reporting_root))
+
+        assert n == 1
+        assert os.environ.get("TEST_SHARED_ENV") == "from_canonical"
+
 
 # ── _prompt_gate ──────────────────────────────────────────────────────────────
 

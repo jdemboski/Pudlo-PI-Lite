@@ -1,0 +1,9 @@
+{
+  "llm": {
+    "model": "health_report_section",
+    "temperature": 0.3,
+    "max_tokens": 2400,
+    "system_prompt_file": "authoring/style_guide.md",
+    "retry_on_validation_fail": 2
+  }
+}

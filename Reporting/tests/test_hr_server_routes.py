@@ -52,6 +52,24 @@ def _make_config_file(root: Path, content: dict | None = None) -> Path:
     return cfg_path
 
 
+def _make_manifest_file(root: Path, name: str = "november_2026", content: dict | None = None) -> Path:
+    manifest_dir = root / "health_report" / "manifests"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = manifest_dir / f"{name}.json"
+    data = content or {
+        "anchor": "November 2026",
+        "status": "pending",
+        "resolved": {
+            "ipp_milestones": {"match_on": ["release"], "values": ["November 2026"], "confidence": 0.8}
+        },
+        "review_queue": [
+            {"item": "November 2025", "confidence": 0.62, "reason": "alternate release candidate requires review"}
+        ],
+    }
+    manifest_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return manifest_path
+
+
 # ---------------------------------------------------------------------------
 # 1. GET /api/health-report/config — returns {} when config is missing
 # ---------------------------------------------------------------------------
@@ -265,5 +283,65 @@ class TestPostReview:
             assert data.get("status") == "approved"
             assert data.get("cycle_id") == "c1"
             assert data.get("section_id") == "s1"
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+class TestManifestRoutes:
+    def test_list_manifests_returns_empty_list_when_missing(self):
+        root = _make_root()
+        try:
+            client = _make_client(root)
+            resp = client.get("/api/health-report/manifests")
+            assert resp.status_code == 200
+            assert resp.json() == []
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_list_manifests_returns_summary_rows(self):
+        root = _make_root()
+        try:
+            _make_manifest_file(root)
+            client = _make_client(root)
+            resp = client.get("/api/health-report/manifests")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert len(data) == 1
+            assert data[0]["anchor"] == "November 2026"
+            assert data[0]["manifest_id"] == "november_2026"
+            assert data[0]["review_queue_count"] == 1
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_get_manifest_returns_full_payload(self):
+        root = _make_root()
+        try:
+            _make_manifest_file(root)
+            client = _make_client(root)
+            resp = client.get("/api/health-report/manifest/november_2026")
+            assert resp.status_code == 200
+            assert resp.json()["anchor"] == "November 2026"
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_put_manifest_updates_file(self):
+        root = _make_root()
+        try:
+            manifest_path = _make_manifest_file(root)
+            client = _make_client(root)
+            payload = {
+                "status": "confirmed",
+                "review_queue": [],
+                "resolved": {
+                    "ipp_milestones": {"match_on": ["release"], "values": ["November 2026"], "confidence": 0.95}
+                },
+            }
+            resp = client.put("/api/health-report/manifest/november_2026", json=payload)
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["status"] == "confirmed"
+            saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+            assert saved["status"] == "confirmed"
+            assert saved["review_queue"] == []
         finally:
             shutil.rmtree(root, ignore_errors=True)
