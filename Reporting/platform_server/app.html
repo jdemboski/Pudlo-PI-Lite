@@ -5398,7 +5398,54 @@ async function _loadFeaturesTab(name) {
       ${featureList}
     </div>`;
 }
-function _loadRisksTab(name) { /* Task 10 */ }
+async function _loadRisksTab(name) {
+  const panel = document.getElementById('rel-tab-risks');
+  if (!panel) return;
+
+  if (!state.issueMeta) {
+    try { state.issueMeta = await get('/api/data/issue-meta'); } catch(e) { state.issueMeta = {}; }
+  }
+  const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+
+  let data = {raid:[], crs:[]};
+  try { data = await get(`/api/data/release-raid?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  const PRIORITY_COLOR = {'P0':'var(--red)','P1':'var(--red)','P2':'var(--amber)','P3':'var(--text-m)','P4':'var(--text-m)'};
+
+  function renderItems(items) {
+    if (!items.length) return `<p style="font-size:13px;color:var(--text-m);padding:12px 0">No items found.</p>`;
+    return items.map(it => {
+      const closedBadge = it.active_flag === 0
+        ? `<span style="font-size:10px;background:var(--surface-2);color:var(--text-m);border-radius:3px;padding:1px 5px">Closed</span>` : '';
+      const prioColor = PRIORITY_COLOR[it.priority] || 'var(--text-m)';
+      return `<div class="rel-raid-item">
+        <div class="rel-raid-header">
+          <span class="rel-raid-key"><a href="${jiraBase}/${esc(it.issue_key)}" target="_blank" rel="noopener">${esc(it.issue_key)}</a></span>
+          <span class="rel-raid-type">${esc(it.issue_type||'')}</span>
+          <span style="font-size:11px;color:${prioColor};font-weight:700">${esc(it.priority||'')}</span>
+          <span style="font-size:11px;color:var(--text-m)">${esc(it.status||'')}</span>
+          ${closedBadge}
+        </div>
+        <div class="rel-raid-summary">${esc(it.summary||'')}</div>
+        ${it.pov_text ? `<div class="rel-raid-pov">${esc(it.pov_text)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  const sectionHeader = (title, count) =>
+    `<div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid var(--border)">${title} <span style="font-weight:400">(${count})</span></div>`;
+
+  panel.innerHTML = `
+    <div style="margin-bottom:24px">
+      ${sectionHeader('RAID Items', data.raid.length)}
+      ${renderItems(data.raid)}
+    </div>
+    <div>
+      ${sectionHeader('Change Requests', data.crs.length)}
+      ${renderItems(data.crs)}
+    </div>`;
+}
 function _loadMilestonesTab(name) { /* Task 11 */ }
 
 async function _fetchDetailActions(name) {
