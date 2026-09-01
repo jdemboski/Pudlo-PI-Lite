@@ -393,6 +393,120 @@ a { color: var(--accent); }
 }
 .rel-projection { font-size: 10px; color: var(--text-m); font-style: italic; }
 .rel-projection.miss { color: var(--amber); font-weight: 600; }
+/* ── Releases page v2 ─────────────────────────────────────────────────── */
+.rel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+@media (max-width: 900px) { .rel-grid { grid-template-columns: 1fr; } }
+
+.rel-card-v2 { min-height: 210px; display: flex; flex-direction: column; }
+.rel-card-v2 .rel-verdict { display: flex; align-items: center; justify-content: space-between; }
+.rel-risk-chip { font-size: 10px; font-weight: 600; color: oklch(1 0 0 / 0.85); }
+
+.rel-value-bullets { list-style: none; padding: 0; margin: 6px 0 8px; }
+.rel-value-bullets li { font-size: 12px; color: var(--text-m); padding: 2px 0; line-height: 1.4; }
+.rel-value-bullets li::before { content: "·"; margin-right: 6px; color: var(--text-m); }
+
+/* AI-provenance badge — used on cards and in detail tabs */
+.ai-badge {
+  display: inline-block; font-size: 9px; font-weight: 700;
+  background: oklch(from var(--accent) l c h / 0.12);
+  color: var(--accent); border-radius: 3px; padding: 1px 4px;
+  margin-left: 4px; vertical-align: middle; cursor: default;
+  font-family: "DM Mono", monospace;
+}
+
+/* Detail page layout */
+.rel-detail-wrap { padding: 4px 0 32px; max-width: 1100px; }
+.rel-detail-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.rel-back-btn {
+  font-size: 12px; font-weight: 600; color: var(--text-m);
+  background: none; border: 1px solid var(--border); border-radius: var(--r);
+  padding: 4px 10px; cursor: pointer; transition: color 120ms, border-color 120ms;
+}
+.rel-back-btn:hover { color: var(--text); border-color: var(--text-m); }
+.rel-detail-name { font-size: 18px; font-weight: 700; color: var(--text); flex: 1; }
+.rel-full-report-link { font-size: 12px; color: var(--accent); text-decoration: none; margin-left: auto; }
+.rel-full-report-link:hover { text-decoration: underline; }
+
+/* Release Summary block */
+.rel-summary-block {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 16px; margin-bottom: 16px;
+}
+.rel-summary-title { font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); margin-bottom: 8px; }
+.rel-summary-bullets { list-style: none; padding: 0; margin: 0; }
+.rel-summary-bullets li { font-size: 13px; color: var(--text); padding: 3px 0; line-height: 1.5; }
+.rel-summary-bullets li::before { content: "·"; margin-right: 8px; color: var(--accent); font-weight: 800; }
+
+/* Delivery Health compact row */
+.rel-health-row {
+  display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+}
+.rel-health-kpi {
+  flex: 1; min-width: 100px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r);
+  padding: 10px 14px; display: flex; flex-direction: column; gap: 3px;
+}
+.rel-health-val { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+.rel-health-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); }
+.rel-health-val.is-red { color: var(--red); }
+.rel-health-val.is-green { color: var(--green); }
+.rel-health-val.is-amber { color: var(--amber); }
+
+/* Detail tab panels */
+.rel-tab-panel { padding-top: 16px; }
+.rel-loading { font-size: 13px; color: var(--text-m); padding: 24px 0; }
+
+/* Features tab */
+.rel-features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+@media (max-width: 700px) { .rel-features-grid { grid-template-columns: 1fr; } }
+.rel-features-visual-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 16px;
+}
+.rel-features-visual-title { font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); margin-bottom: 10px; }
+.rel-feature-row {
+  display: grid; grid-template-columns: 90px 1fr 80px 80px 70px;
+  gap: 8px; align-items: center; padding: 6px 0;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.rel-feature-row:last-child { border-bottom: none; }
+.rel-feature-key a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.rel-feature-key a:hover { text-decoration: underline; }
+.rel-product-label { font-size: 11px; color: var(--text-m); }
+
+/* RAID/CR items */
+.rel-raid-item {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 12px 14px; margin-bottom: 8px;
+}
+.rel-raid-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+.rel-raid-key a { font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
+.rel-raid-key a:hover { text-decoration: underline; }
+.rel-raid-type { font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .06em; background: var(--surface-2); color: var(--text-m);
+  border-radius: 3px; padding: 1px 5px; }
+.rel-raid-pov { font-size: 12px; color: var(--text-m); margin-top: 4px; font-style: italic; }
+.rel-raid-summary { font-size: 13px; color: var(--text); }
+
+/* Milestones */
+.rel-milestone-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.rel-milestone-chip { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 3px 8px; }
+.rel-milestone-chip.mc-complete { background: oklch(from var(--green) l c h / 0.12); color: var(--green); }
+.rel-milestone-chip.mc-at-risk  { background: oklch(from var(--red) l c h / 0.12);   color: var(--red); }
+.rel-milestone-chip.mc-in-progress { background: oklch(from var(--accent) l c h / 0.12); color: var(--accent); }
+.rel-milestone-chip.mc-not-started { background: var(--surface-2); color: var(--text-m); }
+.rel-milestone-row {
+  display: grid; grid-template-columns: 140px 1fr 100px 90px 90px 70px;
+  gap: 8px; align-items: start; padding: 8px 0;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.rel-milestone-row:last-child { border-bottom: none; }
+.rel-milestone-row.is-overdue { border-left: 3px solid var(--red); padding-left: 8px; }
+.rel-milestone-flag { font-size: 10px; font-weight: 700; background: oklch(from var(--amber) l c h / 0.15);
+  color: var(--amber); border-radius: 3px; padding: 1px 5px; }
 /* ── Release detail panel ─────────────────────────────────────────────── */
 .rd-header {
   display:flex; align-items:center; gap:12px; padding:16px 20px 14px;
@@ -3056,7 +3170,7 @@ async function loadReleases() {
   _relFilterState = {releases: {'__all__': true}, signals: {'__all__': true}};
 
   if (!state.qual) {
-    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk, decisions] = await Promise.all([
+    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk, decisions, relFunnel] = await Promise.all([
       get('/api/data/releases'),
       get('/api/data/pressure'),
       get('/api/status'),
@@ -3067,6 +3181,7 @@ async function loadReleases() {
       get('/api/data/escalations'),
       get('/api/data/ktk'),
       get('/api/data/decisions'),
+      get('/api/data/funnel'),
     ]);
     state.qual = qual;
     state.pressure = pressure;
@@ -3078,6 +3193,7 @@ async function loadReleases() {
     state.escalations = escalations || [];
     state.ktk = ktk || [];
     if (!state.decisions) state.decisions = decisions || [];
+    state.relFunnel = relFunnel || [];
     if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
     applyStatusBadges(status);
   }
@@ -5829,7 +5945,8 @@ async function refreshHygieneBadge() {
 // ── RAID Hygiene view ──────────────────────────────────────────────────────────
 const raidHygiene = {
   actionPriorityFilter: '', queueFilter: '', typeFilter: '', tab: 'findings',
-  searchQuery: '', sortBy: '', sortDir: 'asc',
+  searchQuery: '', sortBy: '', sortDir: 'asc', kpiCollapsed: false,
+  col: { issue_key: '', issue_type: '', product_line: '', assignee: '', reporter: '', queue: '', status: '' },
 };
 
 async function refreshRaidHygieneBadge() {
@@ -6802,39 +6919,8 @@ function renderRaidHygiene() {
     </span>
   </div>`;
 
-  // ── KPI strip (6 tiles, grid-3) ──
-  html += `<div class="grid-3" style="margin-bottom:20px">
-    <div class="kpi-tile" style="border-left:3px solid var(--accent)">
-      <div class="kpi-label">Open Items</div>
-      <div class="kpi-value">${summary.active_population ?? '—'}</div>
-      <div class="kpi-sub">${summary.latest_snapshot_date ? 'As of ' + esc(summary.latest_snapshot_date) : 'Active RAID items in scope'}</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid ${complianceRate === null ? 'var(--text-m)' : complianceRate >= 90 ? 'var(--green)' : 'var(--amber)'}">
-      <div class="kpi-label">Log Quality</div>
-      <div class="kpi-value ${complianceRate === null ? '' : complianceRate >= 90 ? 'kpi-green' : 'kpi-amber'}">${complianceRate === null ? '—' : complianceRate + '%'}</div>
-      <div class="kpi-sub">${summary.clean_compliant_count ?? 0} of ${summary.clean_eligible_count ?? 0} items fully complete</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--red)">
-      <div class="kpi-label">Needs Attention</div>
-      <div class="kpi-value ${(apc.CRITICAL||0)+(apc.HIGH||0) > 0 ? 'kpi-red' : 'kpi-green'}">${(apc.CRITICAL||0)+(apc.HIGH||0)}</div>
-      <div class="kpi-sub">${apc.CRITICAL||0} critical · ${apc.HIGH||0} high urgency</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Past Due</div>
-      <div class="kpi-value ${summary.overdue_count>0?'kpi-red':'kpi-green'}">${summary.overdue_count ?? '—'}</div>
-      <div class="kpi-sub">Action items past their due date</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">No Recent Update</div>
-      <div class="kpi-value ${summary.stale_count>0?'kpi-amber':'kpi-green'}">${summary.stale_count ?? '—'}</div>
-      <div class="kpi-sub">No meaningful change in 14+ business days</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Incomplete Records</div>
-      <div class="kpi-value ${summary.missing_data_count>0?'kpi-amber':'kpi-green'}">${summary.missing_data_count ?? '—'}</div>
-      <div class="kpi-sub">Items missing required fields</div>
-    </div>
-  </div>`;
+  // ── KPI strip — collapsible, deferred until after filtered is computed ──
+  // (rendered below after filtered is known so values can be dynamic)
 
   // ── Compact filter bar (single row of selects) ──
   const queues        = [...new Set(all.map(f => f.queue).filter(Boolean))].sort();
@@ -6842,8 +6928,9 @@ function renderRaidHygiene() {
   const priorityOrder = ['CRITICAL', 'HIGH', 'MEDIUM', 'ROUTINE'];
 
   const selStyle = `style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);cursor:pointer"`;
+  const colActive = Object.values(raidHygiene.col).some(v => v);
   const anyFilterActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
-                        || raidHygiene.typeFilter || raidHygiene.searchQuery;
+                        || raidHygiene.typeFilter || raidHygiene.searchQuery || colActive;
   html += `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px">
     <input type="search" placeholder="Search item, summary, owner, reporter, product…"
       value="${esc(raidHygiene.searchQuery)}"
@@ -6864,6 +6951,76 @@ function renderRaidHygiene() {
     ${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;" style="font-size:11px;color:var(--text-m)">Clear</a>` : ''}
   </div>`;
 
+  // ── Dynamic KPI strip (collapsible, reflects current filtered set) ──
+  {
+    const anyActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
+                    || raidHygiene.typeFilter || q
+                    || Object.values(col).some(v => v);
+    const issueKeys = [...new Set(filtered.map(f => f.issue_key))];
+    const byKey = {};
+    for (const f of filtered) { (byKey[f.issue_key] = byKey[f.issue_key] || []).push(f); }
+
+    const dynOpen    = issueKeys.length;
+    const dynAttn    = issueKeys.filter(k => byKey[k].some(f => f.action_priority==='CRITICAL'||f.action_priority==='HIGH')).length;
+    const dynPastDue = issueKeys.filter(k => byKey[k].some(f => f.overdue_flag)).length;
+    const dynStale   = issueKeys.filter(k => byKey[k].some(f => f.staleness_business_days > 14)).length;
+    const dynMissing = issueKeys.filter(k => byKey[k].some(f => f.check_type==='missing_required_fields')).length;
+    const dynCR      = complianceRate;
+
+    const badge    = anyActive ? `<span style="font-size:10px;padding:2px 7px;border-radius:99px;background:var(--accent-dim);color:var(--accent);font-weight:600;margin-left:6px">Filtered view</span>` : '';
+    const chevron  = raidHygiene.kpiCollapsed ? '▶' : '▼';
+    const toggleFn = `raidHygiene.kpiCollapsed=!raidHygiene.kpiCollapsed;renderRaidHygiene()`;
+
+    if (raidHygiene.kpiCollapsed) {
+      html += `<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:8px 12px;background:var(--surface-2);border-radius:var(--r);border:1px solid var(--border)">
+        <span style="font-size:12px;color:var(--text-m)">
+          <b style="color:var(--text)">${dynOpen}</b> open &nbsp;·&nbsp;
+          <b style="color:var(--red)">${dynAttn}</b> need attention &nbsp;·&nbsp;
+          <b style="color:var(--amber)">${dynPastDue}</b> past due
+          ${badge}
+        </span>
+        <button onclick="${toggleFn}" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:11px;color:var(--text-m)">${chevron} Expand</button>
+      </div>`;
+    } else {
+      html += `<div style="margin-bottom:4px;display:flex;justify-content:flex-end;align-items:center;gap:8px">
+        ${badge}
+        <button onclick="${toggleFn}" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--text-m)">${chevron} Collapse</button>
+      </div>
+      <div class="grid-3" style="margin-bottom:16px">
+        <div class="kpi-tile" style="border-left:3px solid var(--accent)">
+          <div class="kpi-label">Open Items</div>
+          <div class="kpi-value">${dynOpen}</div>
+          <div class="kpi-sub">${anyActive ? 'Matching current filters' : (summary.latest_snapshot_date ? 'As of ' + esc(summary.latest_snapshot_date) : 'Active RAID items in scope')}</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid ${dynCR===null?'var(--text-m)':dynCR>=90?'var(--green)':'var(--amber)'}">
+          <div class="kpi-label">Log Quality</div>
+          <div class="kpi-value ${dynCR===null?'':dynCR>=90?'kpi-green':'kpi-amber'}">${anyActive ? '—' : (dynCR===null?'—':dynCR+'%')}</div>
+          <div class="kpi-sub">${anyActive ? 'Overall: ' + (dynCR===null?'—':dynCR+'%') : (summary.clean_compliant_count??0) + ' of ' + (summary.clean_eligible_count??0) + ' items fully complete'}</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--red)">
+          <div class="kpi-label">Needs Attention</div>
+          <div class="kpi-value ${dynAttn>0?'kpi-red':'kpi-green'}">${dynAttn}</div>
+          <div class="kpi-sub">${issueKeys.filter(k=>byKey[k].some(f=>f.action_priority==='CRITICAL')).length} critical · ${issueKeys.filter(k=>byKey[k].some(f=>f.action_priority==='HIGH')).length} high urgency</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">Past Due</div>
+          <div class="kpi-value ${dynPastDue>0?'kpi-red':'kpi-green'}">${dynPastDue}</div>
+          <div class="kpi-sub">Action items past their due date</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">No Recent Update</div>
+          <div class="kpi-value ${dynStale>0?'kpi-amber':'kpi-green'}">${dynStale}</div>
+          <div class="kpi-sub">No meaningful change in 14+ business days</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">Incomplete Records</div>
+          <div class="kpi-value ${dynMissing>0?'kpi-amber':'kpi-green'}">${dynMissing}</div>
+          <div class="kpi-sub">Items missing required fields</div>
+        </div>
+      </div>`;
+    }
+  }
+
   // ── Tab bar ──
   const tabs = [
     { id: 'findings', label: 'Findings' },
@@ -6875,13 +7032,21 @@ function renderRaidHygiene() {
   </div>`;
 
   // ── Filtered + searched + sorted findings ──
-  const q = (raidHygiene.searchQuery || '').toLowerCase().trim();
+  const q   = (raidHygiene.searchQuery || '').toLowerCase().trim();
+  const col = raidHygiene.col;
   let filtered = all.filter(f =>
     (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
     (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
     (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
     (!q || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
-              .some(v => (v||'').toLowerCase().includes(q)))
+              .some(v => (v||'').toLowerCase().includes(q))) &&
+    (!col.issue_key    || (f.issue_key    ||'').toLowerCase().includes(col.issue_key.toLowerCase())) &&
+    (!col.issue_type   || (f.issue_type   ||'').toLowerCase().includes(col.issue_type.toLowerCase())) &&
+    (!col.product_line || (f.product_line ||'').toLowerCase().includes(col.product_line.toLowerCase())) &&
+    (!col.assignee     || (f.assignee     ||'').toLowerCase().includes(col.assignee.toLowerCase())) &&
+    (!col.reporter     || (f.reporter     ||'').toLowerCase().includes(col.reporter.toLowerCase())) &&
+    (!col.queue        || f.queue === col.queue) &&
+    (!col.status       || (f.status       ||'').toLowerCase().includes(col.status.toLowerCase()))
   );
 
   // Apply column sort
@@ -6907,13 +7072,18 @@ function renderRaidHygiene() {
 
   // ── Tab: Findings ──
   if (raidHygiene.tab === 'findings') {
-    const sHdr = (col, label, title) => {
-      const active = raidHygiene.sortBy === col;
+    const colInputStyle = `style="width:100%;box-sizing:border-box;font-size:10px;padding:2px 5px;border:1px solid var(--border);border-radius:3px;background:var(--surface);color:var(--text)"`;
+    const sHdr = (colKey, label, tip) => {
+      const active = raidHygiene.sortBy === colKey;
       const arrow  = active ? (raidHygiene.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
-      const tip    = title ? ` title="${title}"` : '';
+      const t      = tip ? ` title="${tip}"` : '';
       return `<th style="cursor:pointer;user-select:none;white-space:nowrap${active?';color:var(--accent)':''}"
-        onclick="raidHygieneSort('${col}')"${tip}>${label}${arrow}</th>`;
+        onclick="raidHygieneSort('${colKey}')"${t}>${label}${arrow}</th>`;
     };
+    // Distinct values for select-based column filters
+    const queueOpts  = [...new Set(all.map(f=>f.queue).filter(Boolean))].sort();
+    const statusOpts = [...new Set(all.map(f=>f.status).filter(Boolean))].sort();
+
     html += `<div class="card">
       <div class="card-hdr">
         <span class="card-title">Findings</span>
@@ -6922,38 +7092,61 @@ function renderRaidHygiene() {
           <button class="btn btn-secondary" style="font-size:11px" onclick="raidHygieneExportCSV()">Export CSV</button>
         </span>
       </div>
-      <div class="card-body" style="padding:0">
+      <div class="card-body" style="padding:0;overflow-x:auto">
       <table class="issue-table">
-        <thead><tr>
-          ${sHdr('issue_key',     'Item')}
-          ${sHdr('issue_type',    'Type')}
-          ${sHdr('product_line',  'Product')}
-          ${sHdr('assignee',      'Owner')}
-          ${sHdr('reporter',      'Reporter')}
-          ${sHdr('queue',         'Action Owner', 'PMO Action = missing PMO-managed fields · Owner Action = owner must update/respond · Decision Required = pending a formal decision')}
+        <thead>
+        <tr>
+          ${sHdr('issue_key',      'Item')}
+          ${sHdr('issue_type',     'Type')}
+          ${sHdr('product_line',   'Product')}
+          ${sHdr('assignee',       'Owner')}
+          ${sHdr('reporter',       'Reporter')}
+          ${sHdr('status',         'Status')}
+          ${sHdr('queue',          'Action Owner', 'PMO Action = missing PMO-managed fields · Owner Action = owner must update/respond · Decision Required = pending a formal decision')}
           ${sHdr('action_priority','Urgency')}
-          ${sHdr('age',           'Why Flagged')}
+          ${sHdr('age',            'Why Flagged')}
           <th>AI Guidance</th>
-        </tr></thead>
+        </tr>
+        <tr style="background:var(--surface-2)">
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.issue_key||'')}" oninput="raidHygieneColFilter('issue_key',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.issue_type||'')}" oninput="raidHygieneColFilter('issue_type',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.product_line||'')}" oninput="raidHygieneColFilter('product_line',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.assignee||'')}" oninput="raidHygieneColFilter('assignee',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.reporter||'')}" oninput="raidHygieneColFilter('reporter',this.value)"></td>
+          <td style="padding:3px 6px"><select ${colInputStyle} onchange="raidHygieneColFilter('status',this.value)">
+            <option value="">All</option>
+            ${statusOpts.map(s=>`<option value="${esc(s)}" ${col.status===s?'selected':''}>${esc(s)}</option>`).join('')}
+          </select></td>
+          <td style="padding:3px 6px"><select ${colInputStyle} onchange="raidHygieneColFilter('queue',this.value)">
+            <option value="">All</option>
+            ${queueOpts.map(q=>`<option value="${esc(q)}" ${col.queue===q?'selected':''}>${esc(raidQueueLabel(q))}</option>`).join('')}
+          </select></td>
+          <td style="padding:3px 6px"></td>
+          <td style="padding:3px 6px"></td>
+          <td style="padding:3px 6px"></td>
+        </tr>
+        </thead>
         <tbody>`;
     for (const f of filtered) {
+      const sc = statusClass(f.status || '');
       const aiGuidance = f.pov_text
         ? `<div style="font-size:11px">${esc(f.pov_text)}</div><div style="margin-top:3px;font-style:italic;font-size:10px;color:var(--text-m)">AI-drafted — verify before use</div>`
         : `<span style="color:var(--text-m);font-size:11px">—</span>`;
       html += `<tr>
-        <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
+        <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
         <td style="white-space:nowrap;font-size:12px">${esc(f.issue_type || '—')}</td>
-        <td style="font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.product_line||'')}">${esc(f.product_line || '—')}</td>
+        <td style="font-size:12px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.product_line||'')}">${esc(f.product_line || '—')}</td>
         <td style="white-space:nowrap;font-size:12px">${esc(f.assignee || '—')}</td>
         <td style="white-space:nowrap;font-size:12px">${esc(f.reporter || '—')}</td>
+        <td><span class="status-pill ${sc}">${esc(f.status || '—')}</span></td>
         <td style="white-space:nowrap;font-size:12px">${esc(raidQueueLabel(f.queue))}</td>
         <td>${raidActionPriorityBadge(f.action_priority)}</td>
-        <td style="max-width:200px;font-size:11.5px;color:var(--text-m)">${esc(raidWhyFlagged(f))}</td>
-        <td style="max-width:200px;font-size:11.5px;color:var(--text-2)">${aiGuidance}</td>
+        <td style="max-width:190px;font-size:11.5px;color:var(--text-m)">${esc(raidWhyFlagged(f))}</td>
+        <td style="max-width:190px;font-size:11.5px;color:var(--text-2)">${aiGuidance}</td>
       </tr>`;
     }
     if (!filtered.length) {
-      html += `<tr><td colspan="9"><div class="empty" style="padding:24px 0"><div class="empty-text">No findings match this search or filter.</div></div></td></tr>`;
+      html += `<tr><td colspan="10"><div class="empty" style="padding:24px 0"><div class="empty-text">No findings match this search or filter.</div></div></td></tr>`;
     }
     html += `</tbody></table></div></div>`;
   }
@@ -7058,6 +7251,12 @@ function raidHygieneClearFilters() {
   raidHygiene.searchQuery = '';
   raidHygiene.sortBy = '';
   raidHygiene.sortDir = 'asc';
+  Object.keys(raidHygiene.col).forEach(k => raidHygiene.col[k] = '');
+  renderRaidHygiene();
+}
+
+function raidHygieneColFilter(col, val) {
+  raidHygiene.col[col] = val;
   renderRaidHygiene();
 }
 
@@ -7075,12 +7274,20 @@ function raidHygieneExportCSV() {
   const all    = state.raidHygieneFindings || [];
   const sq     = (raidHygiene.searchQuery || '').toLowerCase().trim();
   const apRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, ROUTINE: 3 };
+  const exportCol = raidHygiene.col;
   let filtered = all.filter(f =>
     (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
     (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
     (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
     (!sq || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
-              .some(v => (v||'').toLowerCase().includes(sq)))
+              .some(v => (v||'').toLowerCase().includes(sq))) &&
+    (!(exportCol.issue_key||'')    || (f.issue_key    ||'').toLowerCase().includes((exportCol.issue_key||'').toLowerCase())) &&
+    (!(exportCol.issue_type||'')   || (f.issue_type   ||'').toLowerCase().includes((exportCol.issue_type||'').toLowerCase())) &&
+    (!(exportCol.product_line||'') || (f.product_line ||'').toLowerCase().includes((exportCol.product_line||'').toLowerCase())) &&
+    (!(exportCol.assignee||'')     || (f.assignee     ||'').toLowerCase().includes((exportCol.assignee||'').toLowerCase())) &&
+    (!(exportCol.reporter||'')     || (f.reporter     ||'').toLowerCase().includes((exportCol.reporter||'').toLowerCase())) &&
+    (!(exportCol.queue||'')        || f.queue === exportCol.queue) &&
+    (!(exportCol.status||'')       || (f.status       ||'').toLowerCase().includes((exportCol.status||'').toLowerCase()))
   );
   if (raidHygiene.sortBy) {
     const dir = raidHygiene.sortDir === 'asc' ? 1 : -1;
@@ -7093,8 +7300,8 @@ function raidHygieneExportCSV() {
       }
     });
   }
-  const headers = ['Item', 'Summary', 'Type', 'Product', 'Owner', 'Reporter', 'Status',
-                   'Action Owner', 'Urgency', 'Why Flagged',
+  const headers = ['Item', 'Summary', 'Type', 'Product', 'Owner', 'Reporter',
+                   'Status', 'Action Owner', 'Urgency', 'Why Flagged',
                    'Age (Business Days)', 'Days Since Update', 'Past Due', 'Due Date'];
   const rows = filtered.map(f => [
     f.issue_key || '',
