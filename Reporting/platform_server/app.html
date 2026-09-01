@@ -5308,7 +5308,96 @@ function _renderFullFunnelRow(f, releaseName) {
     <div class="funnel-legend">${legend}</div>
   </div>`;
 }
-function _loadFeaturesTab(name) { /* Task 9 */ }
+async function _loadFeaturesTab(name) {
+  const panel = document.getElementById('rel-tab-features');
+  if (!panel) return;
+
+  // Ensure issueMeta is loaded for JIRA base URL
+  if (!state.issueMeta) {
+    try { state.issueMeta = await get('/api/data/issue-meta'); } catch(e) { state.issueMeta = {}; }
+  }
+  const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+
+  let features = [];
+  try { features = await get(`/api/data/release-features?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  if (!features.length) {
+    panel.innerHTML = `<p class="rel-loading">No features found for this release.</p>`;
+    return;
+  }
+
+  // Merge AI-assigned product categories
+  const fpm = state.narratives?.[name]?.feature_product_map || {};
+  const featuresWithProduct = features.map(f => ({
+    ...f,
+    product_label: f.product_line || fpm[f.issue_key] || null,
+    product_ai: !f.product_line && !!fpm[f.issue_key],
+  }));
+
+  // Build "by product" breakdown
+  const byProduct = {};
+  for (const f of featuresWithProduct) {
+    const cat = f.product_label || '(Uncategorized)';
+    const entry = byProduct[cat] || (byProduct[cat] = {total:0, done:0, uat:0, sit:0, in_progress:0, backlog:0, ai: f.product_ai && !f.product_line});
+    entry.total++;
+    const sc = f.status_class || 'backlog';
+    if (entry[sc] !== undefined) entry[sc]++;
+  }
+
+  const productRows = Object.entries(byProduct)
+    .sort((a,b) => b[1].total - a[1].total)
+    .map(([cat, d]) => {
+      const aiTag = d.ai ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+      const stages = ['done','uat','sit','in_progress','backlog'].map(s =>
+        d[s] ? `<span style="font-size:11px;color:var(--text-m)">${{done:'Done',uat:'UAT',sit:'SIT',in_progress:'In Progress',backlog:'Backlog'}[s]}: <b style="color:var(--text)">${d[s]}</b></span>` : ''
+      ).filter(Boolean).join(' · ');
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:13px">
+        <b>${esc(cat)}</b>${aiTag} — ${d.total} features &nbsp; ${stages}
+      </div>`;
+    }).join('');
+
+  // Feature list
+  const featureList = featuresWithProduct.map(f => {
+    const statusColors = {done:'var(--green)',uat:'var(--green)',sit:'var(--accent)',in_progress:'var(--accent)',backlog:'var(--text-m)'};
+    const sc = f.status_class || 'backlog';
+    const aiTag = f.product_ai
+      ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+    return `<div class="rel-feature-row">
+      <span class="rel-feature-key"><a href="${jiraBase}/${esc(f.issue_key)}" target="_blank" rel="noopener">${esc(f.issue_key)}</a></span>
+      <span style="font-size:12px;color:var(--text)">${esc(f.summary||'')}</span>
+      <span style="font-size:11px;color:${statusColors[sc]||'var(--text-m)'}">${esc(f.status||'')}</span>
+      <span class="rel-product-label">${f.product_label ? esc(f.product_label) : '<span style="color:var(--text-m);font-style:italic">—</span>'}${aiTag}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(f.priority||'')}</span>
+    </div>`;
+  }).join('');
+
+  const featureHeader = `<div class="rel-feature-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);border-bottom:2px solid var(--border)">
+    <span>Issue</span><span>Summary</span><span>Status</span><span>Product</span><span>Priority</span>
+  </div>`;
+
+  panel.innerHTML = `
+    <div class="rel-features-grid">
+      <div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Business Value by Product</div>
+        ${productRows || '<p style="font-size:12px;color:var(--text-m)">No product data available.</p>'}
+      </div>
+      <div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Feature Summary</div>
+        <div style="font-size:13px;color:var(--text-m)">
+          ${features.length} total features ·
+          ${featuresWithProduct.filter(f=>f.status_class==='done').length} done ·
+          ${featuresWithProduct.filter(f=>['uat','sit'].includes(f.status_class)).length} late-stage ·
+          ${featuresWithProduct.filter(f=>['in_progress','backlog'].includes(f.status_class||'backlog')).length} early-stage
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin-bottom:8px">All Features</div>
+      ${featureHeader}
+      ${featureList}
+    </div>`;
+}
 function _loadRisksTab(name) { /* Task 10 */ }
 function _loadMilestonesTab(name) { /* Task 11 */ }
 
