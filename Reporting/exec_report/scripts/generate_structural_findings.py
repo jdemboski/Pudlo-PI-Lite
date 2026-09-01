@@ -504,7 +504,36 @@ def _near_done_features(conn: sqlite3.Connection, releases: list[str], limit: in
         """, [*releases, limit]).fetchall()
     except Exception:
         return []
-    return [dict(r) for r in rows]
+    features = [
+        {**dict(r), "description": None, "blocker_warning": None}
+        for r in rows
+    ]
+
+    # Enrich with description from extras_json
+    keys = [f["issue_key"] for f in features]
+    if keys:
+        kp = ",".join("?" * len(keys))
+        try:
+            desc_rows = conn.execute(
+                f"SELECT issue_key, json_extract(extras_json, '$.description') FROM issue_current"
+                f" WHERE issue_key IN ({kp}) AND client='SW' AND account='BIOS'",
+                keys,
+            ).fetchall()
+            desc_map = {r[0]: (r[1] or "")[:300] or None for r in desc_rows}
+            for f in features:
+                f["description"] = desc_map.get(f["issue_key"])
+        except Exception:
+            pass  # extras_json column absent in older DBs — leave description as None
+
+        # Enrich with open blockers
+        blockers = _open_blockers_for_issues(conn, keys)
+        for f in features:
+            bl = blockers.get(f["issue_key"], [])
+            if bl:
+                b = bl[0]
+                f["blocker_warning"] = f"Blocked by {b['key']} — {b['summary']}"
+
+    return features
 
 
 def _critical_open_issues(conn: sqlite3.Connection, releases: list[str], limit: int = 12) -> list[dict]:
@@ -533,7 +562,34 @@ def _critical_open_issues(conn: sqlite3.Connection, releases: list[str], limit: 
         """, [*releases, limit]).fetchall()
     except Exception:
         return []
-    return [dict(r) for r in rows]
+    items = [
+        {**dict(r), "description": None, "blocks_count": 0}
+        for r in rows
+    ]
+
+    keys = [i["issue_key"] for i in items]
+    if keys:
+        kp = ",".join("?" * len(keys))
+
+        # Description from extras_json
+        try:
+            desc_rows = conn.execute(
+                f"SELECT issue_key, json_extract(extras_json, '$.description') FROM issue_current"
+                f" WHERE issue_key IN ({kp}) AND client='SW' AND account='BIOS'",
+                keys,
+            ).fetchall()
+            desc_map = {r[0]: (r[1] or "")[:300] or None for r in desc_rows}
+            for i in items:
+                i["description"] = desc_map.get(i["issue_key"])
+        except Exception:
+            pass  # extras_json column absent in older DBs — leave description as None
+
+        # Downstream blocks count
+        blocked = _downstream_blocked_by_issues(conn, keys)
+        for i in items:
+            i["blocks_count"] = blocked.get(i["issue_key"], 0)
+
+    return items
 
 
 # ── Task-3 enrichment helpers ──────────────────────────────────────────────────

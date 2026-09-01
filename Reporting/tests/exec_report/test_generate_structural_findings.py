@@ -183,3 +183,165 @@ def test_delta_signals_bad_json_returns_empty():
         result, verdict = _delta_signals(Path(d))
     assert result == {}
     assert verdict is None
+
+
+# ── Task-4: _near_done_features and _critical_open_issues enrichment ───────────
+
+def _make_enriched_conn():
+    """In-memory DB with all columns needed for _near_done_features / _critical_open_issues."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT, client TEXT, account TEXT,
+            summary TEXT, status TEXT, priority TEXT,
+            assignee TEXT, extras_json TEXT,
+            updated_at TEXT, last_seen_batch_id INTEGER
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, client TEXT, account TEXT,
+            fix_version_name TEXT, issue_type TEXT, status TEXT,
+            is_active INTEGER
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT
+        );
+        CREATE TABLE issue_link (
+            link_id INTEGER PRIMARY KEY,
+            client TEXT, account TEXT, batch_id INTEGER,
+            issue_key TEXT, link_direction TEXT, link_type TEXT,
+            target_value TEXT, source_column TEXT,
+            target_issue_key_hint TEXT, target_issue_id_hint TEXT
+        );
+    """)
+    return conn
+
+
+def test_near_done_features_includes_blocker_warning():
+    """_near_done_features returns blocker_warning and description fields."""
+    from generate_structural_findings import _near_done_features
+    conn = _make_enriched_conn()
+    # Empty DB — must return empty list without error
+    result = _near_done_features(conn, ["November 2026"])
+    assert isinstance(result, list)
+    assert result == []
+
+
+def test_near_done_features_field_presence_with_data():
+    """Each item from _near_done_features must carry blocker_warning and description."""
+    from generate_structural_findings import _near_done_features
+    conn = _make_enriched_conn()
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'FV-NOV')")
+    conn.execute(
+        "INSERT INTO issue_fix_version VALUES ('BDEV-010','SW','BIOS','FV-NOV','Feature','UAT Testing',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-010','SW','BIOS','Login feature','UAT Testing','High',"
+        "'Alice', '{\"description\": \"Allows SSO login\"}', '2026-08-01', 1)"
+    )
+    # Blocker: BDEV-999 blocks BDEV-010 (inward, open)
+    conn.execute(
+        "INSERT INTO issue_link VALUES (1,'SW','BIOS',1,'BDEV-010','inward','Blocks','BDEV-999','x','BDEV-999',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-999','SW','BIOS','Infra blocker','In Progress','High',"
+        "NULL, NULL, '2026-07-01', 1)"
+    )
+    conn.commit()
+
+    result = _near_done_features(conn, ["November 2026"])
+    assert len(result) == 1
+    item = result[0]
+    assert "blocker_warning" in item
+    assert "description" in item
+    assert item["blocker_warning"] is not None
+    assert "BDEV-999" in item["blocker_warning"]
+    assert item["description"] == "Allows SSO login"
+
+
+def test_near_done_features_no_blocker_gives_none_warning():
+    """Items with no open blocker must have blocker_warning = None."""
+    from generate_structural_findings import _near_done_features
+    conn = _make_enriched_conn()
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'FV-NOV')")
+    conn.execute(
+        "INSERT INTO issue_fix_version VALUES ('BDEV-020','SW','BIOS','FV-NOV','Feature','SIT Testing',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-020','SW','BIOS','SIT feature','SIT Testing','Medium',"
+        "'Bob', NULL, '2026-08-01', 1)"
+    )
+    conn.commit()
+
+    result = _near_done_features(conn, ["November 2026"])
+    assert len(result) == 1
+    assert result[0]["blocker_warning"] is None
+    assert result[0]["description"] is None
+
+
+def test_critical_open_issues_includes_blocks_count():
+    """_critical_open_issues returns blocks_count and description fields."""
+    from generate_structural_findings import _critical_open_issues
+    conn = _make_enriched_conn()
+    # Empty DB — must return empty list without error
+    result = _critical_open_issues(conn, ["November 2026"])
+    assert isinstance(result, list)
+    assert result == []
+
+
+def test_critical_open_issues_field_presence_with_data():
+    """Each item from _critical_open_issues must carry blocks_count and description."""
+    from generate_structural_findings import _critical_open_issues
+    conn = _make_enriched_conn()
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'FV-NOV')")
+    conn.execute(
+        "INSERT INTO issue_fix_version VALUES ('BDEV-100','SW','BIOS','FV-NOV','Defect','In Progress',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-100','SW','BIOS','Critical defect','In Progress','Critical',"
+        "'Carol', '{\"description\": \"Crash on login\"}', '2026-08-01', 1)"
+    )
+    # BDEV-100 blocks BDEV-200 (open) and BDEV-201 (open)
+    conn.execute(
+        "INSERT INTO issue_link VALUES (10,'SW','BIOS',1,'BDEV-100','outward','Blocks','BDEV-200','x','BDEV-200',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_link VALUES (11,'SW','BIOS',1,'BDEV-100','outward','Blocks','BDEV-201','x','BDEV-201',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-200','SW','BIOS','Downstream A','In Progress','Low',"
+        "NULL, NULL, '2026-07-01', 1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-201','SW','BIOS','Downstream B','In Progress','Low',"
+        "NULL, NULL, '2026-07-01', 1)"
+    )
+    conn.commit()
+
+    result = _critical_open_issues(conn, ["November 2026"])
+    assert len(result) == 1
+    item = result[0]
+    assert "blocks_count" in item
+    assert "description" in item
+    assert item["blocks_count"] == 2
+    assert item["description"] == "Crash on login"
+
+
+def test_critical_open_issues_no_downstream_gives_zero():
+    """Items with no downstream blocks must have blocks_count = 0."""
+    from generate_structural_findings import _critical_open_issues
+    conn = _make_enriched_conn()
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'FV-NOV')")
+    conn.execute(
+        "INSERT INTO issue_fix_version VALUES ('BDEV-110','SW','BIOS','FV-NOV','Bug','Open',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-110','SW','BIOS','Isolated bug','Open','Highest',"
+        "'Dave', NULL, '2026-08-01', 1)"
+    )
+    conn.commit()
+
+    result = _critical_open_issues(conn, ["November 2026"])
+    assert len(result) == 1
+    assert result[0]["blocks_count"] == 0
+    assert result[0]["description"] is None
