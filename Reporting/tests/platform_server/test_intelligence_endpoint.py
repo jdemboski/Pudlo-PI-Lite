@@ -576,7 +576,7 @@ def _make_root_with_raid_db() -> Path:
             ipp_release TEXT, jira_fix_version TEXT,
             client TEXT, account TEXT
         );
-        CREATE TABLE hygiene_finding (
+        CREATE TABLE raid_hygiene_finding (
             issue_key TEXT, client TEXT, account TEXT,
             pov_text TEXT
         );
@@ -594,7 +594,7 @@ def _make_root_with_raid_db() -> Path:
             ('BIOS-203','RAID - Risk','Nov2026','SW','BIOS');
         INSERT INTO release_mapping VALUES
             ('November 2026','Nov2026','SW','BIOS');
-        INSERT INTO hygiene_finding VALUES
+        INSERT INTO raid_hygiene_finding VALUES
             ('BIOS-200','SW','BIOS','Training scope gap creates delivery risk for Q4.');
     """)
     conn.close()
