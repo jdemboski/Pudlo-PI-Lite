@@ -6951,6 +6951,24 @@ function renderRaidHygiene() {
     ${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;" style="font-size:11px;color:var(--text-m)">Clear</a>` : ''}
   </div>`;
 
+  // ── Filtered + searched + sorted findings ──
+  const q   = (raidHygiene.searchQuery || '').toLowerCase().trim();
+  const col = raidHygiene.col;
+  let filtered = all.filter(f =>
+    (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
+    (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
+    (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
+    (!q || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
+              .some(v => (v||'').toLowerCase().includes(q))) &&
+    (!col.issue_key    || (f.issue_key    ||'').toLowerCase().includes(col.issue_key.toLowerCase())) &&
+    (!col.issue_type   || (f.issue_type   ||'').toLowerCase().includes(col.issue_type.toLowerCase())) &&
+    (!col.product_line || (f.product_line ||'').toLowerCase().includes(col.product_line.toLowerCase())) &&
+    (!col.assignee     || (f.assignee     ||'').toLowerCase().includes(col.assignee.toLowerCase())) &&
+    (!col.reporter     || (f.reporter     ||'').toLowerCase().includes(col.reporter.toLowerCase())) &&
+    (!col.queue        || f.queue === col.queue) &&
+    (!col.status       || (f.status       ||'').toLowerCase().includes(col.status.toLowerCase()))
+  );
+
   // ── Dynamic KPI strip (collapsible, reflects current filtered set) ──
   {
     const anyActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
@@ -7030,24 +7048,6 @@ function renderRaidHygiene() {
   html += `<div class="tab-bar" style="margin-bottom:16px">
     ${tabs.map(t => `<button class="tab-btn${raidHygiene.tab===t.id?' active':''}" onclick="raidHygieneTab('${t.id}')">${t.label}</button>`).join('')}
   </div>`;
-
-  // ── Filtered + searched + sorted findings ──
-  const q   = (raidHygiene.searchQuery || '').toLowerCase().trim();
-  const col = raidHygiene.col;
-  let filtered = all.filter(f =>
-    (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
-    (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
-    (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
-    (!q || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
-              .some(v => (v||'').toLowerCase().includes(q))) &&
-    (!col.issue_key    || (f.issue_key    ||'').toLowerCase().includes(col.issue_key.toLowerCase())) &&
-    (!col.issue_type   || (f.issue_type   ||'').toLowerCase().includes(col.issue_type.toLowerCase())) &&
-    (!col.product_line || (f.product_line ||'').toLowerCase().includes(col.product_line.toLowerCase())) &&
-    (!col.assignee     || (f.assignee     ||'').toLowerCase().includes(col.assignee.toLowerCase())) &&
-    (!col.reporter     || (f.reporter     ||'').toLowerCase().includes(col.reporter.toLowerCase())) &&
-    (!col.queue        || f.queue === col.queue) &&
-    (!col.status       || (f.status       ||'').toLowerCase().includes(col.status.toLowerCase()))
-  );
 
   // Apply column sort
   if (raidHygiene.sortBy) {
