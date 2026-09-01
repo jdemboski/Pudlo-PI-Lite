@@ -440,3 +440,119 @@ def test_synthesis_returns_none_on_two_failures():
     with patch("generate_structural_findings.ai_call", return_value=_make_ai_result("{bad json}")):
         result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
     assert result is None
+
+
+# ── Task-6: main() integration (dry-run smoke) ────────────────────────────────
+
+def _make_full_conn():
+    """In-memory SQLite DB with every table generate() queries (all required ones).
+    Optional tables (cs_jira_release_pressure, cross_source_qualification_latest)
+    are included so try/except guards in the script return empty rather than raising.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, client TEXT, account TEXT,
+            fix_version_name TEXT, issue_type TEXT, status TEXT,
+            is_active INTEGER
+        );
+        CREATE TABLE issue_current (
+            issue_key TEXT, client TEXT, account TEXT,
+            summary TEXT, status TEXT, priority TEXT,
+            assignee TEXT, extras_json TEXT,
+            updated_at TEXT, last_seen_batch_id INTEGER
+        );
+        CREATE TABLE ss_ipp_row_current (
+            id INTEGER PRIMARY KEY,
+            ipp_release TEXT, row_label TEXT,
+            row_type TEXT, planned_finish TEXT,
+            flags TEXT, activity_owner TEXT,
+            release TEXT
+        );
+        CREATE TABLE issue_link (
+            link_id INTEGER PRIMARY KEY,
+            client TEXT, account TEXT, batch_id INTEGER,
+            issue_key TEXT, link_direction TEXT, link_type TEXT,
+            target_value TEXT, source_column TEXT,
+            target_issue_key_hint TEXT, target_issue_id_hint TEXT
+        );
+        CREATE TABLE cs_jira_release_pressure (
+            ipp_release TEXT, client TEXT, account TEXT, run_ts TEXT,
+            features_total INTEGER, features_done INTEGER,
+            features_done_pct REAL, features_late_stage INTEGER,
+            bugs_critical_open INTEGER, cr_open INTEGER, raid_escalated INTEGER
+        );
+        CREATE TABLE cross_source_qualification_latest (
+            ipp_release TEXT, client TEXT, account TEXT,
+            signal TEXT, ipp_completion_pct REAL,
+            jira_done_pct REAL, delta_pct REAL, ipp_at_risk INTEGER
+        );
+    """)
+    return conn
+
+def test_main_dry_run_does_not_raise():
+    """main() with --dry-run must exit 0 without touching real files."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        with patch("generate_structural_findings.ai_call",
+                   return_value=_make_ai_result(json.dumps(VALID_SYNTHESIS))), \
+             patch("generate_structural_findings._db_conn", return_value=_make_full_conn()), \
+             patch("generate_structural_findings.Path.write_text"):
+            from generate_structural_findings import main
+            rc = main(["--root", str(root), "--dry-run"])
+    assert rc == 0
+
+
+def test_main_dry_run_output_has_new_fields(capsys):
+    """dry-run output must contain synthesis fields and NOT contain legacy fields."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        with patch("generate_structural_findings.ai_call",
+                   return_value=_make_ai_result(json.dumps(VALID_SYNTHESIS))), \
+             patch("generate_structural_findings._db_conn", return_value=_make_full_conn()), \
+             patch("generate_structural_findings.Path.write_text"):
+            from generate_structural_findings import main
+            rc = main(["--root", str(root), "--dry-run"])
+    assert rc == 0
+    captured = capsys.readouterr().out
+    # dry-run prints the JSON blob (indented) after a single log line
+    lines = captured.split("\n")
+    non_log = [l for l in lines if not l.startswith("[generate_structural_findings]")]
+    out = json.loads("\n".join(non_log))
+    assert "kpi_signals" in out
+    assert "key_things_to_know" in out
+    assert "feature_highlights" in out
+    assert "critical_item_context" in out
+    assert "delivery_insights" not in out
+    assert "kpi_context" not in out
+
+
+def test_main_dry_run_synthesis_failure_degrades_gracefully():
+    """When synthesis fails, main() must still exit 0 with fallback fields."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        with patch("generate_structural_findings.ai_call",
+                   return_value=_make_ai_result("{bad json}")), \
+             patch("generate_structural_findings._db_conn", return_value=_make_full_conn()), \
+             patch("generate_structural_findings.Path.write_text"):
+            from generate_structural_findings import main
+            rc = main(["--root", str(root), "--dry-run"])
+    assert rc == 0
+
+
+def test_generate_output_has_no_kpi_context():
+    """generate() must not include kpi_context in its return value."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        with patch("generate_structural_findings.ai_call",
+                   return_value=_make_ai_result(json.dumps(VALID_SYNTHESIS))), \
+             patch("generate_structural_findings._db_conn", return_value=_make_full_conn()):
+            from generate_structural_findings import generate
+            result = generate(root)
+    assert "kpi_context" not in result
+    assert "delivery_insights" not in result
+    assert "kpi_signals" in result

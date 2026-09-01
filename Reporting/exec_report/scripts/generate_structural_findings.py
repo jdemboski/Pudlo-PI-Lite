@@ -1074,15 +1074,66 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     qual_data = _qual_signals(conn, NEAR_TERM_RELEASES)
     near_done = _near_done_features(conn, NEAR_TERM_RELEASES)
     critical_items = _critical_open_issues(conn, NEAR_TERM_RELEASES)
+    milestone_gates = _upcoming_milestone_gates(conn)
 
     conn.close()
 
-    # AI generation — runs after conn is closed; each fails gracefully to None
-    delivery_insights = generate_delivery_insights(
-        funnel, pressure_data, qual_data, near_done, critical_items, payload
-    )
-    ktk_ai = generate_ktk_insights(
-        funnel, top_assignees, pressure_data, qual_data, delivery_insights
+    # ── Build release_picture and owner_concentration for synthesis ───────────
+    release_picture = []
+    for rel in NEAR_TERM_RELEASES:
+        f = funnel.get(rel, {})
+        p = pressure_data.get(rel, {})
+        q = qual_data.get(rel, {})
+        total = f.get("total") or 0
+        if not total:
+            continue
+        done_pct = p.get("features_done_pct")
+        if done_pct is None:
+            done_pct = round(f.get("done", 0) / total * 100) if total else 0
+        release_picture.append({
+            "release": rel,
+            "features_done_pct": done_pct,
+            "features_near_done_uat_sit": f.get("sit", 0) + f.get("uat", 0),
+            "features_total": total,
+            "stage_distribution": {
+                "backlog": f.get("backlog", 0), "in_progress": f.get("in_progress", 0),
+                "sit": f.get("sit", 0), "uat": f.get("uat", 0), "done": f.get("done", 0),
+            },
+            "plan_vs_delivery_signal": q.get("signal", "unknown"),
+            "plan_completion_pct": q.get("ipp_completion_pct"),
+            "milestones_at_risk": q.get("ipp_at_risk"),
+            "critical_bugs_open": p.get("bugs_critical_open") or 0,
+            "change_requests_open": p.get("cr_open") or 0,
+        })
+
+    owner_concentration = []
+    for rel, assignees in top_assignees.items():
+        if not assignees:
+            continue
+        f = funnel.get(rel, {})
+        total = f.get("total") or 0
+        if not total:
+            continue
+        top_name, top_n = assignees[0]
+        owner_concentration.append({
+            "release": rel, "person": top_name,
+            "features_in_uat_sit": top_n, "release_total_features": total,
+            "share_pct": round(top_n / total * 100),
+        })
+
+    # ── AI synthesis (replaces generate_ktk_insights + generate_delivery_insights) ──
+    payload_dir = root / _PAYLOAD_DIR
+    prev_kpi_by_label, previous_verdict = _delta_signals(payload_dir)
+
+    synthesis = generate_intelligence_synthesis(
+        findings=findings,
+        release_picture=release_picture,
+        owner_concentration=owner_concentration,
+        near_done_features=near_done,
+        critical_open_items=critical_items,
+        milestone_gates=milestone_gates,
+        prev_kpi_by_label=prev_kpi_by_label,
+        previous_verdict=previous_verdict,
     )
 
     # Merge in any manually-curated findings (discovered patterns a script
@@ -1104,17 +1155,10 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
     ranked = sorted(all_findings, key=lambda f: sev_rank.get(f.get("severity"), 3))
 
-    if ktk_ai:
-        key_things_to_know = ktk_ai
+    if synthesis:
+        key_things_to_know = synthesis.get("key_things_to_know", [])
     else:
-        key_things_to_know = [
-            {
-                "severity": f.get("severity", "INFO").lower(),
-                "text": f.get("title", ""),
-                "related_finding": f.get("id"),
-            }
-            for f in ranked[:6]
-        ]
+        key_things_to_know = _ktk_fallback(all_findings)
 
     recommended_actions = []
     for i, f in enumerate(ranked):
@@ -1135,20 +1179,6 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     verdict_scope_releases = critical_releases or warning_releases
     overall_verdict = "AT RISK" if critical_releases else ("WATCH" if warning_releases else "ON TRACK")
     overall_color = "red" if overall_verdict == "AT RISK" else ("amber" if overall_verdict == "WATCH" else "green")
-
-    esc_finding = next((f for f in all_findings if f.get("category") == "unowned-escalations"), None)
-    dec_finding = next((f for f in all_findings if f.get("category") == "stale-decisions"), None)
-    nov_funnel = funnel.get("November 2026")
-    nov_uat_pct = None
-    if nov_funnel and nov_funnel["total"]:
-        nov_uat_pct = round(nov_funnel["uat"] / nov_funnel["total"] * 100)
-
-    kpi_context = {
-        "escalations": esc_finding["metric"] if esc_finding else "No unowned board-level escalations detected",
-        "decisions": dec_finding["metric"] if dec_finding else "No decisions open 90+ days",
-        "integrity_gaps": "Releases with planning/delivery discrepancy — see Delivery Overview",
-        "nov_uat_load": f"{nov_uat_pct}% of November features awaiting test sign-off" if nov_uat_pct is not None else "No November UAT data",
-    }
 
     n_critical = sum(1 for f in all_findings if f.get("severity") == "CRITICAL")
     n_warning = sum(1 for f in all_findings if f.get("severity") == "WARNING")
@@ -1171,22 +1201,45 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         "overall_verdict": overall_verdict,
         "overall_color": overall_color,
         "verdict_scope": ", ".join(verdict_scope_releases) if verdict_scope_releases else None,
-        "kpi_context": kpi_context,
         "key_things_to_know": key_things_to_know,
         "key_findings": all_findings,
         "recommended_actions": recommended_actions,
         "release_narratives": release_narratives,
     }
-    if delivery_insights is not None:
-        result["delivery_insights"] = delivery_insights
+
+    # ── Merge synthesis fields ──────────────────────────────────────────────
+    if synthesis:
+        result["executive_brief"] = synthesis.get("executive_brief")
+        result["headline"] = synthesis.get("headline") or result.get("headline")
+        result["kpi_signals"] = synthesis.get("kpi_signals", [])
+        result["key_things_to_know"] = synthesis.get("key_things_to_know", [])
+        result["momentum_by_release"] = synthesis.get("momentum_by_release", {})
+        result["feature_highlights"] = synthesis.get("feature_highlights", [])
+        result["critical_item_context"] = synthesis.get("critical_item_context", [])
+    else:
+        # Deterministic fallback for all synthesis fields
+        result["kpi_signals"] = []  # frontend handles empty → falls back to fixed tiles
+        result["feature_highlights"] = [
+            {**f, "business_outcome": None, "blocker_warning": f.get("blocker_warning")}
+            for f in near_done
+        ]
+        result["critical_item_context"] = [
+            {**c, "business_exposure": None}
+            for c in critical_items
+        ]
+
+    # Remove legacy fields no longer written
+    result.pop("delivery_insights", None)
+    result.pop("kpi_context", None)
+
     return result
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=".")
     ap.add_argument("--dry-run", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     root = _find_root(args.root)
 
     try:
@@ -1221,16 +1274,28 @@ def main() -> int:
 
     # Apply manual overrides LAST so hand-crafted values always win over auto.
     # Edit exec_report/outputs/payloads/intelligence_manual_overrides.json to
-    # set headline, kpi_context, verdict_scope, or key_things_to_know without
+    # set executive_brief, headline, verdict_scope, or key_things_to_know without
     # fear of the pipeline wiping them.  Commit that file — never commit
     # intelligence_latest.json directly.
+    # Note: kpi_context in overrides is intentionally ignored (replaced by kpi_signals).
     overrides_path = root / _PAYLOAD_DIR / "intelligence_manual_overrides.json"
     if overrides_path.exists():
         try:
             overrides = json.loads(overrides_path.read_text(encoding="utf-8"))
             if overrides:
-                existing.update(overrides)
-                print(f"[generate_structural_findings] Applied {len(overrides)} manual override field(s) from intelligence_manual_overrides.json")
+                applied = 0
+                if overrides.get("executive_brief"):
+                    existing["executive_brief"] = overrides["executive_brief"]
+                    applied += 1
+                if overrides.get("headline"):
+                    existing["headline"] = overrides["headline"]
+                    applied += 1
+                if overrides.get("key_things_to_know"):
+                    existing["key_things_to_know"] = overrides["key_things_to_know"]
+                    applied += 1
+                # kpi_context from overrides intentionally ignored (replaced by kpi_signals)
+                if applied:
+                    print(f"[generate_structural_findings] Applied {applied} manual override field(s) from intelligence_manual_overrides.json")
         except Exception as exc:
             print(f"[generate_structural_findings] WARNING: could not read intelligence_manual_overrides.json: {exc}")
 
