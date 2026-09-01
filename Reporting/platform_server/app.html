@@ -448,6 +448,14 @@ a { color: var(--accent); }
 .rd-issue-status { flex-shrink:0; }
 .rd-view-all { font-size:12px; color:var(--accent); background:none; border:none; cursor:pointer; padding:8px 0 0; display:block; }
 .rd-view-all:hover { text-decoration:underline; }
+/* Zone 6: Go/No-Go */
+.rd-gng-list { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px; }
+.rd-gng-item { display:flex; align-items:flex-start; gap:10px; font-size:13px; }
+.rd-gng-badge { font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; flex-shrink:0; margin-top:1px; }
+.rd-gng-badge.pass { background:var(--green-bg); color:var(--green); border:1px solid var(--green-border); }
+.rd-gng-badge.fail { background:var(--red-bg);   color:var(--red);   border:1px solid var(--red-border); }
+.rd-gng-label { color:var(--text); line-height:1.4; }
+.rd-gng-sub { font-size:11px; color:var(--text-m); margin-top:2px; }
 /* ── Zone 1: Since Yesterday ─────────────────────────────────────────── */
 .rel-yesterday { margin-bottom: 16px; }
 .rel-yday-hdr { font-size: 8px; font-weight: 800; text-transform: uppercase;
@@ -4886,6 +4894,8 @@ function showReleaseDetail(name, href) {
   const daysEl   = daysLeft !== null && daysLeft >= 0
     ? `<span class="rd-days">${daysLeft}d to go-live</span>` : '';
 
+  const showGoNoGo = daysLeft !== null && daysLeft <= 30;
+
   // Open report link (only if href exists)
   const openLinkEl = resolvedHref && resolvedHref !== 'null' && resolvedHref !== 'undefined'
     ? `<a class="rd-open-link" href="${esc(resolvedHref)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open full report ↗</a>`
@@ -4925,6 +4935,7 @@ function showReleaseDetail(name, href) {
           <div class="skeleton" style="height:40px"></div>
         </div>
       </div>
+      ${showGoNoGo ? '<div id="rd-zone-gng-placeholder"></div>' : ''}
     </div>`;
 
   // Async: fetch intelligence for this release (Zone 2)
@@ -4934,6 +4945,10 @@ function showReleaseDetail(name, href) {
   _renderDetailHealth(name);
   _renderDetailEscalations(name);
   _renderDetailIssues(name);
+  if (showGoNoGo) {
+    const ph = document.getElementById('rd-zone-gng-placeholder');
+    if (ph) ph.outerHTML = _renderDetailGoNoGo(name);
+  }
 }
 
 async function _fetchDetailActions(name) {
@@ -5120,6 +5135,70 @@ async function _renderDetailIssues(name) {
   } catch(e) {
     body.innerHTML = '<div style="color:var(--text-m);font-size:12px">Issues unavailable.</div>';
   }
+}
+
+function _renderDetailGoNoGo(name) {
+  const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
+    july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
+  const relLower = (name || '').toLowerCase();
+  let relAbbr = relLower;
+  for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
+  function matchesRelease(text) {
+    const t = (text || '').toLowerCase().replace(/\*\*/g, '');
+    return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
+  }
+
+  const openEscs = (state.escalations || []).filter(e =>
+    matchesRelease(e.brief_situation) || matchesRelease(e.summary) || matchesRelease(e.brief_action_required)
+  );
+  const openDecisions = (state.decisions || []).filter(d =>
+    matchesRelease(d.summary || '') || matchesRelease(d.description || '')
+  );
+  const apiRel  = (state.releaseHrefs || []).find(x => x.release === name) || {};
+  const qualRel = (state.qual || []).find(r => r.ipp_release === name) || {};
+  const pct     = Math.round(apiRel.completion_pct ?? qualRel.ipp_completion_pct ?? 0);
+  const sig     = qualRel.signal || 'no_match';
+
+  const checks = [
+    {
+      label: 'Escalations resolved',
+      pass: openEscs.length === 0,
+      sub: openEscs.length === 0 ? 'No open escalations' : `${openEscs.length} open escalation${openEscs.length > 1 ? 's' : ''} need resolution`
+    },
+    {
+      label: 'Open decisions closed',
+      pass: openDecisions.length === 0,
+      sub: openDecisions.length === 0 ? 'No open decisions' : `${openDecisions.length} decision${openDecisions.length > 1 ? 's' : ''} pending`
+    },
+    {
+      label: 'Completion on track',
+      pass: pct >= 85,
+      sub: pct >= 85 ? `${pct}% complete — within target range` : `${pct}% complete — below 85% threshold`
+    },
+    {
+      label: 'Data quality clean',
+      pass: sig !== 'significant_gap',
+      sub: sig !== 'significant_gap' ? 'No data quality flags' : 'Planning and delivery data misaligned'
+    }
+  ];
+
+  const passCount = checks.filter(c => c.pass).length;
+  const allPass   = passCount === checks.length;
+
+  return `<div class="rd-zone" id="rd-zone-gng">
+    <div class="rd-zone-hdr">Go / No-Go Readiness — ${allPass ? '✓ Ready' : passCount + '/' + checks.length + ' checks passing'}</div>
+    <div class="rd-zone-body">
+      <ul class="rd-gng-list">
+        ${checks.map(c => `<li class="rd-gng-item">
+          <span class="rd-gng-badge ${c.pass ? 'pass' : 'fail'}">${c.pass ? 'PASS' : 'FAIL'}</span>
+          <div>
+            <div class="rd-gng-label">${c.label}</div>
+            <div class="rd-gng-sub">${c.sub}</div>
+          </div>
+        </li>`).join('')}
+      </ul>
+    </div>
+  </div>`;
 }
 
 function navToRelease(btn) {
