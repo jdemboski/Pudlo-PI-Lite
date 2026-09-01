@@ -1,0 +1,185 @@
+import json
+import sqlite3
+import tempfile
+from pathlib import Path
+
+import pytest
+
+# Add script dir to path so we can import the module
+import sys
+sys.path.insert(0, str(Path(__file__).parent.parent.parent / "exec_report/scripts"))
+
+
+def _make_conn():
+    """In-memory SQLite DB with the tables we need."""
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE issue_link (
+            link_id INTEGER PRIMARY KEY,
+            client TEXT, account TEXT, batch_id INTEGER,
+            issue_key TEXT, link_direction TEXT, link_type TEXT,
+            target_value TEXT, source_column TEXT,
+            target_issue_key_hint TEXT, target_issue_id_hint TEXT
+        );
+        CREATE TABLE issue_current (
+            issue_key TEXT, client TEXT, account TEXT,
+            summary TEXT, status TEXT, last_seen_batch_id INTEGER
+        );
+        CREATE TABLE ss_ipp_row_current (
+            id INTEGER PRIMARY KEY,
+            ipp_release TEXT, row_label TEXT,
+            row_type TEXT, planned_finish TEXT
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT
+        );
+    """)
+    return conn
+
+
+def _seed_blocker_data(conn):
+    """BDEV-001 is blocked by BDEV-999 (open). BDEV-002 is not blocked."""
+    conn.execute(
+        "INSERT INTO issue_link VALUES (1,'SW','BIOS',1,'BDEV-001','inward','Blocks','BDEV-999','x','BDEV-999',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-999','SW','BIOS','Open blocker','In Progress',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-001','SW','BIOS','Feature A','UAT Testing',1)"
+    )
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-002','SW','BIOS','Feature B','UAT Testing',1)"
+    )
+    conn.commit()
+
+
+def _seed_downstream_data(conn):
+    """BDEV-100 blocks BDEV-200 and BDEV-201 (both open). BDEV-300 blocks BDEV-400 (closed)."""
+    conn.execute(
+        "INSERT INTO issue_link VALUES (2,'SW','BIOS',1,'BDEV-100','outward','Blocks','BDEV-200','x','BDEV-200',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_link VALUES (3,'SW','BIOS',1,'BDEV-100','outward','Blocks','BDEV-201','x','BDEV-201',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO issue_link VALUES (4,'SW','BIOS',1,'BDEV-300','outward','Blocks','BDEV-400','x','BDEV-400',NULL)"
+    )
+    conn.execute("INSERT INTO issue_current VALUES ('BDEV-200','SW','BIOS','Blocked A','In Progress',1)")
+    conn.execute("INSERT INTO issue_current VALUES ('BDEV-201','SW','BIOS','Blocked B','In Progress',1)")
+    conn.execute("INSERT INTO issue_current VALUES ('BDEV-400','SW','BIOS','Blocked C','Done',1)")
+    conn.commit()
+
+
+def _seed_milestone_data(conn):
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026','FV-NOV')")
+    conn.execute(
+        "INSERT INTO ss_ipp_row_current VALUES (1,'November 2026','UAT Entry Gate','milestone','2099-12-31')"
+    )
+    conn.commit()
+
+
+# ── _open_blockers_for_issues ──────────────────────────────────────────────
+
+def test_open_blockers_returns_open_blockers():
+    from generate_structural_findings import _open_blockers_for_issues
+    conn = _make_conn()
+    _seed_blocker_data(conn)
+    result = _open_blockers_for_issues(conn, ["BDEV-001", "BDEV-002"])
+    assert "BDEV-001" in result
+    assert result["BDEV-001"][0]["key"] == "BDEV-999"
+    assert "BDEV-002" not in result  # no blockers
+
+
+def test_open_blockers_empty_input():
+    from generate_structural_findings import _open_blockers_for_issues
+    conn = _make_conn()
+    assert _open_blockers_for_issues(conn, []) == {}
+
+
+def test_open_blockers_excludes_resolved():
+    from generate_structural_findings import _open_blockers_for_issues
+    conn = _make_conn()
+    conn.execute(
+        "INSERT INTO issue_link VALUES (5,'SW','BIOS',1,'BDEV-003','inward','Blocks','BDEV-998','x','BDEV-998',NULL)"
+    )
+    conn.execute("INSERT INTO issue_current VALUES ('BDEV-998','SW','BIOS','Done blocker','Done',1)")
+    conn.commit()
+    result = _open_blockers_for_issues(conn, ["BDEV-003"])
+    assert "BDEV-003" not in result  # blocker is done, not returned
+
+
+# ── _downstream_blocked_by_issues ─────────────────────────────────────────
+
+def test_downstream_count_open_only():
+    from generate_structural_findings import _downstream_blocked_by_issues
+    conn = _make_conn()
+    _seed_downstream_data(conn)
+    result = _downstream_blocked_by_issues(conn, ["BDEV-100", "BDEV-300"])
+    assert result["BDEV-100"] == 2   # two open downstream
+    assert "BDEV-300" not in result  # only blocked Done item, not counted
+
+
+def test_downstream_empty_input():
+    from generate_structural_findings import _downstream_blocked_by_issues
+    conn = _make_conn()
+    assert _downstream_blocked_by_issues(conn, []) == {}
+
+
+# ── _upcoming_milestone_gates ──────────────────────────────────────────────
+
+def test_upcoming_milestone_gates_returns_future_milestones():
+    from generate_structural_findings import _upcoming_milestone_gates
+    conn = _make_conn()
+    _seed_milestone_data(conn)
+    result = _upcoming_milestone_gates(conn)
+    assert len(result) == 1
+    assert result[0]["release"] == "November 2026"
+    assert result[0]["milestone_name"] == "UAT Entry Gate"
+    assert result[0]["days_until"] > 0
+
+
+def test_upcoming_milestone_gates_missing_row_type_column():
+    """Must not raise if ss_ipp_row_current lacks row_type column."""
+    from generate_structural_findings import _upcoming_milestone_gates
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE ss_ipp_row_current (id INTEGER, ipp_release TEXT, row_label TEXT, planned_finish TEXT)")
+    conn.execute("CREATE TABLE release_mapping (ipp_release TEXT, jira_fix_version TEXT)")
+    result = _upcoming_milestone_gates(conn)
+    assert result == []
+
+
+# ── _delta_signals ─────────────────────────────────────────────────────────
+
+def test_delta_signals_no_previous_file():
+    from generate_structural_findings import _delta_signals
+    with tempfile.TemporaryDirectory() as d:
+        result, verdict = _delta_signals(Path(d))
+    assert result == {}
+    assert verdict is None
+
+
+def test_delta_signals_reads_previous_verdict_and_signals():
+    from generate_structural_findings import _delta_signals
+    prev = {
+        "overall_verdict": "AT RISK",
+        "kpi_signals": [
+            {"label": "Nov UAT Concentration", "value": "35%"},
+            {"label": "Open Decisions", "value": "11"},
+        ],
+    }
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "intelligence_latest.json").write_text(json.dumps(prev))
+        result, verdict = _delta_signals(Path(d))
+    assert verdict == "AT RISK"
+    assert result["Nov UAT Concentration"] == "35%"
+    assert result["Open Decisions"] == "11"
+
+
+def test_delta_signals_bad_json_returns_empty():
+    from generate_structural_findings import _delta_signals
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "intelligence_latest.json").write_text("{bad json")
+        result, verdict = _delta_signals(Path(d))
+    assert result == {}
+    assert verdict is None

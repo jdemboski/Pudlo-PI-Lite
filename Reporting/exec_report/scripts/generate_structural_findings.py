@@ -536,6 +536,113 @@ def _critical_open_issues(conn: sqlite3.Connection, releases: list[str], limit: 
     return [dict(r) for r in rows]
 
 
+# ── Task-3 enrichment helpers ──────────────────────────────────────────────────
+
+_DONE_STATUSES = (
+    "Done", "Done / Change Implemented", "Closed", "Resolved", "Rejected"
+)
+
+
+def _open_blockers_for_issues(
+    conn: sqlite3.Connection, issue_keys: list
+) -> dict:
+    """Return {issue_key: [{key, summary, status}]} for open inward Blocks links."""
+    if not issue_keys:
+        return {}
+    kp = ",".join("?" * len(issue_keys))
+    dp = ",".join("?" * len(_DONE_STATUSES))
+    rows = conn.execute(
+        f"""
+        SELECT il.issue_key, il.target_issue_key_hint, ic.summary, ic.status
+        FROM issue_link il
+        JOIN issue_current ic
+          ON ic.issue_key = il.target_issue_key_hint
+         AND ic.client = il.client AND ic.account = il.account
+        WHERE il.issue_key IN ({kp})
+          AND il.link_type = 'Blocks'
+          AND il.link_direction = 'inward'
+          AND ic.status NOT IN ({dp})
+          AND il.client = 'SW' AND il.account = 'BIOS'
+        """,
+        list(issue_keys) + list(_DONE_STATUSES),
+    ).fetchall()
+    result: dict = {}
+    for ik, bk, bs, bst in rows:
+        result.setdefault(ik, []).append({"key": bk, "summary": bs, "status": bst})
+    return result
+
+
+def _downstream_blocked_by_issues(
+    conn: sqlite3.Connection, issue_keys: list
+) -> dict:
+    """Return {issue_key: count} of open outward Blocks links."""
+    if not issue_keys:
+        return {}
+    kp = ",".join("?" * len(issue_keys))
+    dp = ",".join("?" * len(_DONE_STATUSES))
+    rows = conn.execute(
+        f"""
+        SELECT il.issue_key, COUNT(*) AS cnt
+        FROM issue_link il
+        JOIN issue_current ic
+          ON ic.issue_key = il.target_issue_key_hint
+         AND ic.client = il.client AND ic.account = il.account
+        WHERE il.issue_key IN ({kp})
+          AND il.link_type = 'Blocks'
+          AND il.link_direction = 'outward'
+          AND ic.status NOT IN ({dp})
+          AND il.client = 'SW' AND il.account = 'BIOS'
+        GROUP BY il.issue_key
+        """,
+        list(issue_keys) + list(_DONE_STATUSES),
+    ).fetchall()
+    return {ik: cnt for ik, cnt in rows}
+
+
+def _upcoming_milestone_gates(conn: sqlite3.Connection) -> list:
+    """Return next 3 future milestones across near-term releases."""
+    kp = ",".join("?" * len(NEAR_TERM_RELEASES))
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT rm.ipp_release, sr.row_label, sr.planned_finish,
+                   CAST(julianday(sr.planned_finish) - julianday('now') AS INTEGER)
+            FROM ss_ipp_row_current sr
+            JOIN release_mapping rm ON rm.ipp_release = sr.ipp_release
+            WHERE sr.row_type = 'milestone'
+              AND sr.planned_finish >= date('now')
+              AND rm.ipp_release IN ({kp})
+            ORDER BY sr.planned_finish ASC
+            LIMIT 3
+            """,
+            NEAR_TERM_RELEASES,
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    return [
+        {"release": r, "milestone_name": m, "planned_date": d, "days_until": u}
+        for r, m, d, u in rows
+    ]
+
+
+def _delta_signals(payload_dir: Path) -> tuple:
+    """Return (prev_kpi_by_label, previous_verdict) from last intelligence_latest.json."""
+    path = payload_dir / "intelligence_latest.json"
+    if not path.exists():
+        return {}, None
+    try:
+        prev = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}, None
+    prev_signals = prev.get("kpi_signals", [])
+    by_label = {
+        s["label"]: s["value"]
+        for s in prev_signals
+        if "label" in s and "value" in s
+    }
+    return by_label, prev.get("overall_verdict")
+
+
 def generate_delivery_insights(
     funnel: dict,
     pressure: dict,
