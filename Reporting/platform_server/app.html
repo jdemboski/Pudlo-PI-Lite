@@ -822,6 +822,32 @@ a { color: var(--accent); }
 .ktk-clickable:hover { background: var(--surface-2); }
 .ktk-arrow { color: var(--text-m); font-size: 13px; flex-shrink: 0; align-self: center; }
 
+/* ── Intelligence Zone 1 ─────────────────────────────────── */
+.exec-brief-block { background:var(--surface); border:1px solid var(--border); border-radius:var(--pi-r-md,10px); padding:var(--sp-5,20px); margin-bottom:18px; }
+.exec-brief-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.exec-brief-text { font-size:14px; line-height:1.7; color:var(--text); }
+.copy-brief-btn { font-size:11px; padding:3px 10px; border:1px solid var(--border); border-radius:var(--r-sm,6px); background:var(--surface); cursor:pointer; color:var(--text-m); font-weight:600; transition:background var(--pi-duration-fast,120ms); }
+.copy-brief-btn:hover { background:var(--accent-dim); color:var(--accent); }
+.ktk-expand-link { font-size:12px; color:var(--accent); cursor:pointer; padding:8px 16px; display:block; }
+.ktk-expand-link:hover { text-decoration:underline; }
+.kpi-delta-chip { font-size:10px; font-weight:700; margin-left:4px; vertical-align:middle; }
+.ktk-highlight { background:var(--accent-dim) !important; transition:background 0.3s; }
+
+/* ── Intelligence Zone 2 ─────────────────────────────────── */
+.intel-zone-divider { display:flex; align-items:center; gap:12px; margin:24px 0 16px; }
+.intel-zone-divider::before,.intel-zone-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+.intel-zone-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); white-space:nowrap; }
+.release-status-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; margin-bottom:20px; }
+.release-status-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--pi-r-md,10px); padding:12px 14px; }
+.release-status-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.release-status-name { font-size:12px; font-weight:700; color:var(--text); }
+.release-status-summary { font-size:12px; color:var(--text-m); line-height:1.5; }
+.feat-outcome { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
+.feat-blocker-warning { font-size:11px; color:var(--amber,oklch(0.7 0.15 68)); background:oklch(0.97 0.02 68); padding:4px 8px; border-radius:var(--r-sm,6px); margin:4px 0; }
+.crit-exposure { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
+.crit-blocks-chip { font-size:11px; font-weight:700; margin-bottom:4px; }
+.finding-ktk-chip { font-size:10px; font-weight:700; padding:2px 6px; border-radius:var(--r-sm,6px); background:var(--accent-dim); color:var(--accent); cursor:pointer; white-space:nowrap; margin-right:6px; flex-shrink:0; }
+
 /* ── Finding preview rows (Overview tab) ──────────────────────────────────── */
 .finding-preview-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
 .finding-preview-row {
@@ -2371,6 +2397,103 @@ async function get(url) {
 }
 
 // ── Intelligence view ─────────────────────────────────────────────────────────
+function _kpiFallback(intel) {
+  const s = state.status || {};
+  const kc = intel.kpi_context || {};
+  const novFunnel = (state.funnel || []).find(r => r.release === 'November 2026');
+  const novUatPct = novFunnel && novFunnel.total
+    ? Math.round((novFunnel.uat / novFunnel.total) * 100) : null;
+  return [
+    { label:'Escalations to Board', value: String(s.escalations ?? '—'),
+      signal: s.escalations >= 3 ? 'red' : s.escalations >= 1 ? 'amber' : 'green',
+      context: kc.escalations || '', delta: null, related_finding: null },
+    { label:'Open Decisions', value: String(s.open_decisions ?? '—'),
+      signal: s.open_decisions >= 15 ? 'red' : s.open_decisions >= 5 ? 'amber' : 'green',
+      context: kc.decisions || '', delta: null, related_finding: null },
+    { label:'Delivery Alignment', value: String(s.sig_gaps ?? '—'),
+      signal: (s.sig_gaps || 0) >= 1 ? 'amber' : 'green',
+      context: kc.integrity_gaps || '', delta: null, related_finding: null },
+    { label:'November UAT Load', value: novUatPct !== null ? novUatPct + '%' : '—',
+      signal: novUatPct >= 50 ? 'amber' : 'green',
+      context: kc.nov_uat_load || '', delta: null, related_finding: null },
+  ];
+}
+
+function _renderKPISignals(intel) {
+  const sigs = (intel.kpi_signals && intel.kpi_signals.length === 4)
+    ? intel.kpi_signals : _kpiFallback(intel);
+  return '<div class="grid-4" style="margin-bottom:20px">' + sigs.map(sig => {
+    const bc = sig.signal === 'red' ? 'var(--red)' : sig.signal === 'green' ? 'var(--green)' : 'var(--amber)';
+    const dc = sig.signal === 'green' ? 'var(--green)' : 'var(--amber)';
+    const deltaHtml = sig.delta
+      ? `<span class="kpi-delta-chip" style="color:${dc}">${esc(sig.delta)}</span>` : '';
+    const clickAttr = sig.related_finding
+      ? ` style="cursor:pointer;border-left:3px solid ${bc}" onclick="jumpToFindingById('${esc(sig.related_finding)}')"`
+      : ` style="border-left:3px solid ${bc}"`;
+    return `<div class="kpi-tile"${clickAttr}>
+      <div class="kpi-label">${esc(sig.label)}</div>
+      <div class="kpi-value">${esc(sig.value)}${deltaHtml}</div>
+      <div class="kpi-sub">${esc(sig.context)}</div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function _renderExecBrief(intel) {
+  if (!intel.executive_brief) return '';
+  const brief = intel.executive_brief;
+  const v = intel.overall_verdict || 'UNKNOWN';
+  const vClass = v === 'AT RISK' ? 'v-red' : v === 'ON TRACK' ? 'v-green' : 'v-amber';
+  const scope = intel.verdict_scope ? ` <span class="verdict-scope">— ${esc(intel.verdict_scope)}</span>` : '';
+  return `<div class="exec-brief-block">
+    <div class="exec-brief-header">
+      <div class="ai-badge"><span class="ai-badge-dot"></span>Generated by Claude · ${esc(intel.generated_at || '')}
+        &nbsp;<span class="topbar-verdict ${vClass}" style="display:inline-block">${esc(v)}</span>${scope}
+      </div>
+      <button class="copy-brief-btn" onclick="copyBrief(this,${JSON.stringify(brief)})">Copy</button>
+    </div>
+    <div class="exec-brief-text">${esc(brief)}</div>
+  </div>`;
+}
+
+function copyBrief(btn, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+  }).catch(() => {});
+}
+
+function _renderKTKRow(item) {
+  const sev = item.severity || 'info';
+  const clickable = !!item.related_finding;
+  const onclick = clickable ? ` onclick="jumpToFindingById('${esc(item.related_finding)}')"` : '';
+  return `<div class="ktk-row ktk-${sev}${clickable ? ' ktk-clickable' : ''}"${onclick}>
+    <span class="ktk-dot"></span>
+    <span class="ktk-text">${escKeys(item.text || '')}</span>
+    ${clickable ? '<span class="ktk-arrow">→</span>' : ''}
+  </div>`;
+}
+
+function _renderKTK(intel) {
+  const ktk = intel.key_things_to_know || [];
+  if (!ktk.length) return '';
+  const top3 = ktk.slice(0, 3);
+  const rest = ktk.slice(3);
+  const uid = 'ktk-x-' + Math.random().toString(36).slice(2, 7);
+  let html = `<div class="ktk-panel">
+    <div class="ktk-hdr">
+      <span class="ktk-hdr-title">Key things to know</span>
+      <span class="ktk-hdr-note">Cross-release patterns — what decisions these drive</span>
+    </div>`;
+  top3.forEach(item => { html += _renderKTKRow(item); });
+  if (rest.length) {
+    html += `<div id="${uid}" style="display:none">`;
+    rest.forEach(item => { html += _renderKTKRow(item); });
+    html += `</div><div class="ktk-expand-link" onclick="document.getElementById('${uid}').style.display='';this.style.display='none'">+ ${rest.length} more pattern${rest.length > 1 ? 's' : ''}</div>`;
+  }
+  html += '</div>';
+  return html;
+}
+
 async function loadIntelligence() {
   const overviewPanel = document.getElementById('itab-overview');
 
@@ -2418,65 +2541,10 @@ async function loadIntelligence() {
   // ── OVERVIEW TAB ──────────────────────────────────────────────────────────
   let ov = '';
 
-  // AI Headline
-  if (intel.headline) {
-    const v = intel.overall_verdict || 'UNKNOWN';
-    const vClass = v==='AT RISK'?'v-red':v==='ON TRACK'?'v-green':'v-amber';
-    const scope = intel.verdict_scope ? ` <span class="verdict-scope">— ${esc(intel.verdict_scope)}</span>` : '';
-    ov += `<div class="ai-headline" style="margin-bottom:18px">
-      <div class="ai-badge"><span class="ai-badge-dot"></span>Generated by Claude · ${esc(intel.generated_at||'')}
-        &nbsp;<span class="topbar-verdict ${vClass}" style="display:inline-block">${esc(v)}</span>${scope}
-      </div>
-      <div class="ai-headline-text">${esc(intel.headline)}</div>
-    </div>`;
-  }
-
-  // Key Things to Know — cross-cutting business patterns; AI-generated with fallback to finding titles
-  const ktk = intel.key_things_to_know || [];
-  if (ktk.length) {
-    ov += `<div class="ktk-panel">
-      <div class="ktk-hdr">
-        <span class="ktk-hdr-title">Key things to know</span>
-        <span class="ktk-hdr-note">Cross-cutting patterns: outcomes, people, and delivery dynamics</span>
-      </div>`;
-    ktk.forEach(item => {
-      const sev = item.severity || 'info';
-      const clickable = !!item.related_finding;
-      const onclick = clickable ? ` onclick="jumpToFindingById('${esc(item.related_finding)}')"` : '';
-      ov += `<div class="ktk-row ktk-${sev}${clickable ? ' ktk-clickable' : ''}"${onclick}>
-        <span class="ktk-dot"></span>
-        <span class="ktk-text">${escKeys(item.text||'')}</span>
-        ${clickable ? '<span class="ktk-arrow">→</span>' : ''}
-      </div>`;
-    });
-    ov += `</div>`;
-  }
-
-  // KPI strip — 4 signals: 2 governance, 1 delivery alignment, 1 delivery load
-  const novFunnel = (state.funnel || []).find(r => r.release === 'November 2026');
-  const novUatPct = novFunnel && novFunnel.total ? Math.round((novFunnel.uat / novFunnel.total) * 100) : null;
-  ov += `<div class="grid-4" style="margin-bottom:20px">
-    <div class="kpi-tile" style="border-left:3px solid var(--red)">
-      <div class="kpi-label">Escalations to Board</div>
-      <div class="kpi-value ${s.escalations>=3?'kpi-red':s.escalations>=1?'kpi-amber':'kpi-green'}">${s.escalations??'—'}</div>
-      <div class="kpi-sub">${kc.escalations||(s.awareness??0)+' CCB awareness items'}</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--red)">
-      <div class="kpi-label">Open Decisions</div>
-      <div class="kpi-value ${s.open_decisions>=15?'kpi-red':s.open_decisions>=5?'kpi-amber':'kpi-green'}">${s.open_decisions??'—'}</div>
-      <div class="kpi-sub">${kc.decisions||(s.stuck_p1_p2??0)+' stuck P1/P2'}</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Delivery Alignment</div>
-      <div class="kpi-value ${(s.sig_gaps||0)>=1?'kpi-amber':'kpi-green'}">${s.sig_gaps??'—'}</div>
-      <div class="kpi-sub">${kc.integrity_gaps||'Delivery Overview highlights releases where milestone progress and work completion are moving at different speeds'}</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">November UAT Load</div>
-      <div class="kpi-value ${novUatPct>=50?'kpi-amber':'kpi-grey'}">${novUatPct!==null?novUatPct+'%':'—'}</div>
-      <div class="kpi-sub">${kc.nov_uat_load||'Features waiting on test sign-off'}</div>
-    </div>
-  </div>`;
+  // Zone 1 — Executive Brief
+  ov += _renderExecBrief(intel);
+  ov += _renderKTK(intel);
+  ov += _renderKPISignals(intel);
 
   // Delivery Insights — AI narrative: momentum, near-done features, critical item impact
   // Positioned after KPIs so the reader has the governance numbers before the narrative detail.
