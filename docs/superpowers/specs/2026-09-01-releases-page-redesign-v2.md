@@ -149,7 +149,7 @@ Sortable table or card list. Columns:
 | Summary | `issue_current.summary` |
 | Status | `issue_fix_version.status` |
 | Stage bucket | Derived from status (Backlog / In Progress / SIT / UAT / Done) |
-| Product | `product_line` from `extras_json`, or AI-assigned category |
+| Product | `product_line` from `extras_json`, or AI-assigned category with "AI" badge |
 | Priority | `issue_current.priority` |
 
 Data source: `GET /api/data/release-features?release=X` (new endpoint, Section 5).
@@ -232,7 +232,7 @@ WHERE ifv.issue_type = 'Feature'
 
 `product_line_field` resolved from `custom_field_aliases` config (same mechanism as `raid_hygiene.py`).
 
-Returns JSON array of feature objects. AI-assigned product categories (from `release_narratives.feature_product_map`) merged client-side where `product_line` is null.
+Returns JSON array of feature objects. AI-assigned product categories (from `release_narratives.feature_product_map`) merged client-side where `product_line` is null. Any feature using an AI-assigned category is flagged: a small "AI" badge (9px, muted accent, with tooltip "Product category inferred by AI — not sourced from JIRA") appears next to the product label in both the feature list and the Features by Product chart legend.
 
 ### `GET /api/data/milestones?release=X`
 
@@ -289,4 +289,4 @@ These fields are generated during the same pipeline run as the existing `headlin
 5. All four tabs (Delivery Artifact Trends / Release Features / Risks & CRs / Milestones) render without error.
 6. Every JIRA issue key in Risks & CRs and Release Features is a clickable external link.
 7. Milestones tab shows individual IPP rows from `ss_ipp_row_current` for the selected release.
-8. Features by Product visual renders; features with no `product_line` show an AI-assigned category label rather than blank.
+8. Features by Product visual renders; features with no `product_line` show an AI-assigned category label with a visible "AI" badge; features with a real `product_line` value show no badge.
