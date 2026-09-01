@@ -521,7 +521,12 @@ def generate_intelligence_synthesis(
                 [{"role": "user", "content": user_content}],
                 system=_SYNTHESIS_SYSTEM,
             )
-            parsed = json.loads(result.content)
+            # Strip markdown code fences the model sometimes adds despite the prompt
+            raw = result.content.strip()
+            if raw.startswith("```"):
+                raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
+                raw = raw.rstrip().rstrip("`").rstrip()
+            parsed = json.loads(raw)
             errors = _validate_synthesis(parsed)
             if not errors:
                 return parsed
