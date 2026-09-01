@@ -520,7 +520,6 @@ def generate_intelligence_synthesis(
                 "intelligence_synthesis",
                 [{"role": "user", "content": user_content}],
                 system=_SYNTHESIS_SYSTEM,
-                thinking={"type": "enabled", "budget_tokens": 4000},
             )
             parsed = json.loads(result.content)
             errors = _validate_synthesis(parsed)
