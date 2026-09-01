@@ -429,8 +429,8 @@ a { color: var(--accent); }
 .rd-action-situation { margin-bottom:4px; }
 .rd-action-ask { color:var(--accent); font-weight:500; }
 /* Zone 3: delivery health */
-.rd-health-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:1px; background:var(--border); margin-bottom:14px; }
-.rd-health-stat { background:var(--surface); padding:12px 14px; }
+.rd-health-grid { display:flex; gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--r-sm); overflow:hidden; margin-bottom:14px; }
+.rd-health-stat { background:var(--surface); padding:12px 14px; min-width:120px; }
 .rd-health-stat-val { font-size:1.5rem; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text); }
 .rd-health-stat-lbl { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); margin-top:3px; }
 .rd-miss-warning { font-size:12px; font-weight:600; color:var(--amber); padding:8px 10px; background:var(--amber-bg); border-radius:var(--r-sm); border:1px solid var(--amber-border); }
@@ -3474,12 +3474,24 @@ function _renderNotableChanges(items) {
 }
 
 function _applyRelFilterDim() {
-  const allAll = _relFilterState.releases['__all__'];
+  const allRels = _relFilterState.releases['__all__'];
+  const allSigs = _relFilterState.signals['__all__'];
+
+  // Signal → health mapping
+  const sigHealthMap = {at_risk: 'red', overdue: 'red', scope_change: 'amber'};
+  const activeSignals = allSigs ? null : Object.keys(_relFilterState.signals);
+  const allowedHealths = activeSignals
+    ? new Set(activeSignals.map(s => sigHealthMap[s]).filter(Boolean))
+    : null;
+
   document.querySelectorAll('.release-card[data-release]').forEach(function(card) {
-    const rel   = card.dataset.release;
-    const match = allAll || !!_relFilterState.releases[rel];
-    card.style.display = match ? '' : 'none';
+    const rel    = card.dataset.release;
+    const health = card.dataset.health;
+    const relMatch = allRels || !!_relFilterState.releases[rel];
+    const sigMatch = !allowedHealths || allowedHealths.has(health);
+    card.style.display = (relMatch && sigMatch) ? '' : 'none';
   });
+
   const filterAllRels = _relFilterState.releases['__all__'];
   document.querySelectorAll('.risk-row[data-releases]').forEach(row => {
     const rels  = (row.dataset.releases || '').split('|').filter(Boolean);
@@ -3846,6 +3858,27 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     ? `<div class="rel-cta"><span class="rel-cta-arrow">→</span>${esc(escAsk.slice(0, 160))}</div>`
     : '';
 
+  // Fallback bullets when no AI headline and no CTA ask
+  let fallbackBullets = '';
+  if (!headlineEl && !ctaEl && health !== 'green') {
+    const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
+      july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
+    const relLower = (r.ipp_release || '').toLowerCase();
+    let relAbbr = relLower;
+    for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
+    const matched = (state.escalations || []).filter(e => {
+      const t = ((e.brief_situation||'')+(e.summary||'')).toLowerCase().replace(/\*\*/g,'');
+      return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
+    }).slice(0, 2);
+    if (matched.length) {
+      fallbackBullets = `<ul class="rel-bullets">${matched.map(e => {
+        const sit = (e.brief_situation||'').replace(/\*\*/g,'').trim();
+        const short = sit.length > 120 ? sit.slice(0,120).replace(/[^.]*$/,'').trimEnd()||sit.slice(0,120)+'…' : sit;
+        return `<li class="rel-bullet-item risk">${esc(short)}</li>`;
+      }).join('')}</ul>`;
+    }
+  }
+
   // Element 4: Two-segment completion bar
   const pct = Math.round(apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0);
   const doneColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
@@ -3893,7 +3926,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     </div>
     <div class="release-name">${esc(r.ipp_release)}</div>
     ${headlineEl}
-    ${ctaEl}
+    ${ctaEl}${fallbackBullets}
     ${twoSegBar}
   </div>`;
 }
@@ -4933,7 +4966,7 @@ function showReleaseList() {
   const tabBar = `
     <div class="tab-bar" id="rel-tab-bar">
       <button class="tab-btn${_relTab==='status'?' active':''}" onclick="switchRelTab('status')">Status</button>
-      <button class="tab-btn${_relTab==='risks'?' active':''}" onclick="switchRelTab('risks')">Risks &amp; Actions</button>
+      <button class="tab-btn${_relTab==='risks'?' active':''}" onclick="switchRelTab('risks')">Program Risks</button>
       <button class="tab-btn${_relTab==='timeline'?' active':''}" onclick="switchRelTab('timeline')">Timeline</button>
     </div>`;
 
@@ -4959,21 +4992,10 @@ function showReleaseList() {
       </div>
     </div>`;
 
-  // ── Risks & Actions tab ──────────────────────────────────────────────
+  // ── Program Risks tab ────────────────────────────────────────────────
   const risksContent = `
-    <div id="pi-action-body" style="margin-bottom:20px">
-      <div style="color:var(--text-m);font-size:13px">Loading actions…</div>
-    </div>
-    <div style="margin-bottom:20px">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Notable Changes</div>
-      <div id="pi-notable-body"><div style="color:var(--text-m);font-size:13px">Loading…</div></div>
-    </div>
-    <div style="margin-bottom:20px">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Since Yesterday</div>
-      ${_renderYesterday(state.yesterday || [])}
-    </div>
-    <div>
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Program Risks</div>
+    <div style="margin-bottom:6px">
+      <p style="font-size:12px;color:var(--text-m);margin-bottom:14px">All open escalations across active releases, sorted by deadline.</p>
       ${_renderRiskStrip(state.escalations || [])}
     </div>`;
 
@@ -4989,7 +5011,6 @@ function showReleaseList() {
   renderRelKPIs(filtered);
   const filterWrap = document.getElementById('pi-filter-bar-wrap');
   if (filterWrap) { filterWrap.innerHTML = _renderFilterBar(filtered); _initFilterBar(); }
-  _fetchRelIntelligence();
 }
 
 function switchRelTab(tab) {
@@ -5233,13 +5254,14 @@ async function _renderDetailIssues(name) {
     }
 
     // Count by priority
-    const counts = {Critical:0, High:0, Medium:0, Other:0};
+    const counts = {Critical:0, High:0, Medium:0, Low:0, Other:0};
     for (const i of issues) {
-      const p = (i.priority || '').trim();
-      if (p === 'Critical') counts.Critical++;
-      else if (p === 'High')     counts.High++;
-      else if (p === 'Medium')   counts.Medium++;
-      else                        counts.Other++;
+      const p = (i.priority || '').trim().toLowerCase();
+      if (p === 'critical' || p === 'blocker') counts.Critical++;
+      else if (p === 'high' || p === 'major')  counts.High++;
+      else if (p === 'medium' || p === 'moderate') counts.Medium++;
+      else if (p === 'low' || p === 'minor')   counts.Low++;
+      else counts.Other++;
     }
 
     const chips = Object.entries(counts)
@@ -5250,7 +5272,7 @@ async function _renderDetailIssues(name) {
 
     // Top 2 critical issues inline
     const criticals = issues
-      .filter(i => (i.priority || '').trim() === 'Critical')
+      .filter(i => ['critical','blocker'].includes((i.priority||'').toLowerCase()))
       .slice(0, 2);
 
     const issueMeta = state.issueMeta || {};
