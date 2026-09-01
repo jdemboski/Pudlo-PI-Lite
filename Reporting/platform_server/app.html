@@ -5139,83 +5139,106 @@ function switchRelScope(scope) {
   document.getElementById('scope-btn-future').classList.toggle('active', scope === 'future');
 }
 
-function showReleaseDetail(name, href) {
-  const container = document.getElementById('releases-content');
-  if (!container) return;
+function showReleaseDetail(name) {
+  const narrative = state.narratives?.[name] || {};
+  const apiRel    = (state.releaseHrefs||[]).find(x => x.release === name) || {};
+  const qual      = (state.qual||[]).find(q => q.ipp_release === name) || {};
+  const watch     = (state.watch||{})[name] || {};
+  const pressure  = {};
+  for (const p of (state.pressure||[])) if (p.ipp_release === name) Object.assign(pressure, p);
 
-  // Resolve health and metadata
-  const apiRel   = (state.releaseHrefs || []).find(x => x.release === name) || {};
-  const hlMap    = _relHealthMap();
-  const sig      = ((state.qual || []).find(r => r.ipp_release === name) || {}).signal || 'no_match';
-  const health   = hlMap[name] || apiRel.health ||
-    (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
-  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
-  const navData  = (state.narratives || {})[name] || {};
-  const headline = (navData.headline || '').trim();
-  const resolvedHref = href || apiRel.href || '';
+  const health      = apiRel.health || 'amber';
+  const healthLabel = {red:'At Risk',amber:'Caution',green:'On Track',grey:'No Data'}[health]||'Caution';
+  const HEALTH_BG   = {red:'var(--red)',amber:'var(--amber)',green:'var(--green)',grey:'var(--text-m)'};
+  const completionPct   = Math.round(qual.ipp_completion_pct || 0);
+  const jiraDonePct     = Math.round(qual.jira_done_pct || 0);
+  const overdueCount    = qual.ipp_at_risk || 0;
+  const trendPts        = String(watch.trend_pts || '—');
+  const trendColor      = trendPts.startsWith('+') ? 'is-green' : trendPts.startsWith('-') ? 'is-red' : '';
 
-  // Days to go-live
-  const relDate  = _parsedReleaseDate(name);
-  const daysLeft = relDate ? Math.ceil((relDate - new Date()) / 86400000) : null;
-  const daysEl   = daysLeft !== null && daysLeft >= 0
-    ? `<span class="rd-days">${daysLeft}d to go-live</span>` : '';
+  const summaryBullets  = narrative.release_summary_bullets || [];
+  const summaryHtml     = summaryBullets.length
+    ? `<ul class="rel-summary-bullets">${summaryBullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
+    : `<p style="font-size:13px;color:var(--text-m);margin:0">Summary not yet generated — run the synthesis pipeline.</p>`;
 
-  const showGoNoGo = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
+  const href = apiRel.href;
 
-  // Open report link (only if href exists)
-  const openLinkEl = resolvedHref && resolvedHref !== 'null' && resolvedHref !== 'undefined'
-    ? `<a class="rd-open-link" href="${esc(resolvedHref)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open full report ↗</a>`
-    : '';
+  document.getElementById('releases-content').innerHTML = `
+    <div class="rel-detail-wrap">
+      <div class="rel-detail-header">
+        <button class="rel-back-btn" onclick="showReleaseList()">← Releases</button>
+        <span class="health-badge" style="background:${HEALTH_BG[health]};color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase">${healthLabel}</span>
+        <span class="rel-detail-name">${esc(name)}</span>
+        ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="rel-full-report-link">Open full report ↗</a>` : ''}
+      </div>
 
-  container.innerHTML = `
-    <div class="rd-header">
-      <button class="rd-back" onclick="showReleaseList()">← Releases</button>
-      <span class="rd-name">${esc(name)}</span>
-      <span class="rd-health-badge ${health}">${healthLabel}</span>
-      ${daysEl}
-      ${openLinkEl}
-    </div>
-    ${headline ? `<div class="rd-headline">${esc(headline)}</div>` : ''}
-    <div class="rd-body">
-      <div class="rd-zone" id="rd-zone-actions">
-        <div class="rd-zone-hdr">Actions I Need to Take</div>
-        <div class="rd-zone-body" id="rd-actions-body">
-          <div style="color:var(--text-m);font-size:13px">Loading…</div>
+      <div class="rel-summary-block">
+        <div class="rel-summary-title">Key things to know</div>
+        ${summaryHtml}
+      </div>
+
+      <div class="rel-health-row">
+        <div class="rel-health-kpi">
+          <span class="rel-health-val">${completionPct}%</span>
+          <span class="rel-health-lbl">IPP Complete</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val">${jiraDonePct}%</span>
+          <span class="rel-health-lbl">JIRA Done</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val ${overdueCount > 0 ? 'is-red' : ''}">${overdueCount}</span>
+          <span class="rel-health-lbl">Overdue Milestones</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val ${trendColor}">${trendPts}${trendPts !== '—' ? 'pp' : ''}</span>
+          <span class="rel-health-lbl">Completion Trend</span>
         </div>
       </div>
-      <div class="rd-zone" id="rd-zone-health">
-        <div class="rd-zone-hdr">Delivery Health</div>
-        <div class="rd-zone-body" id="rd-health-body">
-          <div class="skeleton" style="height:60px"></div>
-        </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="_relDetailTab('trends',this)">Delivery Artifact Trends</button>
+        <button class="tab-btn" onclick="_relDetailTab('features',this)">Release Features</button>
+        <button class="tab-btn" onclick="_relDetailTab('risks',this)">Risks &amp; CRs</button>
+        <button class="tab-btn" onclick="_relDetailTab('milestones',this)">Milestones</button>
       </div>
-      <div class="rd-zone" id="rd-zone-escalations">
-        <div class="rd-zone-hdr">Open Escalations</div>
-        <div class="rd-zone-body" id="rd-esc-body">
-          <div class="skeleton" style="height:60px"></div>
-        </div>
+
+      <div id="rel-tab-trends" class="tab-panel active rel-tab-panel">
+        <div class="rel-loading">Loading trends…</div>
       </div>
-      <div class="rd-zone" id="rd-zone-issues">
-        <div class="rd-zone-hdr">Issues</div>
-        <div class="rd-zone-body" id="rd-issues-body">
-          <div class="skeleton" style="height:40px"></div>
-        </div>
+      <div id="rel-tab-features" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading features…</div>
       </div>
-      ${showGoNoGo ? '<div id="rd-zone-gng-placeholder"></div>' : ''}
+      <div id="rel-tab-risks" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading risks &amp; CRs…</div>
+      </div>
+      <div id="rel-tab-milestones" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading milestones…</div>
+      </div>
     </div>`;
 
-  // Async: fetch intelligence for this release (Zone 2)
-  _fetchDetailActions(name);
+  // Store release name for tab loaders
+  document.getElementById('releases-content').dataset.release = name;
 
-  // Render remaining zones from cached state (Tasks 6-8)
-  _renderDetailHealth(name);
-  _renderDetailEscalations(name);
-  _renderDetailIssues(name);
-  if (showGoNoGo) {
-    const ph = document.getElementById('rd-zone-gng-placeholder');
-    if (ph) ph.outerHTML = _renderDetailGoNoGo(name);
-  }
+  // Kick off tab content in parallel (Tasks 8–11 fill these)
+  _loadTrendsTab(name);
+  _loadFeaturesTab(name);
+  _loadRisksTab(name);
+  _loadMilestonesTab(name);
 }
+
+function _relDetailTab(tabId, btn) {
+  document.querySelectorAll('.rel-detail-wrap .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.rel-tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  const panel = document.getElementById('rel-tab-' + tabId);
+  if (panel) panel.classList.add('active');
+}
+
+function _loadTrendsTab(name) { /* Task 8 */ }
+function _loadFeaturesTab(name) { /* Task 9 */ }
+function _loadRisksTab(name) { /* Task 10 */ }
+function _loadMilestonesTab(name) { /* Task 11 */ }
 
 async function _fetchDetailActions(name) {
   const body = document.getElementById('rd-actions-body');
