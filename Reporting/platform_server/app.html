@@ -3869,7 +3869,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
   }
   const bestEsc = (state.escalations || []).find(e =>
-    _relMatch(e.brief_situation) || _relMatch(e.summary) || _relMatch(e.brief_action_required)
+    _relMatch(e.brief_situation) || _relMatch(e.summary)
   );
   const escAsk = bestEsc
     ? (bestEsc.brief_action_required || '').replace(/\*\*/g, '')
@@ -4149,7 +4149,7 @@ function renderRelKPIs(releases) {
   </div>`;
 
   el.innerHTML =
-    tile(releases.length, 'Active Releases') +
+    tile(_splitActiveFuture(releases).activeRels.length, 'Active Releases') +
     atRiskTile +
     tile(avgIpp + '%', 'Avg Completion', null, deltaStr);
 }
@@ -4987,7 +4987,6 @@ function showReleaseList() {
   const tabBar = `
     <div class="tab-bar" id="rel-tab-bar">
       <button class="tab-btn${_relTab==='status'?' active':''}" onclick="switchRelTab('status')">Status</button>
-      <button class="tab-btn${_relTab==='risks'?' active':''}" onclick="switchRelTab('risks')">Program Risks</button>
       <button class="tab-btn${_relTab==='timeline'?' active':''}" onclick="switchRelTab('timeline')">Timeline</button>
     </div>`;
 
@@ -5013,19 +5012,11 @@ function showReleaseList() {
       </div>
     </div>`;
 
-  // ── Program Risks tab ────────────────────────────────────────────────
-  const risksContent = `
-    <div style="margin-bottom:6px">
-      <p style="font-size:12px;color:var(--text-m);margin-bottom:14px">All open escalations across active releases, sorted by deadline.</p>
-      ${_renderRiskStrip(state.escalations || [])}
-    </div>`;
-
   // ── Timeline tab ─────────────────────────────────────────────────────
   const timelineContent = _renderTimeline(filtered, state.escalations || []);
 
   container.innerHTML = tabBar + `
     <div class="tab-panel${_relTab==='status'?' active':''}" id="rel-tab-status">${statusContent}</div>
-    <div class="tab-panel${_relTab==='risks'?' active':''}" id="rel-tab-risks">${risksContent}</div>
     <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${timelineContent}</div>`;
 
   // Post-render wiring
@@ -5037,7 +5028,7 @@ function showReleaseList() {
 function switchRelTab(tab) {
   _relTab = tab;
   document.querySelectorAll('#rel-tab-bar .tab-btn').forEach((btn, i) => {
-    const tabs = ['status', 'risks', 'timeline'];
+    const tabs = ['status', 'timeline'];
     btn.classList.toggle('active', tabs[i] === tab);
   });
   document.querySelectorAll('#releases-content .tab-panel').forEach(panel => {
