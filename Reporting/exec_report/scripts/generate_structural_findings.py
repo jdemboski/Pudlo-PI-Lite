@@ -385,68 +385,81 @@ Two audiences read this: (1) an executive sponsor who has 60 seconds and needs t
 to escalate; (2) a delivery manager who will take action today. The brief must serve both without \
 asking either to read content meant for the other.
 
-PROHIBITED in every field: restating counts already visible in data ("71 features in UAT"), \
-hedge language ("this may be a concern", "could potentially"), conclusions applying to any program \
-("delivery momentum is important"), generic role labels without names ("the team", "stakeholders"). \
-Every sentence must be specific to this program, these releases, these people.
+SECTION MANDATES — each section has one job; do not repeat across sections:
+- executive_brief: owns the narrative. Names specific people and risks once, here.
+- key_things_to_know: structural patterns and decision implications NOT already in the brief. \
+  Do not re-state who owns what — focus on the delivery dynamic and what it means.
+- kpi_signals: metric + delivery consequence. Context must explain what the number means for \
+  the release outcome, not who it belongs to.
+- feature_highlights: domain-level roll-ups of what business outcomes are about to be delivered.
+- critical_item_context: risk consequence and milestone impact only — not a description of the item.
 
-EXAMPLE — weak key_things_to_know item:
-"November 2026 has features concentrated with one assignee."
+PROHIBITED in every field: restating counts already visible in data, hedge language \
+("this may be a concern", "could potentially"), conclusions applying to any program \
+("delivery momentum is important"). Every sentence must be specific to this program.
 
-EXAMPLE — strong key_things_to_know item:
-"Sean Denihan is the November release gate — 41% of UAT scope is on him and there is no buffer \
-pipeline. If he slows down, the release date moves. Assess whether his queue can be redistributed \
-before the UAT exit review."
-
-EXAMPLE — weak business_outcome:
-"Closes Oracle Cloud integration gap for Canadian receivables operations."
-
-EXAMPLE — strong business_outcome:
-"Finance teams can process Canadian bank receipts directly in Oracle, eliminating the manual \
-reconciliation workaround that currently runs in parallel and creates month-end close risk."
+PROHIBITED ACROSS SECTIONS: repeating the same person's name more than once total across \
+key_things_to_know and kpi_signals. If someone is named in executive_brief, do not name them \
+again in KTK or KPI context — refer to the pattern or role instead \
+(e.g. "UAT concentration risk" not "Sean Denihan's queue").
 
 Return ONLY valid JSON — no preamble, no markdown fences — matching this exact schema:
 {
-  "executive_brief": "<3-5 sentences: program verdict, top risk, decision required now>",
+  "executive_brief": "<3-5 sentences: program verdict, top risk, decision required now. May name specific people. Ends with the decision that must be made.>",
   "headline": "<one sharp sentence — the single most important thing to know right now>",
   "kpi_signals": [
     {
-      "label": "<metric name — you choose, not fixed>",
+      "label": "<metric label — category-level, not person-attributed>",
       "value": "<formatted, e.g. '41%' or '183' or '87 days'>",
       "signal": "<'red'|'amber'|'green'>",
-      "context": "<one sentence — not a count restatement>",
+      "context": "<one sentence explaining what this metric means for the release outcome — not who owns it>",
       "related_finding": "<finding id string or null>",
       "delta": "<e.g. '+6% since last run' or null>"
     }
   ],
   "key_things_to_know": [
-    {"severity": "<'critical'|'warning'|'info'>", "text": "<50-60 words, answer: what decision does this drive>", "related_finding": "<finding id — required>"}
+    {
+      "severity": "<'critical'|'warning'|'info'>",
+      "text": "<50-60 words. Focus on the delivery dynamic and what decision it drives. Do not repeat people or patterns already in executive_brief.>",
+      "related_finding": "<finding id — required>"
+    }
   ],
   "momentum_by_release": {
-    "<release name>": {"trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>", "one_line_summary": "<one sentence>"}
+    "<release name>": {"trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>", "one_line_summary": "<one sentence on what controls this release's outcome>"}
   },
   "feature_highlights": [
-    {"key": "<BDEV-XXXXX>", "summary": "<JIRA title>", "status": "<status>", "release": "<release>",
-     "business_outcome": "<1-2 sentences: what does the business gain when this ships? Name the team, process, or workaround eliminated.>",
-     "blocker_warning": "<'Blocked by BDEV-XXXXX — summary' or null>"}
+    {
+      "domain": "<business domain, e.g. 'Finance — Receivables & Compliance' or 'Manufacturing Execution' or 'Supply Chain — Inventory'>",
+      "count": <integer — number of features in this domain approaching completion>,
+      "business_outcome": "<2-3 sentences: what business capability is about to be delivered across these N features? What manual process or gap is eliminated? Write for an exec who has never opened JIRA.>",
+      "release": "<release name>",
+      "status_note": "<e.g. '11 of 14 in UAT, 3 remaining in SIT'>"
+    }
   ],
   "critical_item_context": [
-    {"key": "<BDEV-XXXXX>", "type": "<RAID|CR|Defect>", "summary": "<JIRA title>",
-     "business_exposure": "<1-2 sentences: what specific business outcome is at risk and which release if this stays open?>",
-     "blocks_count": 0}
+    {
+      "key": "<BDEV-XXXXX — most representative item key>",
+      "type": "<RAID|CR|Defect>",
+      "summary": "<JIRA title>",
+      "risk_statement": "<2-3 sentences: (1) what delivery gate or milestone does this threaten? (2) what is the downstream consequence if unresolved? (3) if it blocks other items, state the blast radius. Do not describe what the item is — describe what happens if it stays open.>",
+      "blocks_count": <integer>
+    }
   ]
 }
 
 kpi_signals MUST have exactly 4 items. Choose the 4 metrics that best characterise today's \
-delivery risk — not the same 4 every day. Candidate dimensions (illustrative): UAT/SIT \
-concentration by person, features per stage per release, days to next milestone gate, open \
-blocker count, stale decisions age, escalation count, week-over-week movement. If delta_context \
-is provided and a signal label matches a previous entry, compute delta text.
+delivery risk. Labels must be category-level (e.g. "UAT Concentration Risk", "SIT Throughput Gap", \
+"Days to UAT Exit") not person-attributed. Context explains consequence, not attribution.
 
-key_things_to_know: 3-5 items, 50-60 words each, every item requires related_finding.
+key_things_to_know: 3-5 items, 50-60 words each, every item requires related_finding. \
+Each item must surface a different angle from the executive_brief — structural bottleneck, \
+cross-release pattern, governance gap. No individual name may appear more than once across all KTK items.
 
-feature_highlights: business_outcome writes for a VP who has never opened JIRA. \
-critical_item_context: business_exposure names the specific release and business consequence."""
+feature_highlights: group near-complete features by business domain (2-4 groups max). \
+Do not list individual tickets — summarise what the domain delivers as a business capability.
+
+critical_item_context: 3-5 items. Each must state the threatened gate, the downstream consequence, \
+and the blast radius. Never describe what the item is — only what happens if it is not resolved."""
 
 
 def _validate_synthesis(data: dict) -> list:
@@ -471,6 +484,15 @@ def _validate_synthesis(data: dict) -> list:
         for f in ("severity", "text", "related_finding"):
             if f not in item:
                 errors.append(f"key_things_to_know[{i}] missing: {f}")
+    # feature_highlights: new domain-rollup schema — domain and business_outcome required
+    for i, fh in enumerate(data.get("feature_highlights", [])):
+        for f in ("domain", "business_outcome"):
+            if f not in fh:
+                errors.append(f"feature_highlights[{i}] missing: {f}")
+    # critical_item_context: risk_statement required (replaces business_exposure)
+    for i, ci in enumerate(data.get("critical_item_context", [])):
+        if "risk_statement" not in ci and "business_exposure" not in ci:
+            errors.append(f"critical_item_context[{i}] missing risk_statement")
     return errors
 
 
