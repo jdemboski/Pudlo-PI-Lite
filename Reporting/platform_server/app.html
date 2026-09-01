@@ -2893,7 +2893,7 @@ async function loadReleases() {
   _relFilterState = {releases: {'__all__': true}, signals: {'__all__': true}};
 
   if (!state.qual) {
-    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk] = await Promise.all([
+    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk, decisions] = await Promise.all([
       get('/api/data/releases'),
       get('/api/data/pressure'),
       get('/api/status'),
@@ -2903,6 +2903,7 @@ async function loadReleases() {
       get('/api/data/release-narratives'),
       get('/api/data/escalations'),
       get('/api/data/ktk'),
+      get('/api/data/decisions'),
     ]);
     state.qual = qual;
     state.pressure = pressure;
@@ -2913,6 +2914,7 @@ async function loadReleases() {
     state.narratives = narratives || {};
     state.escalations = escalations || [];
     state.ktk = ktk || [];
+    if (!state.decisions) state.decisions = decisions || [];
     if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
     applyStatusBadges(status);
   }
@@ -4894,7 +4896,7 @@ function showReleaseDetail(name, href) {
   const daysEl   = daysLeft !== null && daysLeft >= 0
     ? `<span class="rd-days">${daysLeft}d to go-live</span>` : '';
 
-  const showGoNoGo = daysLeft !== null && daysLeft <= 30;
+  const showGoNoGo = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
 
   // Open report link (only if href exists)
   const openLinkEl = resolvedHref && resolvedHref !== 'null' && resolvedHref !== 'undefined'
@@ -4968,7 +4970,14 @@ async function _fetchDetailActions(name) {
       return;
     }
     body.innerHTML = items.map((item, idx) => {
-      const days = item.deadline ? _relDeadlineDays(item.deadline) : null;
+      let days = item.deadline ? _relDeadlineDays(item.deadline) : null;
+      if (days === null && item.deadline) {
+        // Try to parse as a date string (e.g. "September 15")
+        const d = new Date(item.deadline);
+        if (!isNaN(d.getTime())) {
+          days = Math.ceil((d - new Date()) / 86400000);
+        }
+      }
       const urgCls = days === 0 ? 'urgent' : (days !== null && days <= 10) ? 'soon' : '';
       const deadlineEl = item.deadline
         ? `<span class="rd-action-deadline ${urgCls}">${esc(item.deadline)}</span>` : '';
@@ -5159,6 +5168,14 @@ function _renderDetailGoNoGo(name) {
   const pct     = Math.round(apiRel.completion_pct ?? qualRel.ipp_completion_pct ?? 0);
   const sig     = qualRel.signal || 'no_match';
 
+  // Projected completion at go-live
+  const _deltaStr   = apiRel.completion_delta_str || '';
+  const _deltaMatch = _deltaStr.match(/([+-]?\d+)/);
+  const _deltaInt   = _deltaMatch ? parseInt(_deltaMatch[1]) : 0;
+  const _relDate    = _parsedReleaseDate(name);
+  const _weeksLeft  = _relDate ? Math.max(0, Math.ceil((_relDate - new Date()) / (7 * 86400000))) : 0;
+  const projected   = Math.min(100, Math.round(pct + (_deltaInt * _weeksLeft)));
+
   const checks = [
     {
       label: 'Escalations resolved',
@@ -5172,8 +5189,10 @@ function _renderDetailGoNoGo(name) {
     },
     {
       label: 'Completion on track',
-      pass: pct >= 85,
-      sub: pct >= 85 ? `${pct}% complete — within target range` : `${pct}% complete — below 85% threshold`
+      pass: projected >= 95,
+      sub: projected >= 95
+        ? `${projected}% projected by go-live — on target`
+        : `${projected}% projected by go-live — below 95% target`
     },
     {
       label: 'Data quality clean',
