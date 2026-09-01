@@ -495,3 +495,63 @@ def test_release_features_empty_when_no_db():
         assert resp.json() == []
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def _make_root_with_milestone_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE ss_ipp_row_current (
+            row_id TEXT, client TEXT, account TEXT,
+            activity TEXT, release TEXT, team_responsible TEXT,
+            activity_owner TEXT, depth_level INTEGER, status TEXT,
+            start_date TEXT, end_date TEXT, project_milestone TEXT,
+            percent_complete REAL, flags TEXT, archive TEXT,
+            jira_issue_keys_json TEXT
+        );
+        INSERT INTO ss_ipp_row_current VALUES
+            ('R1','sw_bios','bios_ipp','SIT 2','November 2026','Dev Team',
+             'Alice',2,'At Risk','2026-10-01','2026-10-15','SIT 2',
+             40.0,'late',NULL,'[]'),
+            ('R2','sw_bios','bios_ipp','UAT','November 2026','QA Team',
+             'Bob',2,'Not Started','2026-10-16','2026-11-01','UAT',
+             0.0,NULL,NULL,'["BIOS-100"]'),
+            ('R3','sw_bios','bios_ipp','Task','November 2026','Dev Team',
+             'Alice',3,'In Progress','2026-10-01','2026-10-10','SIT 2',
+             50.0,NULL,NULL,'[]');
+    """)
+    conn.close()
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel = root / "exec_report" / "outputs" / "payloads"
+    intel.mkdir(parents=True)
+    (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_milestones_returns_depth2_only():
+    root = _make_root_with_milestone_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/milestones?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body) == 2                        # depth_level=3 row excluded
+        assert all(r["depth_level"] == 2 for r in body)
+        assert body[0]["row_id"] == "R1"             # sorted by end_date ascending
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_milestones_empty_for_unknown_release():
+    root = _make_root_with_milestone_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/milestones?release=Fake")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

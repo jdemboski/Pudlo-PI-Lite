@@ -520,6 +520,32 @@ def _load_release_features(root: Path, release: str) -> list:
         conn.close()
 
 
+def _load_release_milestones(root: Path, release: str) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT
+                row_id, project_milestone, activity, depth_level,
+                status, start_date, end_date,
+                team_responsible, activity_owner, flags,
+                percent_complete, jira_issue_keys_json
+            FROM ss_ipp_row_current
+            WHERE depth_level = 2
+              AND release = ?
+              AND (archive IS NULL OR archive != 'Yes')
+              AND client = 'sw_bios'
+              AND account = 'bios_ipp'
+            ORDER BY end_date ASC
+        """, [release]).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
 def _load_release_watch(root: Path) -> dict:
     """Per-release 'what changed / what's drifting' data for the Releases card
     grid — previously only visible one click deeper on the Dashboard/Hub, or
@@ -4253,6 +4279,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-features")
     async def api_data_release_features(release: str):
         return _load_release_features(root, release)
+
+    # ── /api/data/milestones ─────────────────────────────────────────────────
+
+    @app.get("/api/data/milestones")
+    async def api_data_milestones(release: str):
+        return _load_release_milestones(root, release)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
