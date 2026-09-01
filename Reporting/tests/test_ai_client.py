@@ -392,3 +392,32 @@ def test_call_batch_failed_item_returns_empty_content(monkeypatch):
 
     assert len(results) == 1
     assert results[0].content == ""
+
+
+def test_sdk_call_extracts_text_block_when_thinking_present(monkeypatch):
+    """ai_call must return text block content when thinking blocks precede it."""
+    thinking_block = MagicMock()
+    thinking_block.type = "thinking"
+    thinking_block.thinking = "some reasoning..."
+
+    text_block = MagicMock()
+    text_block.type = "text"
+    text_block.text = '{"result": "ok"}'
+
+    mock_resp = MagicMock()
+    mock_resp.content = [thinking_block, text_block]
+    mock_resp.model = "claude-sonnet-4-6"
+    mock_resp.usage.input_tokens = 10
+    mock_resp.usage.output_tokens = 5
+    mock_resp.usage.cache_creation_input_tokens = 0
+    mock_resp.usage.cache_read_input_tokens = 0
+
+    fake_client = MagicMock()
+    fake_client.messages.create.return_value = mock_resp
+    monkeypatch.setattr(ai_client, "_make_sdk_client", lambda key: fake_client)
+
+    result = ai_client._call_sdk(
+        "test_task", [{"role": "user", "content": "hello"}], None, "sk-test"
+    )
+
+    assert result.content == '{"result": "ok"}'

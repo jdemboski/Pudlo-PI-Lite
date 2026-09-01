@@ -180,8 +180,16 @@ def _call_sdk(task: str, messages: list, system: Optional[str],
         try:
             resp = client.messages.create(**params)
             u = resp.usage
+            # Extract text block: if blocks have type attribute, find "text" type;
+            # otherwise use first block's text (backward compat with non-thinking calls)
+            text_content = next(
+                (b.text.strip() for b in resp.content if getattr(b, "type", None) == "text"),
+                None,
+            )
+            if text_content is None and resp.content:
+                text_content = resp.content[0].text.strip()
             return AIResult(
-                content=resp.content[0].text.strip(),
+                content=text_content or "",
                 model=resp.model,
                 task=task,
                 call_method="sdk",
@@ -318,8 +326,16 @@ def call_batch(
             if item.result.type == "succeeded":
                 msg = item.result.message
                 u = msg.usage
+                # Extract text block: if blocks have type attribute, find "text" type;
+                # otherwise use first block's text (backward compat with non-thinking calls)
+                text_content = next(
+                    (b.text.strip() for b in msg.content if getattr(b, "type", None) == "text"),
+                    None,
+                )
+                if text_content is None and msg.content:
+                    text_content = msg.content[0].text.strip()
                 results_map[item.custom_id] = AIResult(
-                    content=msg.content[0].text.strip(),
+                    content=text_content or "",
                     model=msg.model, task=task, call_method="sdk",
                     input_tokens=getattr(u, "input_tokens", 0),
                     output_tokens=getattr(u, "output_tokens", 0),
