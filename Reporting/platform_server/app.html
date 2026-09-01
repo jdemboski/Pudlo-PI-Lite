@@ -393,6 +393,41 @@ a { color: var(--accent); }
 }
 .rel-projection { font-size: 10px; color: var(--text-m); font-style: italic; }
 .rel-projection.miss { color: var(--amber); font-weight: 600; }
+/* ── Release detail panel ─────────────────────────────────────────────── */
+.rd-header {
+  display:flex; align-items:center; gap:12px; padding:16px 20px 14px;
+  background:var(--surface); border-bottom:1px solid var(--border); flex-wrap:wrap;
+}
+.rd-back { font-size:12px; color:var(--accent); background:none; border:none; cursor:pointer; padding:0; display:flex; align-items:center; gap:4px; flex-shrink:0; }
+.rd-back:hover { opacity:.75; }
+.rd-name { font-size:1.2rem; font-weight:800; color:var(--text); flex:1; min-width:0; }
+.rd-health-badge { font-size:11px; font-weight:700; padding:3px 10px; border-radius:20px; flex-shrink:0; }
+.rd-health-badge.red   { background:var(--red-bg);   color:var(--red);   border:1px solid var(--red-border); }
+.rd-health-badge.amber { background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); }
+.rd-health-badge.green { background:var(--green-bg); color:var(--green); border:1px solid var(--green-border); }
+.rd-days { font-size:12px; color:var(--text-m); flex-shrink:0; }
+.rd-headline { font-size:13px; color:var(--text-2); font-style:italic; padding:10px 20px 0; }
+.rd-open-link { font-size:12px; color:var(--accent); background:none; border:none; cursor:pointer; margin-left:auto; flex-shrink:0; text-decoration:none; }
+.rd-body { padding:20px; display:flex; flex-direction:column; gap:24px; }
+.rd-zone { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); overflow:hidden; }
+.rd-zone-hdr { padding:10px 16px; background:var(--surface-2); border-bottom:1px solid var(--border); font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.10em; color:var(--text-m); }
+.rd-zone-body { padding:14px 16px; }
+.rd-confirm-ok { font-size:13px; color:var(--green); display:flex; align-items:center; gap:6px; }
+
+/* Zone 2: action items */
+.rd-action-item { padding:10px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+.rd-action-item:last-child { border-bottom:none; }
+.rd-action-item:hover { background:var(--surface-2); }
+.rd-action-header { display:flex; align-items:flex-start; gap:10px; }
+.rd-action-text { flex:1; font-size:13px; color:var(--text); line-height:1.45; }
+.rd-action-owner { font-size:11px; color:var(--text-m); white-space:nowrap; flex-shrink:0; }
+.rd-action-deadline { font-size:11px; font-weight:600; padding:2px 6px; border-radius:3px; background:var(--surface-2); color:var(--text-m); white-space:nowrap; flex-shrink:0; }
+.rd-action-deadline.urgent { background:oklch(0.55 0.22 22 / .12); color:var(--red); }
+.rd-action-deadline.soon   { background:oklch(0.72 0.18 68 / .12); color:var(--amber); }
+.rd-action-expand { font-size:11px; color:var(--text-m); padding:8px 0 0; display:none; line-height:1.55; }
+.rd-action-item.expanded .rd-action-expand { display:block; }
+.rd-action-situation { margin-bottom:4px; }
+.rd-action-ask { color:var(--accent); font-weight:500; }
 /* ── Zone 1: Since Yesterday ─────────────────────────────────────────── */
 .rel-yesterday { margin-bottom: 16px; }
 .rel-yday-hdr { font-size: 8px; font-weight: 800; text-transform: uppercase;
@@ -4811,15 +4846,119 @@ function switchRelScope(scope) {
 }
 
 function showReleaseDetail(name, href) {
-  // Full implementation in Task 5 — stub confirms routing works
   const container = document.getElementById('releases-content');
-  if (container) container.innerHTML =
-    `<div style="padding:20px">
-      <button class="back-btn" onclick="showReleaseList()">← Releases</button>
-      <h2 style="margin-top:12px;font-size:1.2rem;font-weight:800">${esc(name)}</h2>
-      <p style="color:var(--text-m);margin-top:8px">Detail view — coming in Task 5</p>
+  if (!container) return;
+
+  // Resolve health and metadata
+  const apiRel   = (state.releaseHrefs || []).find(x => x.release === name) || {};
+  const hlMap    = _relHealthMap();
+  const sig      = ((state.qual || []).find(r => r.ipp_release === name) || {}).signal || 'no_match';
+  const health   = hlMap[name] || apiRel.health ||
+    (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
+  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
+  const navData  = (state.narratives || {})[name] || {};
+  const headline = (navData.headline || '').trim();
+  const resolvedHref = href || apiRel.href || '';
+
+  // Days to go-live
+  const relDate  = _parsedReleaseDate(name);
+  const daysLeft = relDate ? Math.ceil((relDate - new Date()) / 86400000) : null;
+  const daysEl   = daysLeft !== null && daysLeft >= 0
+    ? `<span class="rd-days">${daysLeft}d to go-live</span>` : '';
+
+  // Open report link (only if href exists)
+  const openLinkEl = resolvedHref && resolvedHref !== 'null' && resolvedHref !== 'undefined'
+    ? `<a class="rd-open-link" href="${esc(resolvedHref)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open full report ↗</a>`
+    : '';
+
+  container.innerHTML = `
+    <div class="rd-header">
+      <button class="rd-back" onclick="showReleaseList()">← Releases</button>
+      <span class="rd-name">${esc(name)}</span>
+      <span class="rd-health-badge ${health}">${healthLabel}</span>
+      ${daysEl}
+      ${openLinkEl}
+    </div>
+    ${headline ? `<div class="rd-headline">${esc(headline)}</div>` : ''}
+    <div class="rd-body">
+      <div class="rd-zone" id="rd-zone-actions">
+        <div class="rd-zone-hdr">Actions I Need to Take</div>
+        <div class="rd-zone-body" id="rd-actions-body">
+          <div style="color:var(--text-m);font-size:13px">Loading…</div>
+        </div>
+      </div>
+      <div class="rd-zone" id="rd-zone-health">
+        <div class="rd-zone-hdr">Delivery Health</div>
+        <div class="rd-zone-body" id="rd-health-body">
+          <div class="skeleton" style="height:60px"></div>
+        </div>
+      </div>
+      <div class="rd-zone" id="rd-zone-escalations">
+        <div class="rd-zone-hdr">Open Escalations</div>
+        <div class="rd-zone-body" id="rd-esc-body">
+          <div class="skeleton" style="height:60px"></div>
+        </div>
+      </div>
+      <div class="rd-zone" id="rd-zone-issues">
+        <div class="rd-zone-hdr">Issues</div>
+        <div class="rd-zone-body" id="rd-issues-body">
+          <div class="skeleton" style="height:40px"></div>
+        </div>
+      </div>
     </div>`;
+
+  // Async: fetch intelligence for this release (Zone 2)
+  _fetchDetailActions(name);
+
+  // Render remaining zones from cached state (Tasks 6-8)
+  _renderDetailHealth(name);
+  _renderDetailEscalations(name);
+  _renderDetailIssues(name);
 }
+
+async function _fetchDetailActions(name) {
+  const body = document.getElementById('rd-actions-body');
+  if (!body) return;
+  try {
+    const resp = await fetch('/api/releases/intelligence', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({focus: [name], signals: [], question: null})
+    });
+    if (!resp.ok) throw new Error('server error');
+    const data = await resp.json();
+    const items = data.action_items || [];
+    if (!items.length) {
+      body.innerHTML = '<div class="rd-confirm-ok">✓ No actions required for this release</div>';
+      return;
+    }
+    body.innerHTML = items.map((item, idx) => {
+      const days = item.deadline ? _relDeadlineDays(item.deadline) : null;
+      const urgCls = days === 0 ? 'urgent' : (days !== null && days <= 10) ? 'soon' : '';
+      const deadlineEl = item.deadline
+        ? `<span class="rd-action-deadline ${urgCls}">${esc(item.deadline)}</span>` : '';
+      const ownerEl = item.owner
+        ? `<span class="rd-action-owner">Owner: ${esc(item.owner)}</span>` : '';
+      const sitEl = item.situation
+        ? `<div class="rd-action-situation">${esc(item.situation)}</div>` : '';
+      const askEl = item.recommendation
+        ? `<div class="rd-action-ask">→ ${esc(item.recommendation)}</div>` : '';
+      return `<div class="rd-action-item" onclick="this.classList.toggle('expanded')">
+        <div class="rd-action-header">
+          <span class="rd-action-text">${esc(item.text || '')}</span>
+          ${ownerEl}${deadlineEl}
+        </div>
+        <div class="rd-action-expand">${sitEl}${askEl}</div>
+      </div>`;
+    }).join('');
+  } catch(e) {
+    body.innerHTML = '<div style="color:var(--text-m);font-size:12px">Actions unavailable — check after next pipeline run.</div>';
+  }
+}
+
+function _renderDetailHealth(name) { /* Task 6 */ }
+function _renderDetailEscalations(name) { /* Task 6 */ }
+function _renderDetailIssues(name) { /* Task 7 */ }
 
 function navToRelease(btn) {
   nav('releases', btn.dataset.releaseTarget);
