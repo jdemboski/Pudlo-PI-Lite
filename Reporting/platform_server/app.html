@@ -850,6 +850,13 @@ a { color: var(--accent); }
 .feat-domain-count { font-size:10px; font-weight:700; padding:1px 6px; border-radius:var(--r-sm,6px); background:var(--accent-dim); color:var(--accent); }
 .feat-domain-release { font-size:10px; color:var(--text-m); margin-left:auto; }
 .feat-domain-status { font-size:11px; color:var(--text-m); margin-top:4px; }
+.feat-domain-progress-wrap { display:flex; align-items:center; gap:8px; margin-top:4px; }
+.feat-domain-progress { flex:1; height:6px; background:var(--border); border-radius:3px; position:relative; overflow:hidden; }
+.feat-domain-bar { position:absolute; top:0; height:100%; border-radius:3px; }
+.feat-domain-bar-uat { left:0; background:var(--green,oklch(0.65 0.15 142)); }
+.feat-domain-bar-sit { background:var(--amber,oklch(0.7 0.15 68)); }
+.feat-domain-bar-label { font-size:10px; color:var(--text-m); white-space:nowrap; }
+.crit-gate-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--red); margin-bottom:4px; }
 .feat-blocker-warning { font-size:11px; color:var(--amber); background:var(--amber-bg); padding:4px 8px; border-radius:var(--r-sm,6px); margin:4px 0; }
 .crit-exposure { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
 .crit-blocks-chip { font-size:11px; font-weight:700; margin-bottom:4px; }
@@ -2540,14 +2547,25 @@ function _renderFeatureHighlights(intel) {
     let html = `<div class="delivery-sub-label">Near the finish line</div>
       <div class="feat-domain-list">`;
     highlights.forEach(f => {
+      const total = f.count || 1;
+      const uat = f.uat_count || 0;
+      const sit = f.sit_count || 0;
+      const uatPct = Math.round((uat / total) * 100);
+      const sitPct = Math.round((sit / total) * 100);
       html += `<div class="feat-domain-row">
         <div class="feat-domain-header">
           <span class="feat-domain-label">${esc(f.domain || '')}</span>
-          ${f.count ? `<span class="feat-domain-count">${f.count} feature${f.count > 1 ? 's' : ''}</span>` : ''}
+          ${f.count ? `<span class="feat-domain-count">${f.count}</span>` : ''}
           ${f.release ? `<span class="feat-domain-release">${esc(f.release)}</span>` : ''}
         </div>
-        <div class="feat-outcome">${esc(f.business_outcome || '')}</div>
-        ${f.status_note ? `<div class="feat-domain-status">${esc(f.status_note)}</div>` : ''}
+        <div class="feat-outcome" style="margin-bottom:8px">${esc(f.business_outcome || '')}</div>
+        <div class="feat-domain-progress-wrap">
+          <div class="feat-domain-progress">
+            <div class="feat-domain-bar feat-domain-bar-uat" style="width:${uatPct}%"></div>
+            <div class="feat-domain-bar feat-domain-bar-sit" style="left:${uatPct}%;width:${sitPct}%"></div>
+          </div>
+          <span class="feat-domain-bar-label">${esc(f.status_note || (uat + ' of ' + total + ' in UAT'))}</span>
+        </div>
       </div>`;
     });
     html += '</div>';
@@ -2586,17 +2604,19 @@ function _renderCriticalItems(intel) {
   critItems.forEach(c => {
     const bc = c.blocks_count || 0;
     const blocksHtml = bc > 0
-      ? `<div class="crit-blocks-chip" style="color:${bc > 2 ? 'var(--red)' : 'var(--amber)'}">Blocking ${bc} item${bc > 1 ? 's' : ''} downstream ↓</div>`
+      ? `<span class="crit-blocks-chip" style="color:${bc > 2 ? 'var(--red)' : 'var(--amber)'}">↓ Blocking ${bc} item${bc > 1 ? 's' : ''}</span>`
       : '';
-    // Support both new risk_statement and old business_exposure field names
-    const riskText = c.risk_statement || c.business_exposure || c.impact || '';
+    const gateText = c.gate_at_risk || '';
+    // Support new gate_at_risk+consequence and old risk_statement/business_exposure
+    const consequenceText = c.consequence || c.risk_statement || c.business_exposure || c.impact || '';
     html += `<div class="critical-impact-row">
       <span class="critical-impact-stripe"></span>
       <div class="critical-impact-body">
-        ${riskText ? `<div class="crit-exposure">${esc(riskText)}</div>` : ''}
-        ${blocksHtml}
-        <div class="feat-highlight-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
-          <span class="key-chip">${esc(c.key || '')}</span>
+        ${gateText ? `<div class="crit-gate-label">Gate: ${esc(gateText)}</div>` : ''}
+        ${consequenceText ? `<div class="crit-exposure">${esc(consequenceText)}</div>` : ''}
+        <div style="display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap">
+          ${blocksHtml}
+          <span class="key-chip" style="margin-left:auto">${esc(c.key || '')}</span>
           ${c.type ? `<span style="font-size:10px;color:var(--text-m)">${esc(c.type)}</span>` : ''}
         </div>
       </div>
