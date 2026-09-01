@@ -3190,6 +3190,43 @@ def upsert_issue(record, batch_id, run_ts, existing, pending):
     return {"action": "updated", "status_event": status_event}
 
 
+def _check_jira_data_staleness(root: str, client: str, account: str, warn_days: int) -> str | None:
+    """Query the DB for the most recent completed JIRA ingest batch.
+
+    Returns a human-readable warning string if data is stale, else None.
+    """
+    try:
+        db_path = get_db_path(root)
+        if not os.path.exists(db_path):
+            return None
+        conn = sqlite3.connect(db_path)
+        try:
+            row = conn.execute(
+                """
+                SELECT run_ts_utc, row_count
+                FROM ingest_batch
+                WHERE client = ? AND account = ? AND status = 'completed' AND mode IN ('ingest', 'reprocess')
+                ORDER BY batch_id DESC
+                LIMIT 1
+                """,
+                (client, account),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return "No completed JIRA ingest batch found in the DB. Data may be uninitialized."
+        last_ingest_utc = dt.datetime.fromisoformat(row[0].replace("Z", "+00:00"))
+        age_days = (dt.datetime.now(dt.timezone.utc) - last_ingest_utc).days
+        if age_days >= warn_days:
+            return (
+                f"JIRA data is {age_days} day(s) old (last ingested: {row[0][:10]}, {row[1]} rows). "
+                f"No new CSV was processed this run. Consider placing a fresh JIRA export in Extracts/."
+            )
+    except Exception as exc:
+        return f"Could not verify JIRA data staleness: {exc}"
+    return None
+
+
 def run_pipeline(args):
     root = os.path.abspath(args.root)
     ensure_dirs(root)
@@ -3886,6 +3923,19 @@ def run_pipeline(args):
         failures=failures,
     )
 
+    staleness_warning = None
+    if operation_mode == "ingest":
+        new_files = [r for r in summary if r.get("status") in ("ingested", "reprocessed")]
+        if not new_files:
+            staleness_warning = _check_jira_data_staleness(
+                root=root,
+                client=client,
+                account=account,
+                warn_days=getattr(args, "stale_warn_days", 3),
+            )
+            if staleness_warning:
+                print(f"[jira_pipeline] WARNING: {staleness_warning}", flush=True)
+
     output = {
         "run_timestamp_utc": run_ts.isoformat(),
         "mode": args.mode,
@@ -3897,6 +3947,7 @@ def run_pipeline(args):
         "run_summary_file": run_summary_file,
         "daily_summary_file": daily_summary_file,
         "run_summary": run_summary_payload,
+        "staleness_warning": staleness_warning,
     }
     print(json.dumps(output, indent=2))
 
@@ -3922,6 +3973,12 @@ def main():
         "--fail-on-error",
         action="store_true",
         help="Fail fast when any file errors. Default is continue and quarantine failed files.",
+    )
+    parser.add_argument(
+        "--stale-warn-days",
+        type=int,
+        default=3,
+        help="Warn if no new JIRA CSV was ingested and the last ingest is older than this many days (default: 3).",
     )
     args = parser.parse_args()
 

@@ -1,0 +1,9 @@
+{
+  "_doc": "Operator-maintained list of known-cancelled or holiday session dates. The pipeline uses this to suppress cadence gap warnings for dates where a meeting was intentionally not held. Commit this file to git — it is curated, not auto-generated.",
+  "_format": {
+    "date": "YYYY-MM-DD of the skipped meeting week (any date within the expected window)",
+    "reason": "Free-text reason shown in run logs",
+    "series_key": "Exact series_key string (from meeting_session.series_key) — set to null to apply to ALL recurring series on this date (e.g. company-wide holidays)"
+  },
+  "cancelled_dates": []
+}

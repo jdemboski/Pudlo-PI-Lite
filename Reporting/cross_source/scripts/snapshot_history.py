@@ -449,6 +449,36 @@ def main(argv=None) -> int:
     if not args.dry_run:
         print(f"  History CSV       : {os.path.relpath(result['history_csv'],  root)}")
         print(f"  Trend CSV         : {os.path.relpath(result['trend_csv'],    root)}")
+
+        # Warn when the trend window is sparse so operators know gaps are present.
+        # Expected cadence is daily; warn if fewer than half the requested n_runs
+        # columns exist in the last (n_runs * 2) days.
+        try:
+            db_path = os.path.join(root, "shared", "db", "reporting.db")
+            if os.path.exists(db_path):
+                conn_check = sqlite3.connect(db_path)
+                try:
+                    window_days = args.runs * 2
+                    cutoff = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    from datetime import timedelta
+                    cutoff = (datetime.now(timezone.utc) - timedelta(days=window_days)).strftime("%Y-%m-%d")
+                    recent_dates = conn_check.execute(
+                        "SELECT COUNT(DISTINCT run_date) FROM qualification_history WHERE run_date >= ?",
+                        (cutoff,),
+                    ).fetchone()[0]
+                finally:
+                    conn_check.close()
+                expected_min = args.runs // 2
+                if recent_dates < expected_min:
+                    print(
+                        f"  WARNING: Only {recent_dates} run date(s) in the last {window_days} days "
+                        f"(expected at least {expected_min} for a {args.runs}-column trend window). "
+                        "Pipeline may have missed several days — trend CSV will have sparse columns. "
+                        "Use --date to backfill a missed day by running with staged qualification CSVs.",
+                        flush=True,
+                    )
+        except Exception as _warn_err:
+            print(f"  [snapshot_history] Could not check trend window density: {_warn_err}", flush=True)
     else:
         print("  [dry-run] No DB writes or CSVs produced.")
 

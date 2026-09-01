@@ -5,7 +5,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -677,6 +677,123 @@ def _upsert_session(conn, session: dict) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Cadence gap detection
+# ---------------------------------------------------------------------------
+
+_CADENCE_WINDOW_WEEKS = {
+    "weekly": (1, 8),       # check window size 1 week, look back 8 weeks
+    "bi-weekly": (2, 8),    # check window size 2 weeks, look back 8 weeks
+}
+
+
+def _load_cancelled_sessions(config_dir: Path) -> list:
+    """Load the operator-maintained list of known-cancelled session dates.
+
+    File: meeting_minutes/config/cancelled_sessions.json
+    Format:
+        {
+          "cancelled_dates": [
+            {"date": "2026-08-25", "reason": "US Holiday", "series_key": null},
+            {"date": "2026-09-01", "reason": "Facilitator OOO", "series_key": "Weekly BIOS PjM Standup Meeting"}
+          ]
+        }
+    A null series_key applies the cancellation to ALL recurring series on that date.
+    """
+    path = config_dir / "cancelled_sessions.json"
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data.get("cancelled_dates", [])
+    except Exception as exc:
+        print(f"[{SCRIPT_NAME}] WARNING: Could not parse cancelled_sessions.json: {exc}", flush=True)
+        return []
+
+
+def _is_date_cancelled(date_str: str, series_key: str, cancelled: list) -> str | None:
+    """Return the cancellation reason if this date+series is in the cancelled list, else None."""
+    for entry in cancelled:
+        entry_date = (entry.get("date") or "").strip()
+        entry_series = entry.get("series_key")  # None means all series
+        if entry_date == date_str:
+            if entry_series is None or entry_series == series_key:
+                return entry.get("reason", "cancelled")
+    return None
+
+
+def _check_cadence_gaps(conn, config_dir: Path, cancelled: list) -> list:
+    """Check recurring series for missing sessions and return gap warnings.
+
+    For each series with a known weekly or bi-weekly cadence, inspects the last
+    8 weeks for windows that have no session and are not in cancelled_sessions.json.
+
+    Returns a list of warning dicts: {series_key, window_start, window_end, cadence}.
+    """
+    today = datetime.now(timezone.utc).date()
+    warnings = []
+
+    # Query all series with a recognised recurring cadence
+    rows = conn.execute(
+        """
+        SELECT series_key, recurring_cadence
+        FROM meeting_session
+        WHERE series_key IS NOT NULL
+          AND recurring_cadence IN ('weekly', 'bi-weekly')
+          AND session_date IS NOT NULL
+        GROUP BY series_key, recurring_cadence
+        """
+    ).fetchall()
+
+    for series_key, cadence in rows:
+        window_weeks, lookback_weeks = _CADENCE_WINDOW_WEEKS.get(cadence, (None, None))
+        if window_weeks is None:
+            continue
+
+        # Collect all session dates for this series in the lookback window
+        cutoff = today - timedelta(weeks=lookback_weeks)
+        session_dates = set(
+            r[0]
+            for r in conn.execute(
+                "SELECT session_date FROM meeting_session "
+                "WHERE series_key = ? AND session_date >= ? AND session_date IS NOT NULL",
+                (series_key, cutoff.isoformat()),
+            ).fetchall()
+        )
+
+        # Walk through each expected window from the cutoff up to today
+        window_start = cutoff
+        while window_start <= today - timedelta(weeks=window_weeks):
+            window_end = window_start + timedelta(weeks=window_weeks) - timedelta(days=1)
+            # Check if any session falls within this window
+            has_session = any(
+                window_start.isoformat() <= d <= window_end.isoformat()
+                for d in session_dates
+            )
+            if not has_session:
+                # Check if any day in the window is marked cancelled for this series
+                cancellation_reason = None
+                check_day = window_start
+                while check_day <= window_end:
+                    reason = _is_date_cancelled(check_day.isoformat(), series_key, cancelled)
+                    if reason:
+                        cancellation_reason = reason
+                        break
+                    check_day += timedelta(days=1)
+
+                if not cancellation_reason:
+                    warnings.append({
+                        "series_key": series_key,
+                        "cadence": cadence,
+                        "window_start": window_start.isoformat(),
+                        "window_end": window_end.isoformat(),
+                    })
+
+            window_start += timedelta(weeks=window_weeks)
+
+    return warnings
+
+
+# ---------------------------------------------------------------------------
 # Consumer CSV output
 # ---------------------------------------------------------------------------
 
@@ -759,6 +876,26 @@ def main() -> int:
             else:
                 skipped += 1
         print(f"[{SCRIPT_NAME}] Upserted {inserted} session(s), {skipped} unchanged", flush=True)
+
+        # Cadence gap detection — warn on missing sessions not in cancelled_sessions.json
+        config_dir = mm_root / "config"
+        cancelled = _load_cancelled_sessions(config_dir)
+        gap_warnings = _check_cadence_gaps(conn, config_dir, cancelled)
+        if gap_warnings:
+            print(
+                f"[{SCRIPT_NAME}] WARNING: {len(gap_warnings)} cadence gap(s) detected "
+                "(sessions expected but not found — add to cancelled_sessions.json if intentional):",
+                flush=True,
+            )
+            for w in gap_warnings:
+                print(
+                    f"  • {w['series_key']} [{w['cadence']}]: "
+                    f"no session {w['window_start']} → {w['window_end']}",
+                    flush=True,
+                )
+        else:
+            print(f"[{SCRIPT_NAME}] Cadence check: no unexpected gaps detected.", flush=True)
+
         _write_consumer_csvs(parsed, mm_root, config)
         return 0
     except Exception as e:

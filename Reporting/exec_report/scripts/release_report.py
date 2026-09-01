@@ -525,16 +525,36 @@ _CACHE_FILE = ".insight_cache.json"
 
 def _cache_key(p: dict) -> str:
     blob = json.dumps({
-        "release":       p["release"],
-        "ipp_pct":       p["ipp"]["completion_pct"],
-        "jira_pct":      p["gap"]["jira_done_pct"],
-        "signal":        p["gap"]["signal"],
-        "trend":         p["ipp"]["trend"],
-        "overdue":       p["ipp"]["overdue_count"],
-        "features_pct":  p["features"]["done_pct"],
-        "features_active":p["features"]["active"],
-        "bugs_open":     p["bugs"]["open"],
-        "raid_escalated":p["raid"]["escalated"],
+        # Core qualification signals
+        "release":            p["release"],
+        "ipp_pct":            p["ipp"]["completion_pct"],
+        "jira_pct":           p["gap"]["jira_done_pct"],
+        "signal":             p["gap"]["signal"],
+        "delta_pct":          p["gap"]["delta_pct"],
+        # IPP milestone state
+        "trend":              p["ipp"]["trend"],
+        "overdue":            p["ipp"]["overdue_count"],
+        "milestone_total":    p["ipp"]["milestone_total"],
+        "milestone_at_risk":  p["ipp"]["milestone_at_risk"],
+        "milestone_complete": p["ipp"]["milestone_complete"],
+        # Feature pipeline
+        "features_pct":       p["features"]["done_pct"],
+        "features_active":    p["features"]["active"],
+        "features_late":      p["features"]["late"],
+        # Bug breakdown (not just open count)
+        "bugs_total":         p["bugs"]["total"],
+        "bugs_open":          p["bugs"]["open"],
+        "bugs_critical":      p["bugs"]["critical"],
+        # CR composition
+        "cr_open":            p["crs"]["open"],
+        "cr_rejected":        p["crs"]["rejected"],
+        # RAID breakdown (not just escalated)
+        "raid_open":          p["raid"]["open"],
+        "raid_escalated":     p["raid"]["escalated"],
+        "raid_risk":          p["raid"]["risk"],
+        "raid_action":        p["raid"]["action"],
+        # History length — regenerate if trend data points change
+        "history_len":        len(p.get("history", [])),
     }, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
@@ -1702,6 +1722,14 @@ def main() -> int:
             errors += 1
 
     if not args.dry_run:
+        # Prune cache entries for releases no longer in the active config.
+        # Keeps the cache from growing indefinitely with retired release names.
+        active_set = set(active)  # full active list, not the filtered `releases` subset
+        stale_keys = [k for k, v in cache.items() if v.get("release") not in active_set]
+        for k in stale_keys:
+            del cache[k]
+        if stale_keys:
+            print(f"  Pruned {len(stale_keys)} stale cache entry/entries for retired releases.")
         _save_insight_cache(pages_dir, cache)
 
     print(f"\n  Done. {len(releases) - errors}/{len(releases)} releases processed.")

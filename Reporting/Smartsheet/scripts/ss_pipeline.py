@@ -626,6 +626,7 @@ def purge_absent_rows(
     client: str,
     account: str,
     run_ts_iso: str,
+    run_type: str = "full",
 ) -> int:
     """Remove rows from ss_ipp_row_current that were not seen in this batch.
 
@@ -638,8 +639,20 @@ def purge_absent_rows(
     The audit trail is preserved: history snapshots are marked is_current=0
     and a DELETE change event is recorded for each purged row.
 
+    Only safe for full extracts: an incremental run sees a partial row set,
+    so absent rows are NOT ghosts.  Guard here prevents data loss if
+    incremental mode is ever fully implemented.
+
     Returns the number of rows purged.
     """
+    if run_type != "full":
+        print(
+            f"  [ss_pipeline] Skipping ghost-row purge — run_type='{run_type}' "
+            "(purge is only safe for full extracts)",
+            flush=True,
+        )
+        return 0
+
     ghost_rows = conn.execute(
         "SELECT row_id FROM ss_ipp_row_current "
         "WHERE client = ? AND account = ? AND last_seen_batch_id != ?",
@@ -1342,7 +1355,10 @@ def run_pipeline(args) -> dict:
     )
 
     # --- purge ghost rows (absent from this extract) ---
-    purged_count = purge_absent_rows(conn, batch_id, client, account, run_ts.isoformat())
+    purged_count = purge_absent_rows(
+        conn, batch_id, client, account, run_ts.isoformat(),
+        run_type=getattr(args, "run_type", "full"),
+    )
     stats["purged"] = purged_count
     if purged_count:
         print(f"  Purged: {purged_count} rows no longer present in Smartsheet")

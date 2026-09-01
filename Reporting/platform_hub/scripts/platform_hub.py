@@ -118,6 +118,31 @@ def _ts_display(ts: str) -> str:
         return ts
 
 
+def _payload_age_hours(ts: str) -> float | None:
+    """Return hours since the payload was generated, or None if unparseable."""
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        return (datetime.now(timezone.utc) - dt).total_seconds() / 3600
+    except Exception:
+        return None
+
+
+def _scan_health_reports(root: Path) -> dict | None:
+    """Return metadata for the most recent health report HTML, or None."""
+    hr_dir = root / "health_report" / "outputs" / "latest"
+    if not hr_dir.exists():
+        return None
+    html_files = sorted(hr_dir.glob("health_report_*.html"), reverse=True)
+    if not html_files:
+        return None
+    f = html_files[0]
+    try:
+        age_days = (datetime.now(timezone.utc).timestamp() - f.stat().st_mtime) / 86400
+        return {"path": f, "age_days": round(age_days, 1)}
+    except Exception:
+        return {"path": f, "age_days": None}
+
+
 def _folder_date(name: str) -> str:
     m = re.search(r"(\d{8})T(\d{6})Z", name)
     if not m:
@@ -390,7 +415,17 @@ def _build_kpi_bar(payload: dict, cfg: dict) -> str:
         + kpi(str(n_decisions) if n_decisions else "—", "Open Decisions",
               "oklch(0.680 0.165 68)" if n_decisions else "oklch(0.660 0.016 222)")
     )
-    gen_html = f'<span class="pi-header-meta">Data as of {_esc(gen_at)}</span>' if gen_at else ""
+    age_hours = _payload_age_hours(meta.get("generated_at", ""))
+    if gen_at and age_hours is not None and age_hours > 24:
+        gen_html = (
+            f'<span class="pi-header-meta" style="color:oklch(0.680 0.165 68)" '
+            f'title="Payload is {age_hours:.0f}h old — exec_report may not have run this cycle">'
+            f'⚠ Data as of {_esc(gen_at)}</span>'
+        )
+    elif gen_at:
+        gen_html = f'<span class="pi-header-meta">Data as of {_esc(gen_at)}</span>'
+    else:
+        gen_html = ""
 
     return f"""
     <div class="pi-header-left">
@@ -468,10 +503,13 @@ def _build_sidebar(payload: dict, hub_dir: Path, root: Path,
 
 def _render_html(payload: dict, cfg: dict, ccb_runs: list,
                  release_pages: list, orch: dict,
-                 root: Path, hub_out: Path, ai: dict | None = None) -> str:
+                 root: Path, hub_out: Path, ai: dict | None = None,
+                 health_report: dict | None = None) -> str:
 
     if ai is None:
         ai = {}
+    if health_report is None:
+        health_report = {}
 
     hub_dir = hub_out.parent
 
@@ -560,6 +598,28 @@ def _render_html(payload: dict, cfg: dict, ccb_runs: list,
         if meeting_href else
         '<span class="pi-badge pi-badge-neutral">Run pipeline to generate</span>'
     )
+
+    # Health report chip — shows age and links to the latest report
+    if health_report:
+        hr_href = _rel(health_report["path"], hub_dir) if health_report["path"].exists() else "#"
+        age_d   = health_report.get("age_days")
+        if age_d is not None and age_d > 16:
+            hr_color  = "oklch(0.680 0.165 68)"   # amber — past expected biweekly window
+            hr_age_lbl = f"⚠ {age_d:.0f}d old — next cycle may be due"
+        elif age_d is not None:
+            hr_color  = "var(--pi-success)"
+            hr_age_lbl = f"Generated {age_d:.0f}d ago"
+        else:
+            hr_color  = "var(--pi-text-muted)"
+            hr_age_lbl = "Age unknown"
+        health_report_link = (
+            f'<a href="{hr_href}" target="_blank" class="pi-btn pi-btn-ghost">'
+            f'📋 Health Report &rarr;</a>'
+            f'<span style="font-size:var(--pi-text-xs);color:{hr_color};margin-left:var(--sp-1)">'
+            f'{hr_age_lbl}</span>'
+        )
+    else:
+        health_report_link = '<span class="pi-badge pi-badge-neutral">Health report not yet generated</span>'
 
     # AI Health chip
     fallback_count = ai.get("last_run", {}).get("fallback_count", 0)
@@ -769,8 +829,9 @@ body { display:flex; flex-direction:column; height:100vh; overflow:hidden; }
   <div class="pi-card pi-animate pi-animate-3" id="program-ops-section">
     <div class="pi-card-title"><span class="icon">🗒️</span>Program Ops</div>
     <p class="pi-text-muted" style="margin-bottom:var(--sp-4)">Meeting facilitation and program operations tooling — session intelligence, action tracking, pattern detection.</p>
-    <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+    <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
       {meeting_ops_link}
+      {health_report_link}
     </div>
   </div>
 
@@ -851,6 +912,26 @@ def main() -> int:
     release_pages = _scan_release_pages(root)
     orch          = _get_orch_status(root)
     ai            = _load_ai_summary(root)
+    health_report = _scan_health_reports(root)
+
+    # Log exec payload freshness
+    if payload:
+        gen_ts = payload.get("_meta", {}).get("generated_at", "")
+        age_h  = _payload_age_hours(gen_ts)
+        if age_h is not None and age_h > 24:
+            print(
+                f"[platform_hub] WARNING: exec payload is {age_h:.0f}h old ({gen_ts[:10]}) "
+                "— exec_report may not have run this cycle",
+                flush=True,
+            )
+    if health_report and health_report.get("age_days") is not None:
+        age_d = health_report["age_days"]
+        if age_d > 16:
+            print(
+                f"[platform_hub] NOTE: health report is {age_d:.0f} day(s) old — "
+                "next cycle may be due",
+                flush=True,
+            )
 
     print(f"[platform_hub] exec payload: {'loaded' if payload else 'not found'}", flush=True)
     print(f"[platform_hub] CCB runs: {len(ccb_runs)}", flush=True)
@@ -860,7 +941,8 @@ def main() -> int:
     out_path = Path(args.output).resolve() if args.output else root / _DEFAULT_OUTPUT
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    html = _render_html(payload, cfg, ccb_runs, release_pages, orch, root, out_path, ai=ai)
+    html = _render_html(payload, cfg, ccb_runs, release_pages, orch, root, out_path,
+                        ai=ai, health_report=health_report)
     out_path.write_text(html, encoding="utf-8")
     print(f"[platform_hub] written -> {out_path}", flush=True)
     return 0
