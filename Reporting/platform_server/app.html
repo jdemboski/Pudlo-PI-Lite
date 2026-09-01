@@ -5059,7 +5059,7 @@ function renderSidebarReleases() {
     return true;
   });
   el.innerHTML = visible.map(r =>
-    `<button class="nav-sub-item" data-release-target="${esc(r.release)}" onclick="navToRelease(this)" title="${esc(r.release)}">
+    `<button class="nav-sub-item" data-release-target="${esc(r.release)}" onclick="navToRelease('${esc(r.release)}')" title="${esc(r.release)}">
       <span class="nav-sub-dot ${r.health||'grey'}"></span>
       <span class="nav-sub-name">${esc(r.release)}</span>
       <span class="nav-sub-pct">${r.completion_pct != null ? r.completion_pct.toFixed(0)+'%' : ''}</span>
@@ -5767,8 +5767,11 @@ function _renderDetailGoNoGo(name) {
   </div>`;
 }
 
-function navToRelease(btn) {
-  nav('releases', btn.dataset.releaseTarget);
+function navToRelease(name) {
+  nav('releases');
+  // showReleaseDetail is called inside loadReleases -> showReleaseList, but we want detail
+  // Use a short defer to let loadReleases finish before opening detail
+  setTimeout(() => openRelease(name), state.qual ? 0 : 600);
 }
 
 function scrollToRelease(name) {
@@ -5783,8 +5786,13 @@ function scrollToRelease(name) {
   }
 }
 
-function openRelease(name, href) {
-  showReleaseDetail(name, href);
+function openRelease(name) {
+  // Ensure release data is loaded, then open detail panel
+  if (!state.qual) {
+    loadReleases().then(() => showReleaseDetail(name));
+  } else {
+    showReleaseDetail(name);
+  }
 }
 
 function openReport(href, label) {
