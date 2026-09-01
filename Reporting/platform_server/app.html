@@ -434,6 +434,20 @@ a { color: var(--accent); }
 .rd-health-stat-val { font-size:1.5rem; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text); }
 .rd-health-stat-lbl { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); margin-top:3px; }
 .rd-miss-warning { font-size:12px; font-weight:600; color:var(--amber); padding:8px 10px; background:var(--amber-bg); border-radius:var(--r-sm); border:1px solid var(--amber-border); }
+/* Zone 5: issues */
+.rd-issue-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.rd-issue-chip { font-size:11px; font-weight:700; padding:3px 10px; border-radius:20px; cursor:default; }
+.rd-issue-chip.critical { background:var(--red-bg);   color:var(--red);   border:1px solid var(--red-border); }
+.rd-issue-chip.high     { background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); }
+.rd-issue-chip.medium   { background:var(--grey-bg);  color:var(--grey);  border:1px solid var(--border); }
+.rd-issue-chip.other    { background:var(--grey-bg);  color:var(--grey);  border:1px solid var(--border); }
+.rd-issue-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+.rd-issue-row:last-of-type { border-bottom:none; }
+.rd-issue-key { font-family:var(--mono); font-size:11px; color:var(--accent); flex-shrink:0; }
+.rd-issue-summary { flex:1; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rd-issue-status { flex-shrink:0; }
+.rd-view-all { font-size:12px; color:var(--accent); background:none; border:none; cursor:pointer; padding:8px 0 0; display:block; }
+.rd-view-all:hover { text-decoration:underline; }
 /* ── Zone 1: Since Yesterday ─────────────────────────────────────────── */
 .rel-yesterday { margin-bottom: 16px; }
 .rel-yday-hdr { font-size: 8px; font-weight: 800; text-transform: uppercase;
@@ -5043,7 +5057,70 @@ function _renderDetailEscalations(name) {
 
   body.innerHTML = _renderRiskStrip(sorted);
 }
-function _renderDetailIssues(name) { /* Task 7 */ }
+async function _renderDetailIssues(name) {
+  const body = document.getElementById('rd-issues-body');
+  if (!body) return;
+
+  try {
+    // Use jira_fix_version from qual data if available, fall back to release name
+    const qualRel = (state.qual || []).find(r => r.ipp_release === name) || {};
+    const releaseParam = qualRel.jira_fix_version || name;
+    const params = new URLSearchParams({release: releaseParam, limit: '200'});
+    const issues = await get('/api/data/issues?' + params.toString());
+
+    if (!issues || !issues.length) {
+      body.innerHTML = '<div class="rd-confirm-ok">✓ No open issues for this release</div>';
+      return;
+    }
+
+    // Count by priority
+    const counts = {Critical:0, High:0, Medium:0, Other:0};
+    for (const i of issues) {
+      const p = (i.priority || '').trim();
+      if (p === 'Critical') counts.Critical++;
+      else if (p === 'High')     counts.High++;
+      else if (p === 'Medium')   counts.Medium++;
+      else                        counts.Other++;
+    }
+
+    const chips = Object.entries(counts)
+      .filter(([,n]) => n > 0)
+      .map(([label, n]) =>
+        `<span class="rd-issue-chip ${label.toLowerCase()}">${n} ${label}</span>`
+      ).join('');
+
+    // Top 2 critical issues inline
+    const criticals = issues
+      .filter(i => (i.priority || '').trim() === 'Critical')
+      .slice(0, 2);
+
+    const issueMeta = state.issueMeta || {};
+    const jiraBase  = issueMeta.jira_base_url || '';
+
+    const inlineRows = criticals.map(i => {
+      const keyEl = jiraBase
+        ? `<a class="rd-issue-key" href="${jiraBase}/${esc(i.issue_key)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(i.issue_key)}</a>`
+        : `<span class="rd-issue-key">${esc(i.issue_key)}</span>`;
+      const sc = statusClass(i.status);
+      return `<div class="rd-issue-row">
+        ${keyEl}
+        <span class="rd-issue-summary">${esc(i.summary || '')}</span>
+        <span class="rd-issue-status"><span class="status-pill ${sc}">${esc(i.status || '')}</span></span>
+      </div>`;
+    }).join('');
+
+    body.innerHTML = `
+      <div class="rd-issue-chips">${chips}</div>
+      ${inlineRows}
+      <button class="rd-view-all" onclick="nav('issues'); setTimeout(()=>{
+        const el = document.getElementById('release-filter');
+        if (el) { el.value = ${JSON.stringify(releaseParam)}; filterIssues(); }
+      }, 400)">View all ${issues.length} issues →</button>`;
+
+  } catch(e) {
+    body.innerHTML = '<div style="color:var(--text-m);font-size:12px">Issues unavailable.</div>';
+  }
+}
 
 function navToRelease(btn) {
   nav('releases', btn.dataset.releaseTarget);
