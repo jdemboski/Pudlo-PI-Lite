@@ -523,6 +523,8 @@ def test_main_dry_run_output_has_new_fields(capsys):
     lines = captured.split("\n")
     non_log = [l for l in lines if not l.startswith("[generate_structural_findings]")]
     out = json.loads("\n".join(non_log))
+    assert "executive_brief" in out
+    assert "momentum_by_release" in out
     assert "kpi_signals" in out
     assert "key_things_to_know" in out
     assert "feature_highlights" in out
@@ -531,7 +533,7 @@ def test_main_dry_run_output_has_new_fields(capsys):
     assert "kpi_context" not in out
 
 
-def test_main_dry_run_synthesis_failure_degrades_gracefully():
+def test_main_dry_run_synthesis_failure_degrades_gracefully(capsys):
     """When synthesis fails, main() must still exit 0 with fallback fields."""
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
@@ -542,6 +544,11 @@ def test_main_dry_run_synthesis_failure_degrades_gracefully():
             from generate_structural_findings import main
             rc = main(["--root", str(root), "--dry-run"])
     assert rc == 0
+    captured = capsys.readouterr().out
+    lines = captured.split("\n")
+    non_log = [l for l in lines if not l.startswith("[generate_structural_findings]")]
+    written = json.loads("\n".join(non_log))
+    assert "momentum_by_release" not in written  # must be absent in fallback path
 
 
 def test_generate_output_has_no_kpi_context():
@@ -556,3 +563,60 @@ def test_generate_output_has_no_kpi_context():
     assert "kpi_context" not in result
     assert "delivery_insights" not in result
     assert "kpi_signals" in result
+
+
+def test_main_removes_stale_kpi_context_from_existing():
+    """main() must pop kpi_context and delivery_insights from an existing file that has them."""
+    # Simulate an intelligence_latest.json written by old pipeline code
+    stale_existing = {
+        "kpi_context": {"some": "old data"},
+        "delivery_insights": {"delivery_momentum": "old momentum text"},
+        "headline": "Old headline",
+        "overall_verdict": "WATCH",
+    }
+    # generate() returns a minimal valid result dict that does NOT contain those keys
+    minimal_result = {
+        "generated_by": "generate_structural_findings.py (deterministic)",
+        "generated_at": "2026-09-01",
+        "auto_finding_count": 0,
+        "manual_finding_count": 0,
+        "headline": "New headline",
+        "overall_verdict": "ON TRACK",
+        "overall_color": "green",
+        "verdict_scope": None,
+        "key_things_to_know": [],
+        "key_findings": [],
+        "recommended_actions": [],
+        "release_narratives": {},
+        "kpi_signals": [],
+        "feature_highlights": [],
+        "critical_item_context": [],
+    }
+
+    written_data = {}
+
+    def fake_write_text(content, encoding=None):
+        written_data.update(json.loads(content))
+
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        # Write the stale existing file into the expected location
+        out_dir = root / "exec_report" / "outputs" / "payloads"
+        out_dir.mkdir(parents=True)
+        existing_path = out_dir / "intelligence_latest.json"
+        existing_path.write_text(json.dumps(stale_existing), encoding="utf-8")
+
+        with patch("generate_structural_findings.generate", return_value=minimal_result), \
+             patch("generate_structural_findings._find_root", return_value=root):
+            from generate_structural_findings import main
+            import unittest.mock
+            # Capture what gets written by intercepting write_text on the actual path
+            with unittest.mock.patch.object(
+                type(existing_path), "write_text",
+                side_effect=fake_write_text,
+            ):
+                rc = main(["--root", str(root)])
+
+    assert rc == 0
+    assert "kpi_context" not in written_data, "kpi_context must be removed from merged output"
+    assert "delivery_insights" not in written_data, "delivery_insights must be removed from merged output"

@@ -1271,6 +1271,8 @@ def main(argv=None) -> int:
         existing.pop("key_changes_from_yesterday", None)
         existing.pop("analysis_scope", None)
     existing.update(result)
+    existing.pop("delivery_insights", None)   # remove stale key if present from prior run
+    existing.pop("kpi_context", None)         # remove stale key if present from prior run
 
     # Apply manual overrides LAST so hand-crafted values always win over auto.
     # Edit exec_report/outputs/payloads/intelligence_manual_overrides.json to
