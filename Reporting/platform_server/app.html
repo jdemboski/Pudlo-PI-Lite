@@ -1182,7 +1182,7 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 
   <div class="nav-section">Intelligence</div>
   <button class="nav-item active" data-route="intelligence" onclick="nav('intelligence')">
-    <span class="nav-icon">◈</span> Intelligence
+    <span class="nav-icon">◈</span> Delivery Intelligence
   </button>
   <button class="nav-item" data-route="releases" onclick="nav('releases')">
     <span class="nav-icon">⊡</span> Releases
@@ -1193,14 +1193,14 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 
   <div class="nav-section">Program Ops</div>
   <button class="nav-item" data-route="minutes" onclick="nav('minutes')">
-    <span class="nav-icon">◷</span> Meeting Minutes
+    <span class="nav-icon">◷</span> Meeting Insights
     <span class="nav-badge" id="nb-minutes" style="display:none">0</span>
   </button>
   <button class="nav-item" data-route="program_ops" onclick="nav('program_ops')">
     <span class="nav-icon">⊕</span> Program Ops
   </button>
 
-  <div class="nav-section">Data</div>
+  <div class="nav-section">Delivery Data</div>
   <button class="nav-item" data-route="issues" onclick="nav('issues')">
     <span class="nav-icon">≡</span> Issues
   </button>
@@ -1214,21 +1214,26 @@ details[open] .ccb-details-sum::before { content:'▼'; }
     <span class="nav-badge" id="nb-hygiene" style="display:none">0</span>
   </button>
   <button class="nav-item" data-route="raid_hygiene" onclick="nav('raid_hygiene')">
-    <span class="nav-icon">🛡</span> RAID Hygiene
+    <span class="nav-icon">◫</span> RAID Hygiene
     <span class="nav-badge" id="nb-raid-hygiene" style="display:none">0</span>
-  </button>
-  <button class="nav-item" data-route="provenance" onclick="nav('provenance')">
-    <span class="nav-icon">⊞</span> Data Provenance
-    <span class="nav-badge" id="nb-provenance" style="display:none">!</span>
   </button>
 
   <div class="nav-section">Operations</div>
   <button class="nav-item" data-route="ccb" onclick="nav('ccb')">
-    <span class="nav-icon">⚡</span> CCB Pipeline
+    <span class="nav-icon">⊳</span> CCB Pipeline
     <span class="nav-badge" id="nb-esc" style="display:none">0</span>
   </button>
   <button class="nav-item" data-route="ccb_session" onclick="nav('ccb_session')">
     <span class="nav-icon">▣</span> CCB Session
+  </button>
+  <button class="nav-item" data-route="health_report" onclick="nav('health_report')">
+    <span class="nav-icon">▤</span> Health Report
+  </button>
+
+  <div class="nav-section">Platform</div>
+  <button class="nav-item" data-route="provenance" onclick="nav('provenance')">
+    <span class="nav-icon">⊞</span> Data Provenance
+    <span class="nav-badge" id="nb-provenance" style="display:none">!</span>
   </button>
   <button class="nav-item" data-route="run" onclick="nav('run')">
     <span class="nav-icon">▶</span> Run Pipeline
@@ -1238,9 +1243,6 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   </button>
   <button class="nav-item" data-route="program_config" onclick="nav('program_config')">
     <span class="nav-icon">◈</span> Program Config
-  </button>
-  <button class="nav-item" data-route="health_report" onclick="nav('health_report')">
-    <span class="nav-icon">📋</span> Health Report
   </button>
 
   <div class="sidebar-footer">
@@ -1253,7 +1255,6 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 <div class="main">
   <div class="topbar">
     <span class="topbar-title" id="page-title">Intelligence</span>
-    <span class="topbar-verdict" id="verdict-chip" style="display:none"></span>
     <a id="active-rel-badge" onclick="nav('program_config')"
        style="display:none;font-size:11px;color:var(--text-m);cursor:pointer;text-decoration:none;white-space:nowrap;margin-left:4px">
       <span id="active-rel-count" style="font-weight:700"></span> active releases
@@ -2193,6 +2194,7 @@ const relFilter = {
   hideFuture:  true,   // hide releases where release_year > currentYear
   healthCodes: null,   // null = show all; Set of health strings to restrict
 };
+let _relTab = 'status'; // 'status' | 'risks' | 'timeline'
 let _sidebarRelExpanded = true;
 let _sidebarCollapsed = false;
 
@@ -2223,16 +2225,16 @@ function toggleSidebarReleases(event) {
 
 // ── Routing ───────────────────────────────────────────────────────────────────
 const TITLES = {
-  intelligence:'Intelligence', releases:'Releases', issues:'Issues',
+  intelligence:'Delivery Intelligence', releases:'Releases', issues:'Issues',
   owners:'Owners', hygiene:'IPP Hygiene', raid_hygiene:'RAID Hygiene', provenance:'Data Provenance',
-  minutes:'Meeting Minutes',
+  minutes:'Meeting Insights',
   program_ops:'Program Ops',
   ccb:'CCB Pipeline', ccb_session:'CCB Session', run:'Run Pipeline', orch:'Orchestrator',
   program_config:'Program Configuration',
   health_report:'Health Report',
 };
 
-function nav(route) {
+async function nav(route, releaseTarget) {
   if (!TITLES[route]) return;
   state.current = route;
   document.querySelectorAll('.nav-item').forEach(el =>
@@ -2243,7 +2245,8 @@ function nav(route) {
   document.getElementById('page-title').textContent = TITLES[route];
   updateTopbarContext(route);
   history.replaceState(null, '', '#' + route);
-  loadView(route);
+  await loadView(route);
+  if (releaseTarget && route === 'releases') showReleaseDetail(releaseTarget);
 }
 
 async function loadView(route) {
@@ -4160,8 +4163,20 @@ function cfgSetOrchStep(id, enabled) {
 }
 
 function _updateActiveRelBadge() {
-  const count  = (state.programConfig?.config?.active_releases?.include || []).length;
-  const badge  = document.getElementById('active-rel-badge');
+  // Use the same year-filtered list the sidebar shows so the count stays consistent
+  let count;
+  if (state.releaseHrefs) {
+    const YEAR = new Date().getFullYear();
+    count = state.releaseHrefs.filter(r => {
+      const yr = r.release_year || 0;
+      if (yr > 0 && yr < YEAR) return false;
+      if (yr > YEAR) return false;
+      return true;
+    }).length;
+  } else {
+    count = (state.programConfig?.config?.active_releases?.include || []).length;
+  }
+  const badge   = document.getElementById('active-rel-badge');
   const countEl = document.getElementById('active-rel-count');
   if (badge && countEl) { countEl.textContent = count; badge.style.display = count > 0 ? '' : 'none'; }
 }
@@ -4767,7 +4782,7 @@ function renderSidebarReleases() {
     return true;
   });
   el.innerHTML = visible.map(r =>
-    `<button class="nav-sub-item" onclick="nav('releases')" title="${esc(r.release)}">
+    `<button class="nav-sub-item" data-release-target="${esc(r.release)}" onclick="navToRelease(this)" title="${esc(r.release)}">
       <span class="nav-sub-dot ${r.health||'grey'}"></span>
       <span class="nav-sub-name">${esc(r.release)}</span>
       <span class="nav-sub-pct">${r.completion_pct != null ? r.completion_pct.toFixed(0)+'%' : ''}</span>
@@ -4775,12 +4790,41 @@ function renderSidebarReleases() {
   ).join('');
 }
 
-function openRelease(name, href) {
-  if (href && href !== 'null' && href !== 'undefined') {
-    // Navigate to exec iframe view with this release
-    state.hrefs._custom = href;
-    openReport(href, name);
+function showReleaseList() {
+  // Full implementation in Task 2 — stub re-renders current content
+  const container = document.getElementById('releases-content');
+  if (container) container.innerHTML = '<div style="padding:20px;color:var(--text-m)">Loading…</div>';
+}
+
+function showReleaseDetail(name, href) {
+  // Full implementation in Task 5 — stub confirms routing works
+  const container = document.getElementById('releases-content');
+  if (container) container.innerHTML =
+    `<div style="padding:20px">
+      <button class="back-btn" onclick="showReleaseList()">← Releases</button>
+      <h2 style="margin-top:12px;font-size:1.2rem;font-weight:800">${esc(name)}</h2>
+      <p style="color:var(--text-m);margin-top:8px">Detail view — coming in Task 5</p>
+    </div>`;
+}
+
+function navToRelease(btn) {
+  nav('releases', btn.dataset.releaseTarget);
+}
+
+function scrollToRelease(name) {
+  const cards = document.querySelectorAll('.release-card[data-release]');
+  for (const card of cards) {
+    if (card.dataset.release === name) {
+      card.scrollIntoView({behavior: 'smooth', block: 'center'});
+      card.style.outline = '2px solid var(--pi-accent, oklch(0.52 0.205 222))';
+      setTimeout(() => { card.style.outline = ''; }, 1600);
+      break;
+    }
   }
+}
+
+function openRelease(name, href) {
+  showReleaseDetail(name, href);
 }
 
 function openReport(href, label) {
@@ -7886,12 +7930,16 @@ async function checkPendingAckBanner() {
     if (s.hrefs) Object.assign(state.hrefs, s.hrefs);
     await applyStatusBadges(s);
   } catch(_) {}
-  // Preload program config in background so Releases filter + badge populate immediately
+  // Preload program config and release list in background so sidebar + badge are correct immediately
   get('/api/config/program').then(data => {
     state.programConfig = data;
     _updateActiveRelBadge();
-    // If Releases is already the active view, re-render with config-driven filter
     if (state.current === 'releases') _reRenderReleases();
+  }).catch(() => {});
+  get('/api/releases').then(data => {
+    state.releaseHrefs = data;
+    renderSidebarReleases();
+    _updateActiveRelBadge();
   }).catch(() => {});
   nav(route);
   // Check for pending provenance events on startup (banner + badge)
