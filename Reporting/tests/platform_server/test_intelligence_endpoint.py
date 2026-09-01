@@ -1,6 +1,7 @@
 """Tests for POST /api/releases/intelligence and GET /api/data/release-narratives."""
 import json
 import shutil
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -406,3 +407,91 @@ def test_read_velocity_history_aggregates_across_files(tmp_path):
 
     result = ps._read_velocity_history(tmp_path, "November 2026", n=5)
     assert result == [60.0, 62.0, 64.0, 66.0, 68.0], f"Expected aggregated points, got {result}"
+
+
+def _make_root_with_feature_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT PRIMARY KEY,
+            summary TEXT,
+            priority TEXT,
+            active_flag INTEGER DEFAULT 1,
+            extras_json TEXT DEFAULT '{}'
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, issue_type TEXT, status TEXT,
+            status_class TEXT, fix_version_name TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT,
+            client TEXT, account TEXT
+        );
+        INSERT INTO issue_current VALUES
+            ('BIOS-100','Lot Yield Foundation','P1',1,'{"Custom field (Product Line)":"Manufacturing"}'),
+            ('BIOS-101','AP Invoice Automation','P2',1,'{}');
+        INSERT INTO issue_fix_version VALUES
+            ('BIOS-100','Feature','Done','done','Nov2026','SW','BIOS'),
+            ('BIOS-101','Feature','In Progress','in_progress','Nov2026','SW','BIOS');
+        INSERT INTO release_mapping VALUES
+            ('November 2026','Nov2026','SW','BIOS');
+    """)
+    conn.close()
+    # Minimal hub_cache so create_app doesn't error
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel_dir = root / "exec_report" / "outputs" / "payloads"
+    intel_dir.mkdir(parents=True)
+    (intel_dir / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_release_features_returns_features_for_release():
+    root = _make_root_with_feature_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert isinstance(body, list)
+        assert len(body) == 2
+        keys = {r["issue_key"] for r in body}
+        assert keys == {"BIOS-100", "BIOS-101"}
+        bios100 = next(r for r in body if r["issue_key"] == "BIOS-100")
+        assert bios100["product_line"] == "Manufacturing"
+        assert body[0]["issue_key"] == "BIOS-100"   # done sorts first
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_release_features_empty_for_unknown_release():
+    root = _make_root_with_feature_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=Fake+Release")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_release_features_empty_when_no_db():
+    root = Path(tempfile.mkdtemp())
+    try:
+        pages = root / "exec_report" / "outputs" / "release_pages"
+        pages.mkdir(parents=True)
+        (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+        intel = root / "exec_report" / "outputs" / "payloads"
+        intel.mkdir(parents=True)
+        (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=November+2026")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

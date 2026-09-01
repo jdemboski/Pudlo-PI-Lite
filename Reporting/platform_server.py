@@ -482,6 +482,44 @@ def _load_pressure_data(root: Path) -> list:
         conn.close()
 
 
+def _load_release_features(root: Path, release: str) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT
+                ifv.issue_key,
+                ic.summary,
+                ifv.status,
+                ifv.status_class,
+                ic.priority,
+                json_extract(ic.extras_json, '$."Custom field (Product Line)"') AS product_line
+            FROM issue_fix_version ifv
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE ifv.issue_type = 'Feature'
+              AND rm.ipp_release = ?
+              AND ic.active_flag = 1
+              AND ifv.client = 'SW'
+              AND ifv.account = 'BIOS'
+            ORDER BY
+              CASE ifv.status_class
+                WHEN 'done' THEN 5
+                WHEN 'uat' THEN 4
+                WHEN 'sit' THEN 3
+                WHEN 'in_progress' THEN 2
+                ELSE 1
+              END DESC,
+              ic.priority
+        """, [release]).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
 def _load_release_watch(root: Path) -> dict:
     """Per-release 'what changed / what's drifting' data for the Releases card
     grid — previously only visible one click deeper on the Dashboard/Hub, or
@@ -1588,7 +1626,8 @@ def _load_raid_hygiene_findings(root: Path, queue: str = "", assignee: str = "",
         sql = f"""
             SELECT f.issue_key, f.check_type, f.theme, f.severity, f.queue, f.cohort,
                    f.action_priority, f.issue_type, f.route_bucket, f.status, f.priority,
-                   f.assignee, f.summary, f.created_at, f.due_date, f.age_business_days,
+                   f.assignee, f.reporter, f.product_line,
+                   f.summary, f.created_at, f.due_date, f.age_business_days,
                    f.staleness_business_days, f.last_meaningful_update_date,
                    f.overdue_flag, f.overdue_business_days, f.sla_breach,
                    f.response_sla_business_days, f.response_due_date,
@@ -4208,6 +4247,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-narratives")
     async def api_data_release_narratives():
         return _load_release_narratives(root)
+
+    # ── /api/data/release-features ───────────────────────────────────────────
+
+    @app.get("/api/data/release-features")
+    async def api_data_release_features(release: str):
+        return _load_release_features(root, release)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
