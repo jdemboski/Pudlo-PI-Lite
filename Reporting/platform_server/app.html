@@ -5446,7 +5446,58 @@ async function _loadRisksTab(name) {
       ${renderItems(data.crs)}
     </div>`;
 }
-function _loadMilestonesTab(name) { /* Task 11 */ }
+async function _loadMilestonesTab(name) {
+  const panel = document.getElementById('rel-tab-milestones');
+  if (!panel) return;
+
+  let milestones = [];
+  try { milestones = await get(`/api/data/milestones?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  if (!milestones.length) {
+    panel.innerHTML = `<p class="rel-loading">No milestone rows found for this release.</p>`;
+    return;
+  }
+
+  // Status breakdown
+  const counts = {Complete:0,'At Risk':0,'In Progress':0,'Not Started':0, Other:0};
+  for (const m of milestones) {
+    const s = m.status || 'Other';
+    if (s in counts) counts[s]++; else counts.Other++;
+  }
+  const stripChips = [
+    counts.Complete     && `<span class="rel-milestone-chip mc-complete">Complete: ${counts.Complete}</span>`,
+    counts['At Risk']   && `<span class="rel-milestone-chip mc-at-risk">At Risk: ${counts['At Risk']}</span>`,
+    counts['In Progress']&&`<span class="rel-milestone-chip mc-in-progress">In Progress: ${counts['In Progress']}</span>`,
+    counts['Not Started']&&`<span class="rel-milestone-chip mc-not-started">Not Started: ${counts['Not Started']}</span>`,
+    counts.Other        && `<span class="rel-milestone-chip mc-not-started">Other: ${counts.Other}</span>`,
+  ].filter(Boolean).join('');
+
+  const today = new Date().toISOString().slice(0,10);
+
+  const rows = milestones.map(m => {
+    const isOverdue = m.end_date && m.end_date < today && m.status !== 'Complete';
+    const flagHtml  = m.flags ? `<span class="rel-milestone-flag">${esc(m.flags)}</span>` : '';
+    const STATUS_COLOR = {'Complete':'var(--green)','At Risk':'var(--red)','In Progress':'var(--accent)','Not Started':'var(--text-m)'};
+    const statusColor = STATUS_COLOR[m.status] || 'var(--text-m)';
+    return `<div class="rel-milestone-row${isOverdue?' is-overdue':''}">
+      <span style="font-size:12px;font-weight:700;color:var(--text)">${esc(m.project_milestone||'')}</span>
+      <span style="font-size:12px;color:var(--text)">${esc(m.activity||'')}</span>
+      <span style="font-size:11px;color:${statusColor};font-weight:600">${esc(m.status||'')}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(m.end_date||'—')}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(m.team_responsible||'—')}</span>
+      <span>${flagHtml}</span>
+    </div>`;
+  }).join('');
+
+  const header = `<div class="rel-milestone-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);border-bottom:2px solid var(--border)">
+    <span>Milestone</span><span>Activity</span><span>Status</span><span>End Date</span><span>Team</span><span>Flags</span>
+  </div>`;
+
+  panel.innerHTML = `
+    <div class="rel-milestone-strip">${stripChips}</div>
+    <div>${header}${rows}</div>`;
+}
 
 async function _fetchDetailActions(name) {
   const body = document.getElementById('rd-actions-body');
