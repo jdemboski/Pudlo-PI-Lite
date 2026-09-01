@@ -553,6 +553,16 @@ a { color: var(--accent); }
 .nav-sub-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-sub-pct  { font-size: 10px; color: var(--chrome-dim); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .nav-chevron { margin-left: auto; font-size: 10px; color: var(--chrome-dim); transition: transform 200ms ease; padding: 0 3px; line-height: 1; cursor: pointer; }
+/* ── Releases tab active/future pill toggle ──────────────────────────── */
+.rel-scope-toggle { display:flex; gap:4px; margin-bottom:14px; }
+.rel-scope-btn {
+  font-size:11px; font-weight:600; padding:4px 12px; border-radius:20px;
+  border:1px solid var(--border); background:var(--surface); color:var(--text-m);
+  cursor:pointer; transition:all 120ms;
+}
+.rel-scope-btn.active {
+  background:var(--accent); color:#fff; border-color:var(--accent);
+}
 .nav-chevron.collapsed { transform: rotate(-90deg); }
 
 .near-term-badge { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; background: var(--amber-bg); color: var(--amber); }
@@ -2833,76 +2843,7 @@ async function loadReleases() {
   const hrefMap = {};
   for (const r of (state.releaseHrefs||[])) hrefMap[r.release] = r.href;
   renderSidebarReleases();
-
-  const container = document.getElementById('releases-content');
-  let html = '';
-
-  const all      = state.qual || [];
-  const filtered = applyRelFilter(all);
-
-  // Program KPI tiles
-  html += `<div class="rel-kpi-row" id="rel-kpi-row"></div>`;
-  html += _renderYesterday(state.yesterday);
-
-  // Filter bar container (populated after render)
-  html += `<div id="pi-filter-bar-wrap"></div>`;
-
-  // Alert strip container (populated after render)
-  html += `<div id="pi-action-wrap"></div>`;
-
-  // Program Risks — priority strip above cards
-  const riskCount = (state.escalations || []).length;
-  html += _renderCollapsibleSection(
-    'risks',
-    'Program Risks' + (riskCount ? ` <span class="pi-badge">${riskCount}</span>` : ''),
-    _renderRiskStrip(state.escalations || [])
-  );
-
-  // Release grid — split into Active / Future collapsible sections
-  const {activeRels, futureRels} = _splitActiveFuture(filtered);
-  html += `<div id="release-grid">` +
-    _buildReleaseSectionsHtml(activeRels, futureRels, pressureMap, watchMap, hrefMap) +
-    `</div>`;
-
-  html += _renderTimeline(filtered, state.escalations);
-
-  // Notable changes container (below cards)
-  html += `<div id="pi-notable-wrap"></div>`;
-
-  container.innerHTML = html;
-
-  _initCollapseSection('active');
-  _initCollapseSection('future');
-  _initCollapseSection('risks');
-  renderRelKPIs(filtered);
-
-  // Inject filter bar
-  var filterWrap = document.getElementById('pi-filter-bar-wrap');
-  if (filterWrap) {
-    filterWrap.innerHTML = _renderFilterBar(filtered);
-    _initFilterBar();
-  }
-
-  // Inject collapsible alert strip
-  var actionWrap = document.getElementById('pi-action-wrap');
-  if (actionWrap) {
-    actionWrap.innerHTML = _renderCollapsibleSection('action',
-      'Action Required',
-      '<div id="pi-action-body"><div class="pi-no-escalations">Loading…</div></div>');
-    _initCollapseSection('action');
-  }
-
-  // Inject collapsible notable changes
-  var notableWrap = document.getElementById('pi-notable-wrap');
-  if (notableWrap) {
-    notableWrap.innerHTML = _renderCollapsibleSection('notable',
-      'Notable Changes',
-      '<div id="pi-notable-body"><div class="pi-no-escalations">Loading…</div></div>');
-    _initCollapseSection('notable');
-  }
-
-  // Fetch live intelligence (populates alert strip + notable changes)
-  _fetchRelIntelligence();
+  showReleaseList();
 }
 
 function _renderTimeline(releases, escalations) {
@@ -3763,22 +3704,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
 }
 
 function _reRenderReleases() {
-  const all = state.qual || [];
-  const filtered = applyRelFilter(all);
-  const pressureMap = {};
-  for (const p of (state.pressure||[])) pressureMap[p.ipp_release] = p;
-  const watchMap = state.watch || {};
-  const hrefMap  = {};
-  for (const r of (state.releaseHrefs||[])) hrefMap[r.release] = r.href;
-
-  const grid = document.getElementById('release-grid');
-  if (grid) {
-    const {activeRels, futureRels} = _splitActiveFuture(filtered);
-    grid.innerHTML = _buildReleaseSectionsHtml(activeRels, futureRels, pressureMap, watchMap, hrefMap);
-    _initCollapseSection('active');
-    _initCollapseSection('future');
-  }
-  renderRelKPIs(filtered);
+  showReleaseList();
 }
 
 // ── Active / Future split helpers ─────────────────────────────────────────────
@@ -4791,9 +4717,96 @@ function renderSidebarReleases() {
 }
 
 function showReleaseList() {
-  // Full implementation in Task 2 — stub re-renders current content
   const container = document.getElementById('releases-content');
-  if (container) container.innerHTML = '<div style="padding:20px;color:var(--text-m)">Loading…</div>';
+  if (!container) return;
+
+  const all      = state.qual || [];
+  const filtered = applyRelFilter(all);
+  const pressureMap = {};
+  for (const p of (state.pressure || [])) pressureMap[p.ipp_release] = p;
+  const watchMap = state.watch || {};
+  const hrefMap  = {};
+  for (const r of (state.releaseHrefs || [])) hrefMap[r.release] = r.href;
+
+  // ── Tab bar ──────────────────────────────────────────────────────────
+  const tabBar = `
+    <div class="tab-bar" id="rel-tab-bar">
+      <button class="tab-btn${_relTab==='status'?' active':''}" onclick="switchRelTab('status')">Status</button>
+      <button class="tab-btn${_relTab==='risks'?' active':''}" onclick="switchRelTab('risks')">Risks &amp; Actions</button>
+      <button class="tab-btn${_relTab==='timeline'?' active':''}" onclick="switchRelTab('timeline')">Timeline</button>
+    </div>`;
+
+  // ── Status tab ───────────────────────────────────────────────────────
+  const {activeRels, futureRels} = _splitActiveFuture(filtered);
+  const statusContent = `
+    <div id="rel-kpi-row" class="rel-kpi-row"></div>
+    <div id="pi-filter-bar-wrap"></div>
+    <div class="rel-scope-toggle">
+      <button class="rel-scope-btn active" id="scope-btn-active" onclick="switchRelScope('active')">
+        Active <span class="pi-badge">${activeRels.length}</span>
+      </button>
+      <button class="rel-scope-btn" id="scope-btn-future" onclick="switchRelScope('future')">
+        Future <span class="pi-badge">${futureRels.length}</span>
+      </button>
+    </div>
+    <div id="release-grid">
+      <div id="scope-active" class="release-grid">
+        ${activeRels.map(r => _renderReleaseCard(r, pressureMap, watchMap, hrefMap, {isFuture:false})).join('')}
+      </div>
+      <div id="scope-future" class="release-grid" style="display:none">
+        ${futureRels.map(r => _renderReleaseCard(r, pressureMap, watchMap, hrefMap, {isFuture:true})).join('')}
+      </div>
+    </div>`;
+
+  // ── Risks & Actions tab ──────────────────────────────────────────────
+  const risksContent = `
+    <div id="pi-action-body" style="margin-bottom:20px">
+      <div style="color:var(--text-m);font-size:13px">Loading actions…</div>
+    </div>
+    <div style="margin-bottom:20px">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Notable Changes</div>
+      <div id="pi-notable-body"><div style="color:var(--text-m);font-size:13px">Loading…</div></div>
+    </div>
+    <div style="margin-bottom:20px">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Since Yesterday</div>
+      ${_renderYesterday(state.yesterday || [])}
+    </div>
+    <div>
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Program Risks</div>
+      ${_renderRiskStrip(state.escalations || [])}
+    </div>`;
+
+  // ── Timeline tab ─────────────────────────────────────────────────────
+  const timelineContent = _renderTimeline(filtered, state.escalations || []);
+
+  container.innerHTML = tabBar + `
+    <div class="tab-panel${_relTab==='status'?' active':''}" id="rel-tab-status">${statusContent}</div>
+    <div class="tab-panel${_relTab==='risks'?' active':''}" id="rel-tab-risks">${risksContent}</div>
+    <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${timelineContent}</div>`;
+
+  // Post-render wiring
+  renderRelKPIs(filtered);
+  const filterWrap = document.getElementById('pi-filter-bar-wrap');
+  if (filterWrap) { filterWrap.innerHTML = _renderFilterBar(filtered); _initFilterBar(); }
+  _fetchRelIntelligence();
+}
+
+function switchRelTab(tab) {
+  _relTab = tab;
+  document.querySelectorAll('#rel-tab-bar .tab-btn').forEach((btn, i) => {
+    const tabs = ['status', 'risks', 'timeline'];
+    btn.classList.toggle('active', tabs[i] === tab);
+  });
+  document.querySelectorAll('#releases-content .tab-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.id === 'rel-tab-' + tab);
+  });
+}
+
+function switchRelScope(scope) {
+  document.getElementById('scope-active').style.display = scope === 'active' ? '' : 'none';
+  document.getElementById('scope-future').style.display = scope === 'future' ? '' : 'none';
+  document.getElementById('scope-btn-active').classList.toggle('active', scope === 'active');
+  document.getElementById('scope-btn-future').classList.toggle('active', scope === 'future');
 }
 
 function showReleaseDetail(name, href) {
