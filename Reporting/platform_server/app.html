@@ -4029,7 +4029,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
   const barColor = HEALTH_BAR[health] || HEALTH_BAR.amber;
 
   return `
-    <div class="release-card rel-card-v2" data-release="${esc(name)}" onclick="openRelease('${esc(name)}')">
+    <div class="release-card rel-card-v2" data-release="${esc(name)}" data-health="${health}" onclick="openRelease('${esc(name)}')">
       <div class="rel-verdict" style="${bgStyle};padding:8px 16px 10px;margin:-16px -16px 12px;border-radius:8px 8px 0 0">
         <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:oklch(1 0 0 / 0.85)">${healthLabel}</span>
         ${riskChip}

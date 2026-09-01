@@ -559,7 +559,7 @@ def _load_release_raid(root: Path, release: str) -> dict:
             FROM issue_current ic
             JOIN issue_fix_version ifv ON ifv.issue_key = ic.issue_key
             JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
-            LEFT JOIN hygiene_finding hf
+            LEFT JOIN raid_hygiene_finding hf
               ON hf.issue_key = ic.issue_key
               AND hf.client = 'SW' AND hf.account = 'BIOS'
             WHERE ic.issue_type LIKE 'RAID - %'
