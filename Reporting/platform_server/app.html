@@ -3197,16 +3197,27 @@ var _relFilterState = {
 };
 
 function _renderFilterBar(releases) {
-  var releaseChips = releases.map(function(r) {
-    return '<span class="pi-chip" data-filter-release="' + esc(r.ipp_release) + '">' + esc(r.ipp_release) + '</span>';
+  const hlMap = _relHealthMap();
+  const _health = r => hlMap[r.ipp_release] ||
+    (r.signal === 'significant_gap' ? 'red' : (r.signal === 'aligned' || r.signal === 'ipp_ahead') ? 'green' : 'amber');
+
+  const releaseChips = releases.map(function(r) {
+    return '<span class="pi-chip" data-filter-release="' + esc(r.ipp_release) + '">' +
+      esc(r.ipp_release) + '</span>';
   }).join('');
-  var signalChips = [
-    {key:'at_risk', label:'At Risk'},
-    {key:'overdue', label:'Overdue'},
-    {key:'scope_change', label:'Scope Changes'}
+
+  const atRiskCount   = releases.filter(r => _health(r) === 'red').length;
+  const signalChips = [
+    {key:'at_risk',      label:'At Risk',       count: atRiskCount},
+    {key:'overdue',      label:'Overdue',        count: null},
+    {key:'scope_change', label:'Scope Changes',  count: null}
   ].map(function(s) {
-    return '<span class="pi-chip" data-filter-signal="' + s.key + '">' + s.label + '</span>';
+    const badge = s.count !== null
+      ? ' <span class="pi-badge" style="background:var(--red-bg);color:var(--red)">' + s.count + '</span>'
+      : '';
+    return '<span class="pi-chip" data-filter-signal="' + s.key + '">' + s.label + badge + '</span>';
   }).join('');
+
   return '<div class="pi-filter-bar" id="pi-filter-bar">' +
     '<span class="pi-filter-bar-label">Focus:</span>' +
     '<span class="pi-chip active" data-filter-release="__all__">All</span>' +
@@ -3240,18 +3251,17 @@ function _renderNotableChanges(items) {
 }
 
 function _applyRelFilterDim() {
-  var allAll = _relFilterState.releases['__all__'];
+  const allAll = _relFilterState.releases['__all__'];
   document.querySelectorAll('.release-card[data-release]').forEach(function(card) {
-    var rel   = card.dataset.release;
-    var match = allAll || !!_relFilterState.releases[rel];
-    card.style.opacity = match ? '1' : '0.4';
+    const rel   = card.dataset.release;
+    const match = allAll || !!_relFilterState.releases[rel];
+    card.style.display = match ? '' : 'none';
   });
-  // Risk row dimming — match against data-releases attribute
   const filterAllRels = _relFilterState.releases['__all__'];
   document.querySelectorAll('.risk-row[data-releases]').forEach(row => {
-    const rels = (row.dataset.releases || '').split('|').filter(Boolean);
+    const rels  = (row.dataset.releases || '').split('|').filter(Boolean);
     const match = filterAllRels || rels.some(r => !!_relFilterState.releases[r]);
-    row.style.opacity = match ? '1' : '0.4';
+    row.style.display = match ? '' : 'none';
   });
 }
 
@@ -3893,9 +3903,15 @@ function renderRelKPIs(releases) {
       <div class="rel-kpi-lbl">${lbl}</div>
     </div>`;
 
+  const atRiskTile = `<div class="rel-kpi-tile" style="cursor:${atRisk>0?'pointer':'default'}"
+    ${atRisk>0 ? 'onclick="toggleRelHealthFilter(\'red\')" title=\"Filter to at-risk releases\"' : ''}>
+    <div class="rel-kpi-val" ${atRisk>0?'style="color:var(--red)"':''}>${atRisk}</div>
+    <div class="rel-kpi-lbl">At Risk</div>
+  </div>`;
+
   el.innerHTML =
     tile(releases.length, 'Active Releases') +
-    tile(atRisk,  'At Risk',  atRisk  > 0 ? 'var(--red)'   : null) +
+    atRiskTile +
     tile(avgIpp + '%', 'Avg Completion', null, deltaStr);
 }
 
