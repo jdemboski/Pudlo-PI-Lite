@@ -4011,12 +4011,22 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     ? `<ul class="rel-value-bullets">${bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
     : '';
 
+  const headlineHtml = narrative.headline
+    ? `<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px;line-height:1.4">${esc(narrative.headline)}</div>`
+    : '';
+
+  const bvHeader = bullets.length
+    ? `<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-m);margin:8px 0 4px">Expected Business Value</div>`
+    : '';
+
   const funnelHtml = (funnel.total||0) > 0 ? _renderMiniFunnel(funnel) : '';
 
   const pct   = r.ipp_completion_pct || 0;
   const delta = watch.trend_pts || '';
-  const deltaHtml = delta
-    ? `<span style="font-size:11px;margin-left:6px;color:${String(delta).startsWith('+')?'var(--green)':'var(--red)'}">${delta}pp</span>` : '';
+  const trendNum = parseInt(String(delta).replace(/[^0-9\-+]/g, '')) || 0;
+  const trendHtml = delta && delta !== '—'
+    ? `<span style="font-size:11px;font-weight:700;color:${trendNum > 0 ? 'var(--green)' : trendNum < 0 ? 'var(--red)' : 'var(--text-m)'};margin-left:8px">${trendNum > 0 ? '↑' : trendNum < 0 ? '↓' : '→'} ${String(delta).startsWith('+') || String(delta).startsWith('-') ? delta : (trendNum > 0 ? '+' : '') + delta}pp <span style="font-size:10px;font-weight:400;opacity:0.8">vs last run</span></span>`
+    : '';
 
   const HEALTH_BG = {
     red:   'background:oklch(0.520 0.200 22 / 0.9)',
@@ -4035,14 +4045,16 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
         ${riskChip}
       </div>
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px">${esc(name)}</div>
+      ${headlineHtml}
+      ${bvHeader}
       ${bulletsHtml}
       ${funnelHtml}
       <div style="margin-top:8px">
-        <div class="rel-two-seg-track">
+        <div class="rel-two-seg-track" title="IPP plan completion: ${pct}%">
           <div class="rel-two-seg-done" style="width:${pct}%;background:${barColor}"></div>
         </div>
-        <div style="font-size:11px;color:var(--text-m);margin-top:4px">
-          ${pct}% complete${deltaHtml}
+        <div style="font-size:11px;color:var(--text-m);margin-top:4px;display:flex;justify-content:space-between;align-items:center">
+          <span><b style="color:var(--text)">${pct}%</b> <span style="opacity:0.7">IPP complete</span>${trendHtml}</span>
         </div>
       </div>
     </div>`;
@@ -5394,21 +5406,69 @@ async function _loadFeaturesTab(name) {
     <span>Issue</span><span>Summary</span><span>Status</span><span>Product</span><span>Priority</span>
   </div>`;
 
+  // KPI mini row
+  const kpiRow = `<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    ${[
+      ['Total', features.length, 'var(--text)'],
+      ['Done', featuresWithProduct.filter(f=>f.status_class==='done').length, 'var(--green)'],
+      ['Late Stage', featuresWithProduct.filter(f=>['uat','sit'].includes(f.status_class)).length, 'var(--accent)'],
+      ['In Flight', featuresWithProduct.filter(f=>['in_progress','backlog'].includes(f.status_class||'backlog')).length, 'var(--text-m)'],
+    ].map(([lbl, n, col]) =>
+      `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:8px 14px;flex:1;min-width:80px;text-align:center">
+        <div style="font-size:18px;font-weight:800;color:${col};font-variant-numeric:tabular-nums">${n}</div>
+        <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);margin-top:3px">${lbl}</div>
+      </div>`
+    ).join('')}
+  </div>`;
+
+  // Heat map: Product × Stage
+  const HEAT_STAGES = ['done','uat','sit','in_progress','backlog'];
+  const HEAT_LABELS = {done:'Done',uat:'UAT',sit:'SIT',in_progress:'In Prog',backlog:'Backlog'};
+  const heatMap = {};
+  for (const f of featuresWithProduct) {
+    const cat = f.product_label || '(Uncat.)';
+    if (!heatMap[cat]) heatMap[cat] = {done:0,uat:0,sit:0,in_progress:0,backlog:0,total:0,ai_assigned:false};
+    const sc = f.status_class || 'backlog';
+    heatMap[cat][sc] = (heatMap[cat][sc]||0)+1;
+    heatMap[cat].total++;
+    if (f.product_ai === true) heatMap[cat].ai_assigned = true;
+  }
+  const maxCell = Math.max(1, ...Object.values(heatMap).flatMap(r => HEAT_STAGES.map(s => r[s]||0)));
+  const heatCell = (n) => {
+    const intensity = n / maxCell;
+    const bg = n === 0 ? 'var(--surface-2)' : `oklch(0.520 0.205 222 / ${(0.08 + intensity * 0.65).toFixed(2)})`;
+    return `<td style="text-align:center;padding:5px 8px;background:${bg};border-radius:3px;font-size:12px;font-weight:${n>0?'700':'400'};color:${n>0?'var(--text)':'var(--text-m)'};font-variant-numeric:tabular-nums">${n||'—'}</td>`;
+  };
+  const heatTableRows = Object.entries(heatMap)
+    .sort((a,b) => b[1].total - a[1].total)
+    .map(([cat, d]) => {
+      const aiTag = d.ai_assigned ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+      return `<tr>
+        <td style="font-size:12px;font-weight:600;color:var(--text);padding:5px 8px 5px 0;white-space:nowrap">${esc(cat)}${aiTag}</td>
+        ${HEAT_STAGES.map(s => heatCell(d[s]||0)).join('')}
+        <td style="font-size:11px;color:var(--text-m);padding:5px 0 5px 8px">${d.total}</td>
+      </tr>`;
+    }).join('');
+  const heatTable = `<div class="rel-features-visual-card" style="overflow-x:auto">
+    <div class="rel-features-visual-title">Feature Delivery Heat Map — by Product</div>
+    <table style="width:100%;border-collapse:separate;border-spacing:3px">
+      <thead><tr>
+        <th style="text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);padding:0 8px 6px 0">Product</th>
+        ${HEAT_STAGES.map(s=>`<th style="text-align:center;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);padding:0 8px 6px">${HEAT_LABELS[s]}</th>`).join('')}
+        <th style="text-align:center;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);padding:0 0 6px 8px">Total</th>
+      </tr></thead>
+      <tbody>${heatTableRows}</tbody>
+    </table>
+  </div>`;
+
   panel.innerHTML = `
+    ${kpiRow}
     <div class="rel-features-grid">
       <div class="rel-features-visual-card">
         <div class="rel-features-visual-title">Business Value by Product</div>
         ${productRows || '<p style="font-size:12px;color:var(--text-m)">No product data available.</p>'}
       </div>
-      <div class="rel-features-visual-card">
-        <div class="rel-features-visual-title">Feature Summary</div>
-        <div style="font-size:13px;color:var(--text-m)">
-          ${features.length} total features ·
-          ${featuresWithProduct.filter(f=>f.status_class==='done').length} done ·
-          ${featuresWithProduct.filter(f=>['uat','sit'].includes(f.status_class)).length} late-stage ·
-          ${featuresWithProduct.filter(f=>['in_progress','backlog'].includes(f.status_class||'backlog')).length} early-stage
-        </div>
-      </div>
+      ${heatTable}
     </div>
     <div style="margin-top:16px">
       <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin-bottom:8px">All Features</div>
