@@ -6346,7 +6346,7 @@ function mmClosedByBadge(closedBy, closedSignal) {
   if (!closedBy) return '';
   const labels = { jira: 'JIRA', ai: 'AI', manual: 'Manual' };
   const colors = {
-    jira: 'background:oklch(0.88 0.08 222);color:oklch(0.35 0.15 222)',
+    jira: 'background:oklch(0.88 0.08 var(--pi-brand-hue));color:oklch(0.35 0.15 var(--pi-brand-hue))',
     ai:   'background:oklch(0.88 0.08 280);color:oklch(0.35 0.15 280)',
     manual: 'background:var(--pi-surface-raised);color:var(--text-m)',
   };
