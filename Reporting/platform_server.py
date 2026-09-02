@@ -503,17 +503,18 @@ def _load_release_features(root: Path, release: str) -> list:
               AND ic.active_flag = 1
               AND ifv.client = 'SW'
               AND ifv.account = 'BIOS'
-            ORDER BY
-              CASE ifv.status_class
-                WHEN 'done' THEN 5
-                WHEN 'uat' THEN 4
-                WHEN 'sit' THEN 3
-                WHEN 'in_progress' THEN 2
-                ELSE 1
-              END DESC,
-              ic.priority
+            ORDER BY ic.priority
         """, [release]).fetchall()
-        return [dict(r) for r in rows]
+        # Derive funnel stage from raw JIRA status using the same map as _load_funnel_data
+        result = []
+        for r in rows:
+            row = dict(r)
+            row["stage"] = _FUNNEL_STAGE_MAP.get(row["status"], "backlog")
+            result.append(row)
+        # Sort by stage depth: done→uat→sit→in_progress→backlog
+        _stage_order = {"done": 5, "uat": 4, "sit": 3, "in_progress": 2, "backlog": 1}
+        result.sort(key=lambda x: -_stage_order.get(x["stage"], 0))
+        return result
     except Exception:
         return []
     finally:
