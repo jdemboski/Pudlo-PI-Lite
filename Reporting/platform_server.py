@@ -5109,6 +5109,54 @@ def create_app(root: Path) -> FastAPI:
         conn.close()
         return JSONResponse({"ok": True, "id": item_id, "status": new_status})
 
+    @app.patch("/api/meeting-minutes/action-items/{item_id}/validity")
+    async def api_mm_action_item_validity(request: Request):
+        """Accept, reject, or restore a meeting action item's validity classification.
+
+        accept  (validity='yes')       — moves item to main tracker; sets manual_override=1
+        reject  (validity='no')        — hides item everywhere; sets manual_override=1
+        restore (validity='uncertain') — returns item to Review queue; clears manual_override
+        """
+        try:
+            item_id = request.path_params["item_id"]
+        except KeyError:
+            return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid JSON body"}, status_code=400)
+
+        new_validity = body.get("validity")
+        if new_validity not in ("yes", "uncertain", "no"):
+            return JSONResponse(
+                {"ok": False, "error": "validity must be 'yes', 'uncertain', or 'no'"},
+                status_code=400,
+            )
+
+        db_path = root / "shared" / "db" / "reporting.db"
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+
+        row = conn.execute(
+            "SELECT id FROM meeting_action_item WHERE id = ?", (item_id,)
+        ).fetchone()
+        if not row:
+            conn.close()
+            return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
+
+        # Accept/reject sets manual_override=1 (human decision, pipeline skips permanently)
+        # Restore sets manual_override=0 (returns control to pipeline)
+        new_override = 0 if new_validity == "uncertain" else 1
+
+        conn.execute(
+            "UPDATE meeting_action_item SET validity = ?, manual_override = ? WHERE id = ?",
+            (new_validity, new_override, item_id),
+        )
+        conn.commit()
+        conn.close()
+        return JSONResponse({"ok": True, "id": item_id, "validity": new_validity})
+
     # ── /api/ccb/brief-item ───────────────────────────────────────────────────
 
     @app.get("/api/ccb/brief-item")
