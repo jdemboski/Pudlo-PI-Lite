@@ -6416,6 +6416,7 @@ function renderMinutes() {
   const sessions = state.minutesSessions || [];
   const actions = state.minutesActions || [];
   const patterns = state.minutesPatterns || [];
+  const jiraBase = (summary.jira_base_url || '').replace(/\/$/, '');
 
   const types = [...new Set(sessions.map(s => s.meeting_type).filter(Boolean))];
   const recurringSeries = [...new Set(sessions.filter(s => (s.series_count || 0) > 1).map(s => s.series_key).filter(Boolean))]
@@ -6642,7 +6643,7 @@ function renderMinutes() {
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
         <td>${mmRecurBadge(a.recurrence_count)}</td>
-        <td>${a.linked_jira_key ? `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>` : ''}</td>
+        <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
       </tr>`;
     }
     t2 += `</tbody></table></div></div>`;
@@ -6802,6 +6803,7 @@ async function openSessionDetail(sessionId) {
       panel.innerHTML = `<div style="padding:32px;color:var(--text-m)">Session not found.</div>`;
       return;
     }
+    const jiraBase = ((state.minutesSummary || {}).jira_base_url || '').replace(/\/$/, '');
     const themes = (session.ai_themes||[]).map(t => `<span class="mm-chip">${esc(t)}</span>`).join('');
     const attendees = (session.attendees_normalized||[]).map(a => `<span class="mm-chip">${esc(a)}</span>`).join('');
     const takeaways = (session.takeaways||[]).map(t => `<li style="font-size:12.5px;line-height:1.6">${esc(t)}</li>`).join('');
@@ -6812,7 +6814,7 @@ async function openSessionDetail(sessionId) {
         <div>
           ${a.owner ? `<span style="font-weight:700;color:var(--text-m)">${esc(a.owner)}: </span>` : ''}
           <span>${esc(a.description||'')}</span>
-          ${a.linked_jira_key ? ` <span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>` : ''}
+          ${a.linked_jira_key ? (jiraBase ? ` <a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : ` <span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;margin-left:8px">
           ${mmPrioBadge(a.inferred_priority)}

@@ -1,5 +1,6 @@
 {
   "version": "1.0.0",
+  "jira_base_url": "https://shw-agile.atlassian.net",
   "source": "meeting_minutes",
   "inputs": {
     "folder": "inputs",

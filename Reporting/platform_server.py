@@ -2017,9 +2017,14 @@ def _build_raid_hygiene_package(root: Path, queue: str = "") -> dict:
 
 
 def _load_minutes_summary(root: Path) -> dict:
+    mm_config_path = root / "meeting_minutes" / "config" / "meeting_minutes_config.json"
+    mm_cfg = json.loads(mm_config_path.read_text(encoding="utf-8")) if mm_config_path.exists() else {}
+    jira_base_url = mm_cfg.get("jira_base_url", "")
+
     conn = _db_conn(root)
     if not conn:
-        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None,
+                "jira_base_url": jira_base_url}
     try:
         session_count = (conn.execute("SELECT COUNT(*) FROM meeting_session").fetchone() or [0])[0]
         open_actions = (conn.execute(
@@ -2042,9 +2047,11 @@ def _load_minutes_summary(root: Path) -> dict:
             "high_patterns": high_patterns,
             "top_theme": _sanitize_minutes_text(top_theme or ""),
             "top_theme_count": top_theme_count,
+            "jira_base_url": jira_base_url,
         }
     except sqlite3.OperationalError:
-        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None,
+                "jira_base_url": jira_base_url}
     finally:
         conn.close()
 
