@@ -2055,7 +2055,9 @@ def _load_minutes_summary(root: Path) -> dict:
     try:
         session_count = (conn.execute("SELECT COUNT(*) FROM meeting_session").fetchone() or [0])[0]
         open_actions = (conn.execute(
-            "SELECT COUNT(*) FROM meeting_action_item WHERE status = 'open'"
+            """SELECT COUNT(*) FROM meeting_action_item
+               WHERE status = 'open'
+                 AND (validity IS NULL OR validity = 'yes')"""
         ).fetchone() or [0])[0]
         high_patterns = (conn.execute(
             "SELECT COUNT(*) FROM meeting_pattern WHERE severity IN ('HIGH', 'MEDIUM')"
@@ -2692,6 +2694,7 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.first_seen_date, ai.last_seen_date,
                    ai.linked_jira_key, ai.linked_ss_row_id,
                    ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
+                   ai.validity,
                    ms.session_title, ms.session_date, ms.source_ref, ms.ingested_at, ms.extracted_at
             FROM meeting_action_item ai
             JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
