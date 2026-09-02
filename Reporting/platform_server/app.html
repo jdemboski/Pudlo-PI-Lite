@@ -200,7 +200,7 @@ a { color: var(--accent); }
 /* ── KPI tiles ────────────────────────────────────────────────────────────── */
 .kpi-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px 18px 14px; }
 .kpi-label { font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); margin-bottom: 8px; }
-.kpi-value { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+.kpi-value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
 .kpi-sub   { font-size: 11px; color: var(--text-m); margin-top: 5px; }
 .kpi-red   { color: var(--red); }
 .kpi-amber { color: var(--amber); }
@@ -954,7 +954,7 @@ a { color: var(--accent); }
 .intel-zone-divider { display:flex; align-items:center; gap:12px; margin:24px 0 16px; }
 .intel-zone-divider::before,.intel-zone-divider::after { content:''; flex:1; height:1px; background:var(--border); }
 .intel-zone-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); white-space:nowrap; }
-.release-status-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; margin-bottom:20px; }
+.release-status-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:20px; }
 .release-status-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--pi-r-md,10px); padding:12px 14px; }
 .release-status-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
 .release-status-name { font-size:12px; font-weight:700; color:var(--text); }
@@ -2810,6 +2810,7 @@ async function loadIntelligence() {
   let ov = '';
 
   // Zone 1 — Executive Brief
+  ov += '<div class="section-label" style="margin-bottom:10px;padding-bottom:0;border:none">Executive Brief</div>';
   ov += _renderExecBrief(intel);
   ov += _renderKTK(intel);
   ov += _renderKPISignals(intel);
@@ -2830,25 +2831,11 @@ async function loadIntelligence() {
   </div>`;
   ov += '</div>';
 
-  // Delivery Overview — compact 2-column: pipeline funnel + test-load concentration
-  // sharing the row instead of one chart eating the full width.
-  ov += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-    <div class="section-label" style="margin-bottom:0;padding-bottom:0;border:none">Delivery Overview</div>
-    <button class="btn btn-secondary" id="delivery-toggle-btn" style="font-size:10px;padding:3px 10px;margin-left:auto" onclick="intelChartToggle('completion')">Completion % view</button>
-  </div>
-  <div id="delivery-grid" class="grid-2" style="margin-bottom:20px;align-items:start">
-    <div class="card" style="margin:0">
-      <div class="card-hdr"><span class="card-title">Pipeline Funnel</span></div>
-      <div id="funnel-wrap" class="funnel-wrap"></div>
-    </div>
-    <div class="card" style="margin:0">
-      <div class="card-hdr"><span class="card-title">Test Load Concentration</span><span class="card-meta">SIT + UAT, near-term</span></div>
-      <div class="card-body" id="owner-risk-wrap" style="padding:6px 16px"></div>
-    </div>
-  </div>
-  <div id="chart-completion-wrap" class="card" style="display:none;margin-bottom:20px">
-    <div class="card-hdr"><span class="card-title">Release Completion — IPP vs Delivery</span></div>
-    <div class="card-body"><div class="chart-wrap" style="height:240px"><canvas id="chart-completion"></canvas></div></div>
+  // Delivery Overview — Release Delivery Progress funnel (full-width)
+  ov += `<div class="section-label" style="margin-bottom:10px;padding-bottom:0;border:none">Delivery Overview</div>
+  <div class="card" style="margin-bottom:20px">
+    <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
+    <div id="funnel-wrap" class="funnel-wrap"></div>
   </div>`;
 
   // Data integrity note (collapsible toggle)
