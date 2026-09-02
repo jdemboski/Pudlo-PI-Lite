@@ -183,8 +183,17 @@ _FONT_SIZE_RE = re.compile(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)pt", re.IGNORE
 # Owner validation — reject role names, slash-separated entries, and empty/placeholder values
 _BLOCKED_OWNERS = frozenset({
     'presenter', 'facilitator', 'unknown', 'team', 'tbd', 'tbc', 'all', 'n/a',
-    'na', 'none', 'everyone', 'group', 'attendees', 'participants'
+    'na', 'none', 'everyone', 'group', 'attendees', 'participants',
+    'asap', 'immediately', 'urgent', 'ongoing', 'eod', 'eow', 'today', 'tomorrow',
 })
+
+# Matches date-range owners like "Aug 14-15", "September 2", "Oct 1"
+_DATE_OWNER_RE = re.compile(
+    r'^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|'
+    r'jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+    r'\s+\d',
+    re.IGNORECASE,
+)
 
 
 def _is_valid_owner(name: str) -> bool:
@@ -201,6 +210,9 @@ def _is_valid_owner(name: str) -> bool:
     # Block entries that are purely role-like (no space in a short string)
     if len(name.split()) == 1 and len(name) > 12:
         return False  # Long single-word entries are likely roles/emails
+    # Block date-range entries like "Aug 14-15" or "September 2"
+    if _DATE_OWNER_RE.match(name.strip()):
+        return False
     return True
 
 
@@ -212,6 +224,14 @@ def _parse_action_item_line(line: str) -> "dict | None":
     # Reject Q&A format: "Question | ..." or "Answer | ..." — pipe/colon-delimited non-action rows.
     first_segment = re.split(r"[|]", stripped)[0].strip().lower()
     if first_segment in _NON_ACTION_PREFIXES:
+        return None
+    # Reject "No action items identified..." and similar negative notices.
+    if re.match(r'^no\s+action\s+items?\b', stripped, re.IGNORECASE) or \
+       re.match(r'^none\s+identified\b', stripped, re.IGNORECASE) or \
+       re.match(r'^no\s+actions?\s*[.—\-:]', stripped, re.IGNORECASE):
+        return None
+    # Reject Q&A prose — any line containing a question mark is a question/answer exchange.
+    if '?' in stripped:
         return None
     m = _ACTION_ITEM_RE.match(stripped)
     if m and m.group("desc"):
