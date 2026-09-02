@@ -6710,22 +6710,20 @@ function renderMinutes() {
   // ── Tab 2: Action Item Tracker ──
   let t2 = `<div class="tab-panel ${minutesState.tab==='actions'?'active':''}" id="mm-tab-actions">`;
 
-  t2 += `<div style="margin-bottom:14px">
+  // Search + status filters on one row
+  t2 += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
     <input type="text" id="mm-actions-search-input" placeholder="Search owners, descriptions, Jira keys, or session titles…"
       value="${esc(minutesState.actionSearchQuery)}"
       oninput="minutesState.actionSearchQuery=this.value;renderMinutes()"
-      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
-  </div>`;
-
-  // Status filter chips
-  t2 += `<div style="display:flex;gap:8px;margin-bottom:16px">`;
+      style="flex:1 1 300px;min-width:200px;box-sizing:border-box;padding:8px 14px;border:2px solid var(--pi-accent);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;font-weight:500;outline:none;transition:border-color var(--pi-duration-fast)">
+    <div style="display:flex;gap:6px;flex-shrink:0">`;
   for (const s of ['open','carried','closed','']) {
-    const label = s || 'All';
+    const label = s ? s.charAt(0).toUpperCase()+s.slice(1) : 'All';
     const active = minutesState.statusFilter === s;
     t2 += `<button class="btn ${active?'btn-primary':'btn-secondary'}" style="font-size:11px"
-      onclick="mmFilterStatus('${s}')">${esc(label.charAt(0).toUpperCase()+label.slice(1)||'All')}</button>`;
+      onclick="mmFilterStatus('${s}')">${esc(label)}</button>`;
   }
-  t2 += `</div>`;
+  t2 += `</div></div>`;
 
   const filteredActions = actions
     .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
