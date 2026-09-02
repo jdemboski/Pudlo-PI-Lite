@@ -225,14 +225,25 @@ def _parse_action_item_line(line: str) -> "dict | None":
     first_segment = re.split(r"[|]", stripped)[0].strip().lower()
     if first_segment in _NON_ACTION_PREFIXES:
         return None
-    # Reject "No action items identified..." and similar negative notices.
-    if re.match(r'^no\s+action\s+items?\b', stripped, re.IGNORECASE) or \
+    # Reject "No action items identified..." — allow optional qualifiers like "formal", "additional".
+    if re.match(r'^no\s+(?:\w+\s+)*action\s+items?\b', stripped, re.IGNORECASE) or \
        re.match(r'^none\s+identified\b', stripped, re.IGNORECASE) or \
-       re.match(r'^no\s+actions?\s*[.—\-:]', stripped, re.IGNORECASE):
+       re.match(r'^no\s+(?:\w+\s+)*actions?\s*[.—\-:]', stripped, re.IGNORECASE) or \
+       re.match(r'^no\s+formal\b', stripped, re.IGNORECASE):
         return None
     # Reject Q&A prose — any line containing a question mark is a question/answer exchange.
     if '?' in stripped:
         return None
+    # Handle pipe-delimited format: "Description | Owner | Due date"
+    if '|' in stripped:
+        parts = [p.strip() for p in stripped.split('|')]
+        desc = parts[0].strip()
+        if desc and len(desc) > 5:
+            owner_candidate = parts[1].strip() if len(parts) > 1 else None
+            due_candidate = parts[2].strip() if len(parts) > 2 else None
+            owner = owner_candidate if (owner_candidate and _is_valid_owner(owner_candidate)) else None
+            due = shared_lib.parse_date_str(due_candidate) if due_candidate else None
+            return {"owner": owner, "description": desc, "due_date": due}
     m = _ACTION_ITEM_RE.match(stripped)
     if m and m.group("desc"):
         due = shared_lib.parse_date_str(m.group("due")) if m.group("due") else None

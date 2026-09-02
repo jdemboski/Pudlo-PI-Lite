@@ -20,11 +20,13 @@ _TIMING_BLOCKED = frozenset({
 
 def _is_bad(owner, desc):
     if desc:
-        if re.match(r'^no\s+action\s+items?\b', desc, re.IGNORECASE):
+        if re.match(r'^no\s+(?:\w+\s+)*action\s+items?\b', desc, re.IGNORECASE):
             return True
         if re.match(r'^none\s+identified\b', desc, re.IGNORECASE):
             return True
-        if re.match(r'^no\s+actions?\s*[.—\-:]', desc, re.IGNORECASE):
+        if re.match(r'^no\s+(?:\w+\s+)*actions?\s*[.—\-:]', desc, re.IGNORECASE):
+            return True
+        if re.match(r'^no\s+formal\b', desc, re.IGNORECASE):
             return True
         if '?' in desc:
             return True

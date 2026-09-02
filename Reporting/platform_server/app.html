@@ -6420,6 +6420,20 @@ function mmRecurBadge(count) {
   return `<span class="mm-recur-badge ${cls}">${count}×</span>`;
 }
 
+function mmOwnerDisplay(owner) {
+  if (!owner) return '<span style="color:var(--text-m)">—</span>';
+  if (/^[\(\s]*unattributed/i.test(owner))
+    return '<span class="mm-chip" style="background:var(--pi-surface-raised,var(--pi-surface));color:var(--text-m);font-size:10px;font-weight:500">Pending</span>';
+  return esc(owner);
+}
+
+function mmCleanDesc(desc) {
+  if (!desc) return '';
+  // Strip trailing "| owner | timing" metadata embedded from pipe-delimited meeting notes
+  const first = desc.split('|')[0].trim();
+  return first || desc;
+}
+
 function mmPrioBadge(prio) {
   if (!prio) return '<span style="color:var(--text-m);font-size:10px">—</span>';
   const cls = prio === 'High' ? 'mm-prio-high' : prio === 'Medium' ? 'mm-prio-medium' : 'mm-prio-low';
@@ -6719,20 +6733,32 @@ function renderMinutes() {
   // ── Tab 2: Action Item Tracker ──
   let t2 = `<div class="tab-panel ${minutesState.tab==='actions'?'active':''}" id="mm-tab-actions">`;
 
-  // Search + status filters on one row
+  // Search + status filters + sort — all one row
   t2 += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
     <input type="text" id="mm-actions-search-input" placeholder="Search owners, descriptions, Jira keys, or session titles…"
       value="${esc(minutesState.actionSearchQuery)}"
       oninput="minutesState.actionSearchQuery=this.value;renderMinutes()"
-      style="flex:1 1 300px;min-width:200px;box-sizing:border-box;padding:8px 14px;border:2px solid var(--pi-accent);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;font-weight:500;outline:none;transition:border-color var(--pi-duration-fast)">
-    <div style="display:flex;gap:6px;flex-shrink:0">`;
+      style="flex:1 1 0;min-width:0;box-sizing:border-box;padding:9px 14px;border:1.5px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface-raised,var(--pi-surface));color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">`;
   for (const s of ['open','carried','closed','']) {
     const label = s ? s.charAt(0).toUpperCase()+s.slice(1) : 'All';
     const active = minutesState.statusFilter === s;
     t2 += `<button class="btn ${active?'btn-primary':'btn-secondary'}" style="font-size:11px"
       onclick="mmFilterStatus('${s}')">${esc(label)}</button>`;
   }
-  t2 += `</div></div>`;
+  t2 += `<span style="display:inline-block;width:1px;height:16px;background:var(--pi-border);margin:0 2px;align-self:center"></span>
+      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:6px;white-space:nowrap">Sort
+        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
+          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
+          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
+          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
+          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
+          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
+        </select>
+      </label>
+    </div>
+  </div>`;
 
   const filteredActions = actions
     .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
@@ -6759,22 +6785,10 @@ function renderMinutes() {
           <th>First Seen</th><th>Last Seen</th><th>Recurrence</th><th>JIRA</th>
           <th>Closed by</th><th>Action</th>
         </tr></thead><tbody>`;
-    t2 += `<div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 14px 0;flex-wrap:wrap">
-      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
-        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
-          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
-          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
-          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
-          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
-          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
-          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
-        </select>
-      </label>
-    </div>`;
     for (const a of sortedActions) {
       t2 += `<tr>
-        <td style="font-size:11px;white-space:nowrap">${esc(a.owner||'—')}</td>
-        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(a.description||'')}</span></td>
+        <td style="font-size:11px;white-space:nowrap">${mmOwnerDisplay(a.owner)}</td>
+        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(mmCleanDesc(a.description))}</span></td>
         <td>${mmPrioBadge(a.inferred_priority)}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
