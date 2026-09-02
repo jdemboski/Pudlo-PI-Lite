@@ -706,7 +706,7 @@ def generate_release_narratives(root: Path, run_id: str | None = None) -> dict:
                       AND rm.ipp_release = ?
                       AND ic.active_flag = 1
                       AND ifv.client = 'SW' AND ifv.account = 'BIOS'
-                    LIMIT 30
+                    LIMIT 200
                 """, [release]).fetchall()
                 features_for_narr = [dict(r) for r in frows]
             except Exception:
@@ -821,35 +821,72 @@ def _generate_release_summary_bullets(
     return []
 
 
+_TAXONOMY_SYSTEM = (
+    "You are defining product area categories for a software ERP release. "
+    "Given a sample of feature titles, return a JSON array of 5-10 short category names (2-4 words each) "
+    "that cover the functional areas represented. Be specific to the domain, not generic. "
+    "Output ONLY a JSON array of strings. No preamble."
+)
+
+_CLASSIFY_SYSTEM = (
+    "You are classifying software features into product area categories. "
+    "Given a taxonomy of categories and a list of features, assign each feature to the best-matching category. "
+    "Use ONLY the categories provided. "
+    "Output ONLY a JSON object mapping issue_key to category name. No preamble."
+)
+
+
 def _assign_product_categories(
     release: str,
     uncategorized: list[dict],
     existing_categories: list[str],
     run_id: str | None = None,
 ) -> dict[str, str]:
-    """Returns {issue_key: category} for features missing product_line."""
-    if not uncategorized:
+    """Returns {issue_key: category} for all uncategorized features using a two-pass approach:
+    1. Build taxonomy from a sample of features (or reuse existing_categories)
+    2. Classify all features in batches of 50 against the taxonomy
+    """
+    if not uncategorized or ai_call is None:
         return {}
-    lines = [f"{f['issue_key']}: {f.get('summary','')}" for f in uncategorized[:25]]
-    cats_str = ", ".join(existing_categories) if existing_categories else "none yet"
-    content = (
-        f"Release: {release}\n"
-        f"Existing product categories: {cats_str}\n"
-        f"Features to categorize:\n" + "\n".join(lines)
-    )
-    messages = [{"role": "user", "content": content}]
-    try:
-        if ai_call is None:
+
+    # Pass 1: establish taxonomy
+    if existing_categories:
+        taxonomy = existing_categories
+    else:
+        sample_lines = "\n".join(f"- {f.get('summary','')}" for f in uncategorized[:30])
+        try:
+            result = ai_call("feature_taxonomy", [{"role": "user", "content": f"Release: {release}\nFeatures:\n{sample_lines}"}],
+                             system=_TAXONOMY_SYSTEM, run_id=run_id)
+            if getattr(result, "ok", True):
+                parsed = _parse_json_safe(result.content)
+                taxonomy = parsed if isinstance(parsed, list) else []
+            else:
+                taxonomy = []
+        except Exception:
+            taxonomy = []
+        if not taxonomy:
             return {}
-        result = ai_call("feature_product_map", messages, system=_FPM_SYSTEM, run_id=run_id)
-        if not getattr(result, "ok", True):
-            return {}
-        parsed = _parse_json_safe(result.content)
-        if isinstance(parsed, dict):
-            return {k: str(v) for k, v in parsed.items() if k and v}
-    except Exception:
-        pass
-    return {}
+
+    cats_str = ", ".join(str(c) for c in taxonomy)
+
+    # Pass 2: classify in batches of 50
+    output: dict[str, str] = {}
+    for i in range(0, len(uncategorized), 50):
+        batch = uncategorized[i:i + 50]
+        lines = "\n".join(f"{f['issue_key']}: {f.get('summary','')}" for f in batch)
+        content = f"Categories: {cats_str}\n\nFeatures:\n{lines}"
+        try:
+            result = ai_call("feature_product_map", [{"role": "user", "content": content}],
+                             system=_CLASSIFY_SYSTEM, run_id=run_id)
+            if not getattr(result, "ok", True):
+                continue
+            parsed = _parse_json_safe(result.content)
+            if isinstance(parsed, dict):
+                output.update({k: str(v) for k, v in parsed.items() if k and v})
+        except Exception:
+            continue
+
+    return output
 
 
 # ── Delivery-intelligence DB helpers ─────────────────────────────────────────
