@@ -240,6 +240,7 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
 
     # Update action item priority/confidence/validity/corrections by snippet match
     action_items_enriched = extracted.get("action_items_enriched", []) or []
+    _MISSING = object()
     for enriched in action_items_enriched:
         snippet = (enriched.get("description_snippet") or "")[:60]
         if not snippet:
@@ -275,7 +276,7 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
         confidence = enriched.get("confidence")
         validity = enriched.get("is_valid_action")  # "yes"|"uncertain"|"no"
         corrected_desc = enriched.get("corrected_description") or None
-        corrected_owner = enriched.get("corrected_owner") or None
+        corrected_owner = enriched.get("corrected_owner", _MISSING)
         corrected_due = enriched.get("corrected_due_date") or None
 
         # Build dynamic UPDATE — only set fields that the AI returned
@@ -287,9 +288,9 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
         if corrected_desc:
             sets.append("description = ?")
             vals.append(corrected_desc)
-        if corrected_owner is not None:  # explicit null means "clear it"
+        if corrected_owner is not _MISSING:
             sets.append("owner = ?")
-            vals.append(corrected_owner if corrected_owner else None)
+            vals.append(corrected_owner)  # None if AI returned null (clears owner), else the name string
         if corrected_due:
             sets.append("due_date = ?")
             vals.append(corrected_due)
