@@ -169,6 +169,14 @@ _ACTION_ITEM_RE = re.compile(
     r"^(?P<owner>[^:]+):\s*(?P<desc>.+?)(?:\s*[\(\[]\s*(?:due|by|target)?:?\s*(?P<due>[^\)\]]+)[\)\]])?$",
     re.IGNORECASE,
 )
+
+# First-segment keywords that indicate non-action content (Q&A, headers, roles).
+_NON_ACTION_PREFIXES: frozenset[str] = frozenset({
+    "question", "q", "answer", "answered by", "answered",
+    "decision", "risk", "note", "discussion", "topic",
+    "agenda", "attendee", "presenter", "facilitator",
+})
+
 _BULLET_PREFIX_RE = re.compile(r"^(?:[\u2022\u25cf\u25e6\u00b7\-\*\u2013\u2014]+|\(?\d+[.)])\s*")
 _FONT_SIZE_RE = re.compile(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)pt", re.IGNORECASE)
 
@@ -198,7 +206,14 @@ def _is_valid_owner(name: str) -> bool:
 
 def _parse_action_item_line(line: str) -> "dict | None":
     """Parse 'Owner: description (due Date)' bullet line. Returns None if no description."""
-    m = _ACTION_ITEM_RE.match(line.strip())
+    stripped = line.strip()
+    if not stripped:
+        return None
+    # Reject Q&A format: "Question | ..." or "Answer | ..." — pipe/colon-delimited non-action rows.
+    first_segment = re.split(r"[|:]", stripped)[0].strip().lower()
+    if first_segment in _NON_ACTION_PREFIXES:
+        return None
+    m = _ACTION_ITEM_RE.match(stripped)
     if m and m.group("desc"):
         due = shared_lib.parse_date_str(m.group("due")) if m.group("due") else None
         owner = m.group("owner").strip() if m.group("owner") else None
@@ -210,9 +225,8 @@ def _parse_action_item_line(line: str) -> "dict | None":
             "due_date": due,
         }
     # Fallback: treat whole line as description, no owner/due
-    line = line.strip()
-    if line:
-        return {"owner": None, "description": line, "due_date": None}
+    if stripped:
+        return {"owner": None, "description": stripped, "due_date": None}
     return None
 
 
@@ -458,6 +472,10 @@ class _OneNoteParser(HTMLParser):
                     owner = row[owner_idx].strip() if owner_idx is not None and owner_idx < len(row) else ""
                     desc = row[desc_idx].strip() if desc_idx is not None and desc_idx < len(row) else " | ".join(row)
                     due = row[due_idx].strip() if due_idx is not None and due_idx < len(row) else None
+                    # Reject Q&A format and non-action prefixes in table rows
+                    first_segment = re.split(r"[|:]", desc)[0].strip().lower()
+                    if first_segment in _NON_ACTION_PREFIXES:
+                        continue
                     due_parsed = shared_lib.parse_date_str(due) if due else None
                     if desc:
                         action_items.append({"owner": owner or None, "description": desc, "due_date": due_parsed})
