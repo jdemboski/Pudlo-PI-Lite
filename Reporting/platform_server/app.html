@@ -5362,8 +5362,8 @@ async function _loadFeaturesTab(name) {
   const fpm = state.narratives?.[name]?.feature_product_map || {};
   const featuresWithProduct = features.map(f => ({
     ...f,
-    product_label: f.product_line || fpm[f.issue_key] || null,
-    product_ai: !f.product_line && !!fpm[f.issue_key],
+    product_label: f.product || fpm[f.issue_key] || null,
+    product_ai: !f.product && !!fpm[f.issue_key],
   }));
 
   // Build "by product" breakdown
@@ -5422,17 +5422,12 @@ async function _loadFeaturesTab(name) {
     ).join('')}
   </div>`;
 
-  // Unified Product × Stage table with mini progress bar + semantic stage colors
+  // Unified Product × Stage heat map — intensity per cell, stage hues for visual scanning
   const HEAT_STAGES = ['done','uat','sit','in_progress','backlog'];
   const HEAT_LABELS = {done:'Done',uat:'UAT',sit:'SIT',in_progress:'In Prog',backlog:'Backlog'};
-  const STAGE_COLORS = {
-    done:        'oklch(0.440 0.160 142 / 0.18)',  // green tint
-    uat:         'oklch(0.520 0.205 222 / 0.28)',  // deep accent
-    sit:         'oklch(0.520 0.205 222 / 0.16)',  // mid accent
-    in_progress: 'oklch(0.520 0.205 222 / 0.09)',  // light accent
-    backlog:     'var(--surface-2)',                // neutral
-  };
-  const STAGE_TEXT = {done:'var(--green)', uat:'var(--accent)', sit:'var(--accent)', in_progress:'var(--text-m)', backlog:'var(--text-m)'};
+  // Each stage gets its own hue; intensity (lightness) scales with count within that stage
+  const STAGE_HUE = {done:142, uat:222, sit:222, in_progress:222, backlog:220};
+  const STAGE_CHROMA = {done:0.14, uat:0.18, sit:0.14, in_progress:0.08, backlog:0.03};
 
   const productTable = {};
   for (const f of featuresWithProduct) {
@@ -5444,25 +5439,42 @@ async function _loadFeaturesTab(name) {
     if (f.product_ai === true) productTable[cat].ai_assigned = true;
   }
 
+  // Max per stage (for normalizing intensity within each column)
+  const stageMax = {};
+  for (const s of HEAT_STAGES) {
+    stageMax[s] = Math.max(1, ...Object.values(productTable).map(d => d[s]||0));
+  }
+
+  // cellBg: oklch lightness 0.96 (empty) → 0.40 (max), chroma scales with hue
+  const cellBg = (s, n) => {
+    if (!n) return 'transparent';
+    const t = n / stageMax[s];  // 0..1
+    const L = 0.92 - t * 0.48; // lighter when few, darker when many
+    return `oklch(${L.toFixed(2)} ${(STAGE_CHROMA[s] * (0.3 + t * 0.7)).toFixed(3)} ${STAGE_HUE[s]})`;
+  };
+  const cellColor = (s, n) => n ? (s === 'done' ? 'var(--green)' : s === 'backlog' ? 'var(--text-m)' : 'var(--accent)') : 'var(--text-m)';
+
+  // Mini bar: stacked by stage using the same hues at mid-intensity
+  const barColor = {done:'oklch(0.55 0.14 142)',uat:'oklch(0.52 0.20 222)',sit:'oklch(0.62 0.14 222)',in_progress:'oklch(0.75 0.08 222)',backlog:'var(--border)'};
+
   const thStyle = `font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);padding:0 10px 8px;text-align:center`;
   const productTableRows = Object.entries(productTable)
     .sort((a,b) => b[1].total - a[1].total)
     .map(([cat, d]) => {
       const aiTag = d.ai_assigned ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
-      // mini stacked bar
       const barSegs = HEAT_STAGES.map(s => {
         const pct = d.total ? (d[s]||0) / d.total * 100 : 0;
-        return pct > 0 ? `<div style="flex:0 0 ${pct}%;background:${STAGE_COLORS[s]};height:100%;border-radius:1px" title="${HEAT_LABELS[s]}: ${d[s]}"></div>` : '';
+        return pct > 0 ? `<div style="flex:0 0 ${pct.toFixed(1)}%;background:${barColor[s]};height:100%" title="${HEAT_LABELS[s]}: ${d[s]}"></div>` : '';
       }).join('');
-      const miniBar = `<div style="display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--border);gap:1px;min-width:80px">${barSegs}</div>`;
+      const miniBar = `<div style="display:flex;height:7px;border-radius:3px;overflow:hidden;background:var(--border);gap:1px;min-width:100px">${barSegs}</div>`;
       return `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:7px 12px 7px 0;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap">${esc(cat)}${aiTag}</td>
-        <td style="padding:7px 8px;min-width:100px">${miniBar}</td>
+        <td style="padding:7px 8px;min-width:110px">${miniBar}</td>
         ${HEAT_STAGES.map(s => {
           const n = d[s]||0;
-          return `<td style="text-align:center;padding:7px 8px;font-size:12px;font-weight:${n>0?'700':'400'};color:${n>0?STAGE_TEXT[s]:'var(--text-m)'};font-variant-numeric:tabular-nums;background:${n>0?STAGE_COLORS[s]:'transparent'};border-radius:3px">${n||'—'}</td>`;
+          return `<td style="text-align:center;padding:6px 8px;font-size:12px;font-weight:${n>0?'700':'400'};color:${cellColor(s,n)};font-variant-numeric:tabular-nums;background:${cellBg(s,n)};border-radius:3px;transition:background 200ms">${n||'—'}</td>`;
         }).join('')}
-        <td style="text-align:right;padding:7px 0 7px 8px;font-size:12px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums">${d.total}</td>
+        <td style="text-align:right;padding:7px 0 7px 10px;font-size:12px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums">${d.total}</td>
       </tr>`;
     }).join('');
 

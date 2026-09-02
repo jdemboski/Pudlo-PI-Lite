@@ -482,7 +482,25 @@ def _load_pressure_data(root: Path) -> list:
         conn.close()
 
 
+def _extract_jira_option(extras: dict, *fields: str) -> str | None:
+    """Extract the .value from a double-encoded JIRA option object in extras_json."""
+    import json as _json
+    for field in fields:
+        raw = extras.get(field)
+        if not raw:
+            continue
+        try:
+            obj = _json.loads(raw) if isinstance(raw, str) else raw
+            val = obj.get("value", "") if isinstance(obj, dict) else ""
+            if val:
+                return val.strip()
+        except Exception:
+            continue
+    return None
+
+
 def _load_release_features(root: Path, release: str) -> list:
+    import json as _json
     conn = _db_conn(root)
     if not conn:
         return []
@@ -494,7 +512,7 @@ def _load_release_features(root: Path, release: str) -> list:
                 ifv.status,
                 ifv.status_class,
                 ic.priority,
-                json_extract(ic.extras_json, '$."Custom field (Product Line)"') AS product_line
+                ic.extras_json
             FROM issue_fix_version ifv
             JOIN issue_current ic ON ic.issue_key = ifv.issue_key
             JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
@@ -505,14 +523,22 @@ def _load_release_features(root: Path, release: str) -> list:
               AND ifv.account = 'BIOS'
             ORDER BY ic.priority
         """, [release]).fetchall()
-        # Derive funnel stage from raw JIRA status using the same map as _load_funnel_data
+
+        _stage_order = {"done": 5, "uat": 4, "sit": 3, "in_progress": 2, "backlog": 1}
         result = []
         for r in rows:
             row = dict(r)
+            extras = _json.loads(row.pop("extras_json", None) or "{}")
+            # Prefer jira_field::Product, fall back to Product Group, then Product Line
+            row["product"] = _extract_jira_option(
+                extras,
+                "jira_field::Product",
+                "jira_field::Product Group",
+                "jira_field::Product Line",
+            )
             row["stage"] = _FUNNEL_STAGE_MAP.get(row["status"], "backlog")
             result.append(row)
-        # Sort by stage depth: done→uat→sit→in_progress→backlog
-        _stage_order = {"done": 5, "uat": 4, "sit": 3, "in_progress": 2, "backlog": 1}
+
         result.sort(key=lambda x: -_stage_order.get(x["stage"], 0))
         return result
     except Exception:
