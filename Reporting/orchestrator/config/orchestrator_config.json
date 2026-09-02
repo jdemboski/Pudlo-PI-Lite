@@ -85,10 +85,26 @@
       "_notes": "Stage 3: Sonnet executive briefs per session + Haiku cross-session pattern detection + delivery data linking to JIRA/Smartsheet."
     },
     {
+      "id": "meeting_minutes_qualify",
+      "label": "Meeting Minutes — Action Item Qualify",
+      "enabled": true,
+      "order": 4,
+      "script": "meeting_minutes/scripts/meeting_minutes_qualify.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": ".env",
+      "depends_on": [
+        "meeting_minutes_brief"
+      ],
+      "_notes": "Stage 4: close open action items detected via JIRA status (free) or Haiku AI analysis of subsequent sessions (cached). Retroactive on first run. Skips manual_override=1 items."
+    },
+    {
       "id": "jira",
       "label": "JIRA Pipeline",
       "enabled": true,
-      "order": 4,
+      "order": 5,
       "script": "JIRA/scripts/jira_pipeline.py",
       "args": [
         "--root",
@@ -106,7 +122,7 @@
       "id": "raid_hygiene",
       "label": "RAID Hygiene Detection",
       "enabled": true,
-      "order": 4.1,
+      "order": 5.1,
       "script": "JIRA/scripts/raid_hygiene.py",
       "args": [
         "--root",
@@ -127,7 +143,7 @@
       "id": "raid_hygiene_pov",
       "label": "RAID Hygiene AI Point-of-View",
       "enabled": false,
-      "order": 4.2,
+      "order": 5.2,
       "script": "JIRA/scripts/raid_hygiene_pov.py",
       "args": [
         "--root",
@@ -145,7 +161,7 @@
       "id": "ss_extract",
       "label": "Smartsheet API Extract",
       "enabled": true,
-      "order": 5,
+      "order": 6,
       "script": "Smartsheet/scripts/ss_api_extract.py",
       "args": [
         "--root",
@@ -161,7 +177,7 @@
       "id": "ss_pipeline",
       "label": "Smartsheet Pipeline (IPP Ingest)",
       "enabled": true,
-      "order": 6,
+      "order": 7,
       "script": "Smartsheet/scripts/ss_pipeline.py",
       "args": [
         "--root",
@@ -179,7 +195,7 @@
       "id": "cs_jira_enrichment",
       "label": "JIRA Cross-Source Enrichment",
       "enabled": true,
-      "order": 7,
+      "order": 8,
       "script": "cross_source/scripts/cs_jira_enrichment.py",
       "args": [
         "--root",
@@ -200,7 +216,7 @@
       "id": "sentinel",
       "label": "Release Sentinel",
       "enabled": true,
-      "order": 8,
+      "order": 9,
       "script": "exec_report/scripts/release_sentinel.py",
       "args": [
         "--root",
@@ -216,7 +232,7 @@
       "id": "ss_momentum",
       "label": "Release Momentum Tracking",
       "enabled": true,
-      "order": 9,
+      "order": 10,
       "script": "Smartsheet/scripts/ss_momentum.py",
       "args": [
         "--root",
@@ -232,7 +248,7 @@
       "id": "ss_owner_risk",
       "label": "Owner Workload & Concentration Risk",
       "enabled": true,
-      "order": 10,
+      "order": 11,
       "script": "Smartsheet/scripts/ss_owner_risk.py",
       "args": [
         "--root",
@@ -250,7 +266,7 @@
       "id": "ss_hygiene",
       "label": "IPP Hygiene Detection",
       "enabled": true,
-      "order": 11,
+      "order": 12,
       "script": "Smartsheet/scripts/ss_hygiene.py",
       "args": [
         "--root",
@@ -269,7 +285,7 @@
       "id": "ss_hygiene_pov",
       "label": "IPP Hygiene AI Point-of-View",
       "enabled": false,
-      "order": 12,
+      "order": 13,
       "script": "Smartsheet/scripts/ss_hygiene_pov.py",
       "args": [
         "--root",
@@ -285,7 +301,7 @@
       "id": "qualify",
       "label": "Cross-Source Qualification",
       "enabled": true,
-      "order": 13,
+      "order": 14,
       "script": "cross_source/scripts/qualify_progress.py",
       "args": [
         "--root",
@@ -305,7 +321,7 @@
       "id": "snapshot_history",
       "label": "Qualification Trend Snapshot",
       "enabled": true,
-      "order": 14,
+      "order": 15,
       "script": "cross_source/scripts/snapshot_history.py",
       "args": [
         "--root",
@@ -321,7 +337,7 @@
       "id": "signal_drift",
       "label": "Signal Drift Detector",
       "enabled": true,
-      "order": 15,
+      "order": 16,
       "script": "cross_source/scripts/signal_drift.py",
       "args": [
         "--root",
@@ -340,7 +356,7 @@
       "id": "gap_review",
       "label": "Gap Confirmation Packet",
       "enabled": false,
-      "order": 16,
+      "order": 17,
       "script": "cross_source/scripts/gap_review.py",
       "args": [
         "--root",
@@ -358,7 +374,7 @@
       "id": "ss_implicit_risk",
       "label": "Implicit Risk Detection",
       "enabled": true,
-      "order": 17,
+      "order": 18,
       "script": "Smartsheet/scripts/ss_implicit_risk.py",
       "args": [
         "--root",
@@ -374,7 +390,7 @@
       "id": "ss_brief",
       "label": "Pre-Call Delivery Brief",
       "enabled": true,
-      "order": 18,
+      "order": 19,
       "script": "Smartsheet/scripts/ss_brief.py",
       "args": [
         "--root",
@@ -390,7 +406,7 @@
       "id": "exec_report",
       "label": "Executive Intelligence Report",
       "enabled": true,
-      "order": 19,
+      "order": 20,
       "script": "exec_report/scripts/exec_report.py",
       "args": [
         "--root",
@@ -409,7 +425,7 @@
       "id": "program_ops_brief",
       "label": "Program Ops Narration",
       "enabled": true,
-      "order": 20,
+      "order": 21,
       "script": "program_ops/scripts/program_ops_brief.py",
       "args": [
         "--root",
@@ -427,7 +443,7 @@
       "id": "structural_findings",
       "label": "Intelligence Structural Findings",
       "enabled": true,
-      "order": 21,
+      "order": 22,
       "script": "exec_report/scripts/generate_structural_findings.py",
       "args": [
         "--root",
@@ -442,7 +458,7 @@
       "id": "release_report",
       "label": "Per-Release Status Pages",
       "enabled": true,
-      "order": 22,
+      "order": 23,
       "script": "exec_report/scripts/release_report.py",
       "args": [
         "--root",
@@ -459,7 +475,7 @@
       "id": "release_hub",
       "label": "Release Hub (Executive Dashboard)",
       "enabled": true,
-      "order": 23,
+      "order": 24,
       "script": "exec_report/scripts/release_hub.py",
       "args": [
         "--root",
@@ -477,7 +493,7 @@
       "id": "narrative_audit",
       "label": "Narrative Fact-Checker",
       "enabled": false,
-      "order": 24,
+      "order": 25,
       "script": "exec_report/scripts/narrative_auditor.py",
       "args": [
         "--root",
@@ -493,7 +509,7 @@
       "id": "excel_workbook",
       "label": "Unified Stakeholder Workbook",
       "enabled": true,
-      "order": 25,
+      "order": 26,
       "script": "excel_workbook/scripts/excel_workbook.py",
       "args": [
         "--root",
@@ -510,7 +526,7 @@
       "id": "release_dashboard",
       "label": "Release Health Dashboard",
       "enabled": true,
-      "order": 26,
+      "order": 27,
       "script": "release_dashboard/scripts/release_dashboard.py",
       "args": [
         "--root",
@@ -527,7 +543,7 @@
       "id": "orch_ui",
       "label": "Orchestrator Web UI",
       "enabled": true,
-      "order": 27,
+      "order": 28,
       "script": "orch_ui/scripts/orch_ui.py",
       "args": [
         "--root",
@@ -543,7 +559,7 @@
       "id": "platform_hub",
       "label": "Platform Hub (Cockpit)",
       "enabled": true,
-      "order": 28,
+      "order": 29,
       "script": "platform_hub/scripts/platform_hub.py",
       "args": [
         "--root",
@@ -559,7 +575,7 @@
       "id": "ai_cost_summary",
       "label": "AI Cost Summary",
       "script": "shared/scripts/ai_cost_summary.py",
-      "order": 29,
+      "order": 30,
       "enabled": true,
       "args": [
         "--root",
@@ -578,7 +594,7 @@
       "id": "insights",
       "label": "Release Health Insights (Claude)",
       "enabled": true,
-      "order": 30,
+      "order": 31,
       "script": "insights/scripts/insights.py",
       "args": [
         "--root",
@@ -595,7 +611,7 @@
       "id": "health_report",
       "label": "Program Health Report",
       "enabled": true,
-      "order": 31,
+      "order": 32,
       "script": "health_report/scripts/health_report.py",
       "args": [
         "--root",
