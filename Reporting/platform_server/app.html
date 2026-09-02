@@ -6280,7 +6280,7 @@ async function loadMinutes(force) {
       const [summary, sessions, actions, patterns] = await Promise.all([
         get('/api/minutes/summary'),
         get('/api/minutes/sessions'),
-        get('/api/minutes/actions?status=open'),
+        get('/api/minutes/actions'),
         get('/api/minutes/patterns'),
       ]);
       state.minutesSummary = summary && !summary.detail ? summary : {};
@@ -6340,6 +6340,44 @@ function mmPrioBadge(prio) {
   if (!prio) return '<span style="color:var(--text-m);font-size:10px">—</span>';
   const cls = prio === 'High' ? 'mm-prio-high' : prio === 'Medium' ? 'mm-prio-medium' : 'mm-prio-low';
   return `<span class="${cls}">${esc(prio)}</span>`;
+}
+
+function mmClosedByBadge(closedBy, closedSignal) {
+  if (!closedBy) return '';
+  const labels = { jira: 'JIRA', ai: 'AI', manual: 'Manual' };
+  const colors = {
+    jira: 'background:oklch(0.88 0.08 222);color:oklch(0.35 0.15 222)',
+    ai:   'background:oklch(0.88 0.08 280);color:oklch(0.35 0.15 280)',
+    manual: 'background:var(--pi-surface-raised);color:var(--text-m)',
+  };
+  const label = labels[closedBy] || closedBy;
+  const style = colors[closedBy] || colors.manual;
+  const title = closedSignal ? `title="${esc(closedSignal)}"` : '';
+  return `<span class="mm-chip" style="font-size:10px;${style}" ${title}>${label}</span>`;
+}
+
+function mmStatusToggle(actionId, currentStatus) {
+  if (currentStatus === 'closed') {
+    return `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+      onclick="mmToggleActionStatus(${actionId},'open')">Re-open</button>`;
+  }
+  return `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+    onclick="mmToggleActionStatus(${actionId},'closed')">Mark done</button>`;
+}
+
+async function mmToggleActionStatus(actionId, newStatus) {
+  try {
+    const res = await fetch(`/api/meeting-minutes/action-items/${actionId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    const data = await res.json();
+    if (!data.ok) { console.error('mmToggleActionStatus error:', data.error); return; }
+    await loadMinutes(true);
+  } catch (e) {
+    console.error('mmToggleActionStatus fetch error:', e);
+  }
 }
 
 function mmSevBadge(sev) {
@@ -6640,6 +6678,7 @@ function renderMinutes() {
         <thead><tr>
           <th>Owner</th><th>Description</th><th>Priority</th>
           <th>First Seen</th><th>Last Seen</th><th>Recurrence</th><th>JIRA</th>
+          <th>Closed by</th><th>Action</th>
         </tr></thead><tbody>`;
     t2 += `<div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 14px 0;flex-wrap:wrap">
       <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
@@ -6662,6 +6701,8 @@ function renderMinutes() {
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
         <td>${mmRecurBadge(a.recurrence_count)}</td>
         <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
+        <td>${mmClosedByBadge(a.closed_by, a.closed_signal)}</td>
+        <td>${mmStatusToggle(a.id, a.status)}</td>
       </tr>`;
     }
     t2 += `</tbody></table></div></div>`;
