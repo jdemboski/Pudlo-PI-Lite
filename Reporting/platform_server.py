@@ -5119,7 +5119,9 @@ def create_app(root: Path) -> FastAPI:
         """
         try:
             item_id = request.path_params["item_id"]
-        except KeyError:
+            if not item_id:
+                raise ValueError("empty")
+        except (KeyError, ValueError):
             return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
 
         try:
@@ -5137,25 +5139,25 @@ def create_app(root: Path) -> FastAPI:
         db_path = root / "shared" / "db" / "reporting.db"
         conn = sqlite3.connect(str(db_path))
         conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute(
+                "SELECT id FROM meeting_action_item WHERE id = ?", (item_id,)
+            ).fetchone()
+            if not row:
+                return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
 
-        row = conn.execute(
-            "SELECT id FROM meeting_action_item WHERE id = ?", (item_id,)
-        ).fetchone()
-        if not row:
+            # Accept/reject sets manual_override=1 (human decision, pipeline skips permanently)
+            # Restore sets manual_override=0 (returns control to pipeline)
+            new_override = 0 if new_validity == "uncertain" else 1
+
+            conn.execute(
+                "UPDATE meeting_action_item SET validity = ?, manual_override = ? WHERE id = ?",
+                (new_validity, new_override, item_id),
+            )
+            conn.commit()
+            return JSONResponse({"ok": True, "id": item_id, "validity": new_validity})
+        finally:
             conn.close()
-            return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
-
-        # Accept/reject sets manual_override=1 (human decision, pipeline skips permanently)
-        # Restore sets manual_override=0 (returns control to pipeline)
-        new_override = 0 if new_validity == "uncertain" else 1
-
-        conn.execute(
-            "UPDATE meeting_action_item SET validity = ?, manual_override = ? WHERE id = ?",
-            (new_validity, new_override, item_id),
-        )
-        conn.commit()
-        conn.close()
-        return JSONResponse({"ok": True, "id": item_id, "validity": new_validity})
 
     # ── /api/ccb/brief-item ───────────────────────────────────────────────────
 

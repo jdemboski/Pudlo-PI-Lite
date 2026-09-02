@@ -280,8 +280,14 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
         corrected_due = enriched.get("corrected_due_date") or None
 
         # Build dynamic UPDATE — only set fields that the AI returned
-        sets = ["inferred_priority = ?", "confidence = ?"]
-        vals = [priority, confidence]
+        sets = []
+        vals = []
+        if priority:
+            sets.append("inferred_priority = ?")
+            vals.append(priority)
+        if confidence is not None:
+            sets.append("confidence = ?")
+            vals.append(confidence)
         if validity:
             sets.append("validity = ?")
             vals.append(validity)
@@ -294,6 +300,9 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
         if corrected_due:
             sets.append("due_date = ?")
             vals.append(corrected_due)
+
+        if not sets:
+            continue
 
         vals.append(item_id)
         conn.execute(
