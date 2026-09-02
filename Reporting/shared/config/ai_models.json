@@ -108,7 +108,7 @@
     },
     "release_intelligence": {
       "model": "claude-sonnet-4-6",
-      "max_tokens": 800
+      "max_tokens": 2200
     },
     "release_notable_changes": {
       "model": "claude-haiku-4-5-20251001",

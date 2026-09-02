@@ -34,12 +34,19 @@ _DATE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SHORT_TITLE_DATE_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?![/-]\d)\b")
+
 
 def _extract_date_from_title(title: str) -> "str | None":
     """Extract an ISO date string from a title or heading. Returns None if not found."""
     m = _DATE_RE.search(title or "")
     if m:
         return shared_lib.parse_date_str(m.group(0))
+    short = _SHORT_TITLE_DATE_RE.search(title or "")
+    if short:
+        month, day = short.group(1), short.group(2)
+        candidate = f"{month}/{day}/{datetime.now(timezone.utc).year}"
+        return shared_lib.parse_date_str(candidate)
     return None
 
 
@@ -213,9 +220,11 @@ class _OneNoteParser(HTMLParser):
         super().__init__()
         self._title_text = []
         self._in_title = False
+        self._in_paragraph = False
         self._in_heading = False
         self._heading_level = 0
         self._current_heading = []
+        self._current_paragraph = []
         self._current_section = None
         self._current_li = []
         self._in_li = False
@@ -241,6 +250,9 @@ class _OneNoteParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "title":
             self._in_title = True
+        elif tag == "p":
+            self._in_paragraph = True
+            self._current_paragraph = []
         elif tag in ("h1", "h2", "h3", "h4"):
             self._in_heading = True
             self._heading_level = int(tag[1])
@@ -261,6 +273,12 @@ class _OneNoteParser(HTMLParser):
         if tag == "title":
             self._in_title = False
             self._sections["title"].append("".join(self._title_text).strip())
+        elif tag == "p":
+            paragraph_text = " ".join("".join(self._current_paragraph).split()).strip()
+            section_key = self._SECTION_MAP.get(paragraph_text.lower())
+            if section_key is not None:
+                self._current_section = section_key
+            self._in_paragraph = False
         elif tag in ("h1", "h2", "h3", "h4"):
             heading_text = "".join(self._current_heading).strip()
             if self._heading_level == 1:
@@ -302,6 +320,8 @@ class _OneNoteParser(HTMLParser):
         text = data
         if self._in_title:
             self._title_text.append(text)
+        if self._in_paragraph:
+            self._current_paragraph.append(text)
         if self._in_heading:
             self._current_heading.append(text)
         if self._in_li:
@@ -374,11 +394,6 @@ def _parse_session(sr: SessionRaw) -> dict:
     data = parser.result()
 
     session_id = shared_lib.sha256_str(sr.raw_html)
-    session_date = (
-        data.get("session_date")
-        or _extract_date_from_title(data.get("session_title", ""))
-        or _extract_date_from_filename(sr.source_ref)
-    )
 
     # Infer meeting_type, recurring_cadence, and series_key from title
     session_title = data.get("session_title", "")
@@ -389,6 +404,11 @@ def _parse_session(sr: SessionRaw) -> dict:
         # Strip common timestamp suffixes like _20260824, _v2, etc.
         stem = re.sub(r'[_\s-]+\d{4,}.*$', '', stem).strip()
         session_title = stem if stem else "Unknown Meeting"
+    session_date = (
+        data.get("session_date")
+        or _extract_date_from_title(session_title)
+        or _extract_date_from_filename(sr.source_ref)
+    )
     meeting_type = _infer_meeting_type(session_title)
     recurring_cadence = _infer_cadence(session_title)
     series_key = _derive_series_key(session_title) if session_title else None

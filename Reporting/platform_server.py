@@ -306,6 +306,14 @@ def _db_conn(root: Path) -> Optional[sqlite3.Connection]:
     return conn
 
 
+def _meeting_action_session_join() -> str:
+    return (
+        " FROM meeting_action_item ai "
+        "JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id "
+        "JOIN meeting_session ms ON ms.id = mais.session_id "
+    )
+
+
 def _load_intelligence(root: Path) -> dict:
     p = root / _INTELLIGENCE_REL
     if not p.exists():
@@ -1237,7 +1245,11 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
         sql = """
             SELECT ms.id, ms.session_date, ms.meeting_type, ms.session_title,
                    ms.brief_text,
-                   (SELECT COUNT(*) FROM meeting_action_item ai WHERE ai.session_id = ms.id) AS action_count,
+                   (
+                       SELECT COUNT(*)
+                       FROM meeting_action_item_session mais
+                       WHERE mais.session_id = ms.id
+                   ) AS action_count,
                    ms.attendees_normalized, ms.ai_themes, ms.ingested_at
             FROM meeting_session ms
         """
@@ -1293,11 +1305,13 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
         if not row:
             return {}
         actions = conn.execute(
-            """SELECT id, owner, description, due_date, status, inferred_priority,
-                      confidence, recurrence_count, first_seen_date, last_seen_date,
-                      linked_jira_key, linked_ss_row_id
-               FROM meeting_action_item WHERE session_id = ?
-               ORDER BY recurrence_count DESC, inferred_priority""",
+            """SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status, ai.inferred_priority,
+                      ai.confidence, ai.recurrence_count, ai.first_seen_date, ai.last_seen_date,
+                      ai.linked_jira_key, ai.linked_ss_row_id
+               FROM meeting_action_item ai
+               JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+               WHERE mais.session_id = ?
+               ORDER BY ai.recurrence_count DESC, ai.inferred_priority""",
             (session_id,)
         ).fetchall()
         return {
@@ -1333,9 +1347,11 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.inferred_priority, ai.recurrence_count,
                    ai.first_seen_date, ai.last_seen_date,
                    ai.linked_jira_key, ai.linked_ss_row_id,
-                   ms.session_title, ms.session_date
+                   MIN(ms.session_title) AS session_title,
+                   MIN(ms.session_date) AS session_date
             FROM meeting_action_item ai
-            JOIN meeting_session ms ON ai.session_id = ms.id
+            JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+            JOIN meeting_session ms ON ms.id = mais.session_id
             WHERE 1=1
         """
         params = []
@@ -1345,7 +1361,12 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
         if status:
             sql += " AND ai.status = ?"
             params.append(status)
-        sql += " ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC"
+        sql += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status,
+                     ai.inferred_priority, ai.recurrence_count, ai.first_seen_date,
+                     ai.last_seen_date, ai.linked_jira_key, ai.linked_ss_row_id
+            ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC
+        """
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
     except sqlite3.OperationalError:
@@ -1663,9 +1684,9 @@ def _po_summary(root: Path) -> dict:
                     ).fetchone()
                     kpi["raid_open"] = int(r[0] or 0)
                 r = conn.execute(
-                    "SELECT COUNT(*) FROM meeting_action_item mai "
-                    "JOIN meeting_session ms ON mai.session_id=ms.id "
-                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done'"
+                    "SELECT COUNT(DISTINCT ai.id) "
+                    + _meeting_action_session_join()
+                    + "WHERE ms.meeting_type='Program Operations' AND ai.status!='done'"
                 ).fetchone()
                 kpi["open_actions"] = int(r[0] or 0)
                 # overdue milestones — count milestone_overdue signals from payload
@@ -1772,22 +1793,25 @@ def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: boo
         return []
     try:
         query = (
-            "SELECT mai.id, mai.owner, mai.description, mai.due_date, mai.status, "
-            "mai.recurrence_count, ms.session_date, ms.session_title "
-            "FROM meeting_action_item mai "
-            "JOIN meeting_session ms ON mai.session_id=ms.id "
-            "WHERE ms.meeting_type='Program Operations'"
+            "SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status, "
+            "ai.recurrence_count, MAX(ms.session_date) AS session_date, "
+            "MIN(ms.session_title) AS session_title "
+            + _meeting_action_session_join()
+            + "WHERE ms.meeting_type='Program Operations'"
         )
         params = []
         if owner:
-            query += " AND mai.owner=?"
+            query += " AND ai.owner=?"
             params.append(owner)
         if status:
-            query += " AND mai.status=?"
+            query += " AND ai.status=?"
             params.append(status)
         if overdue_only:
-            query += " AND mai.due_date < date('now') AND mai.status!='done'"
-        query += " ORDER BY mai.due_date ASC NULLS LAST, mai.owner"
+            query += " AND ai.due_date < date('now') AND ai.status!='done'"
+        query += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status, ai.recurrence_count
+            ORDER BY ai.due_date ASC NULLS LAST, ai.owner
+        """
         rows = conn.execute(query, params).fetchall()
         return [dict(r) for r in rows]
     except Exception:
@@ -2016,8 +2040,10 @@ _ACTION_SYSTEM = (
     "do not invent urgency.\n\n"
     "Rules for notable_changes (max 4): plain business language only — no tool names, "
     "signal codes, or batch numbers; each answers what changed and why it matters.\n\n"
-    "Rules for visualizations — for EACH release in the context, choose ONE type "
-    "(infer health from presence of 'Risks:' lines — many risks = AT RISK, none = ON TRACK):\n"
+    "Rules for visualizations — choose up to THREE releases total, prioritizing the "
+    "highest-risk or most time-sensitive releases in the context. It is acceptable to "
+    "omit visualizations for lower-priority releases. Infer health from presence of "
+    "'Risks:' lines — many risks = AT RISK, none = ON TRACK:\n"
     "- 'milestone_strip': AT RISK or many risk signals with near-term deadline. "
     "data: {days_to_go:int, milestones:[{label:str(max 10 chars), days_remaining:int, status:'red'|'amber'|'green'|'grey'}]} max 4 milestones.\n"
     "- 'risk_heat_bar': CAUTION release with multiple signal categories. "
@@ -2065,6 +2091,23 @@ def _read_velocity_history(root, release_name: str, n: int = 5) -> list[float]:
         return [float(r["ipp_completion_pct"]) for r in rows[-n:]]
     except Exception:
         return []
+
+
+def _parse_ai_json_content(raw: str) -> dict:
+    cleaned = (raw or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```json?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```\s*$", "", cleaned, flags=re.MULTILINE)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        viz_idx = cleaned.find('"visualizations"')
+        if viz_idx == -1:
+            raise
+        salvage = cleaned[:viz_idx].rstrip().rstrip(",") + "\n}"
+        parsed = json.loads(salvage)
+        parsed.setdefault("visualizations", {})
+        return parsed
 
 
 def _build_intel_context(root: Path, focus: list, signals: list) -> str:
@@ -2805,12 +2848,14 @@ def create_app(root: Path) -> FastAPI:
         try:
             result = ai_call("release_intelligence", messages, system=_ACTION_SYSTEM)
             if getattr(result, "ok", True):
-                parsed = json.loads(result.content)
+                parsed = _parse_ai_json_content(result.content)
                 action_items = parsed.get("action_items", [])[:3]
                 notable_changes = parsed.get("notable_changes", [])[:4]
                 visualizations = parsed.get("visualizations", {})
-        except Exception:
-            pass  # empty lists → page shows "No escalations today"
+        except json.JSONDecodeError as exc:
+            print(f"[platform_server] release_intelligence JSON parse failed: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[platform_server] release_intelligence failed: {exc}", flush=True)
 
         response = {
             "action_items": action_items,

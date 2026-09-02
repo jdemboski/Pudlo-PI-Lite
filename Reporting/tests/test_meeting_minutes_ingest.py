@@ -163,6 +163,24 @@ class TestOneNoteParser:
         assert ai["description"] == "Update doc"
         assert ai["due_date"] == "2026-08-30"
 
+    def test_parser_extracts_action_items_table_under_paragraph_heading(self):
+        """OneNote-style paragraph headings still scope the action-item table."""
+        html = (
+            "<html><body>"
+            "<p><span style='font-weight:bold'>Action Items</span></p>"
+            "<table>"
+            "<tr><th>Owner</th><th>Action</th><th>Due</th></tr>"
+            "<tr><td>Bob</td><td>Update doc</td><td>2026-08-30</td></tr>"
+            "</table>"
+            "</body></html>"
+        )
+        result = self._parse(html)
+        assert len(result["action_items"]) == 1
+        ai = result["action_items"][0]
+        assert ai["owner"] == "Bob"
+        assert ai["description"] == "Update doc"
+        assert ai["due_date"] == "2026-08-30"
+
     def test_parser_collects_raw_text(self):
         """raw_text is non-empty and contains text from multiple sections."""
         html = (
@@ -205,6 +223,16 @@ class TestExtractDateFromTitle:
         """Long-form date like 'August 15, 2026' is normalized to ISO."""
         result = _extract_date_from_title("Meeting August 15, 2026")
         assert result == "2026-08-15"
+
+    def test_extract_date_from_title_short_month_day(self):
+        """Short title dates like '8/18' infer the current UTC year."""
+        result = _extract_date_from_title("8/18 BIOS Solution Leads Meeting")
+        assert result == "2026-08-18"
+
+    def test_extract_date_from_title_short_month_day_dash(self):
+        """Dash-separated short title dates like '8-10' also infer the current UTC year."""
+        result = _extract_date_from_title("8-10 BIOS Program Management Sync - Working Group")
+        assert result == "2026-08-10"
 
     def test_extract_date_from_title_none(self):
         """Title with no recognizable date returns None."""
@@ -304,6 +332,18 @@ class TestParseSession:
         assert session["action_items"], "Expected at least one action item"
         for ai in session["action_items"]:
             assert ai["status"] == "open"
+
+    def test_parse_session_uses_filename_title_for_short_date_when_html_title_missing(self):
+        """Filename fallback should still drive session date extraction."""
+        sr = SessionRaw(
+            source_ref="8-10 BIOS Program Management Sync - Working Group.html",
+            raw_html="<html><body><h2>Action Items</h2><ul><li>Alex: Follow up</li></ul></body></html>",
+        )
+
+        session = _parse_session(sr)
+
+        assert session["session_title"] == "8-10 BIOS Program Management Sync - Working Group"
+        assert session["session_date"] == "2026-08-10"
 
 
 # ===========================================================================
