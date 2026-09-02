@@ -210,7 +210,7 @@ def _parse_action_item_line(line: str) -> "dict | None":
     if not stripped:
         return None
     # Reject Q&A format: "Question | ..." or "Answer | ..." — pipe/colon-delimited non-action rows.
-    first_segment = re.split(r"[|:]", stripped)[0].strip().lower()
+    first_segment = re.split(r"[|]", stripped)[0].strip().lower()
     if first_segment in _NON_ACTION_PREFIXES:
         return None
     m = _ACTION_ITEM_RE.match(stripped)
@@ -473,7 +473,7 @@ class _OneNoteParser(HTMLParser):
                     desc = row[desc_idx].strip() if desc_idx is not None and desc_idx < len(row) else " | ".join(row)
                     due = row[due_idx].strip() if due_idx is not None and due_idx < len(row) else None
                     # Reject Q&A format and non-action prefixes in table rows
-                    first_segment = re.split(r"[|:]", desc)[0].strip().lower()
+                    first_segment = re.split(r"[|]", desc)[0].strip().lower()
                     if first_segment in _NON_ACTION_PREFIXES:
                         continue
                     due_parsed = shared_lib.parse_date_str(due) if due else None
