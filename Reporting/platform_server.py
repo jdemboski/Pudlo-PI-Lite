@@ -2348,6 +2348,7 @@ def _load_minutes_recap_context(root: Path, range_key: str, now: Optional[dateti
                 FROM meeting_action_item ai
                 JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                 WHERE mais.session_id IN ({placeholders})
+                  AND (ai.validity IS NULL OR ai.validity = 'yes')
                 ORDER BY
                     CASE ai.inferred_priority WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 WHEN 'Low' THEN 2 ELSE 3 END,
                     ai.recurrence_count DESC,
@@ -2548,6 +2549,7 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
                     FROM meeting_action_item ai
                     JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                     WHERE mais.session_id IN ({ph})
+                      AND (ai.validity IS NULL OR ai.validity = 'yes')
                     ORDER BY ai.recurrence_count DESC, ai.inferred_priority, ai.description""",
                 session_ids,
             ).fetchall()
@@ -2636,6 +2638,7 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
                FROM meeting_action_item ai
                JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                WHERE mais.session_id = ?
+                 AND (ai.validity IS NULL OR ai.validity = 'yes')
                ORDER BY recurrence_count DESC, inferred_priority""",
             (session_id,)
         ).fetchall()
@@ -2699,7 +2702,7 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
             FROM meeting_action_item ai
             JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
             JOIN meeting_session ms ON mais.session_id = ms.id
-            WHERE 1=1
+            WHERE (ai.validity IS NULL OR ai.validity = 'yes')
         """
         params = []
         if owner:
@@ -3090,7 +3093,8 @@ def _po_summary(root: Path) -> dict:
                     "SELECT COUNT(*) FROM meeting_action_item mai "
                     "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
                     "JOIN meeting_session ms ON mais.session_id=ms.id "
-                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done'"
+                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done' "
+                    "AND (mai.validity IS NULL OR mai.validity = 'yes')"
                 ).fetchone()
                 kpi["open_actions"] = int(r[0] or 0)
                 # overdue milestones — count milestone_overdue signals from payload
@@ -3202,7 +3206,8 @@ def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: boo
             "FROM meeting_action_item mai "
             "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
             "JOIN meeting_session ms ON mais.session_id = ms.id "
-            "WHERE ms.meeting_type='Program Operations'"
+            "WHERE ms.meeting_type='Program Operations' "
+            "AND (mai.validity IS NULL OR mai.validity = 'yes')"
         )
         params = []
         if owner:
