@@ -5029,7 +5029,10 @@ def create_app(root: Path) -> FastAPI:
         except (KeyError, ValueError):
             return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
 
-        body = await request.json()
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid JSON body"}, status_code=400)
         new_status = body.get("status")
         if new_status not in ("open", "closed"):
             return JSONResponse(

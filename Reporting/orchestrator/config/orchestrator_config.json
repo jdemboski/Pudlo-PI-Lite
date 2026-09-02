@@ -96,7 +96,8 @@
       ],
       "env_file": ".env",
       "depends_on": [
-        "meeting_minutes_brief"
+        "meeting_minutes_brief",
+        "jira"
       ],
       "_notes": "Stage 4: close open action items detected via JIRA status (free) or Haiku AI analysis of subsequent sessions (cached). Retroactive on first run. Skips manual_override=1 items."
     },
