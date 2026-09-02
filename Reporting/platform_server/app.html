@@ -6344,7 +6344,8 @@ const minutesState = {
   timelineSort: 'date_desc',
   actionSort: 'last_seen_desc',
   patternSort: 'severity_desc',
-  recapRange: 'this_week'
+  recapRange: 'this_week',
+  showDismissed: false
 };
 
 async function refreshMinutesBadge() {
@@ -6461,6 +6462,22 @@ function mmStatusToggle(actionId, currentStatus) {
   }
   return `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
     onclick="mmToggleActionStatus(${actionId},'closed')">Mark done</button>`;
+}
+
+async function mmValidityToggle(itemId, validity) {
+  try {
+    const res = await fetch(`/api/meeting-minutes/action-items/${itemId}/validity`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ validity }),
+    });
+    const data = await res.json();
+    if (!data.ok) { console.error('mmValidityToggle error:', data.error); return; }
+    await loadMinutes(true);
+    renderMinutes();
+  } catch (e) {
+    console.error('mmValidityToggle fetch error:', e);
+  }
 }
 
 async function mmToggleActionStatus(actionId, newStatus) {
@@ -6600,10 +6617,19 @@ function renderMinutes() {
     </div>
   </div>`;
 
+  // Validity slices — computed once, used by main tracker and Review tab
+  const reviewCount = actions.filter(a => a.validity === 'uncertain').length;
+  const mainActions = actions.filter(a => !a.validity || a.validity === 'yes');
+  const reviewActions = actions.filter(a => a.validity === 'uncertain');
+  const dismissedActions = actions.filter(a => a.validity === 'no');
+
   // Tab bar
   html += `<div class="tab-bar" id="minutes-tabs">
     <button class="tab-btn ${minutesState.tab==='timeline'?'active':''}" data-tab="timeline" onclick="minutesTab('timeline')">Session Timeline</button>
     <button class="tab-btn ${minutesState.tab==='actions'?'active':''}" data-tab="actions" onclick="minutesTab('actions')">Action Item Tracker</button>
+    <button class="tab-btn ${minutesState.tab==='review'?'active':''}" data-tab="review" onclick="minutesTab('review')" style="position:relative">
+      Review${reviewCount > 0 ? ` <span style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:oklch(0.55 0.18 22);color:#fff;font-size:10px;font-weight:700;margin-left:4px">${reviewCount}</span>` : ''}
+    </button>
     <button class="tab-btn ${minutesState.tab==='patterns'?'active':''}" data-tab="patterns" onclick="minutesTab('patterns')">Patterns &amp; Intelligence</button>
     <button class="tab-btn ${minutesState.tab==='recaps'?'active':''}" data-tab="recaps" onclick="minutesTab('recaps')">Executive Recaps</button>
   </div>`;
@@ -6760,7 +6786,7 @@ function renderMinutes() {
     </div>
   </div>`;
 
-  const filteredActions = actions
+  const filteredActions = mainActions
     .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
     .filter(a => {
       if (!minutesState.actionSearchQuery) return true;
@@ -6801,6 +6827,68 @@ function renderMinutes() {
     t2 += `</tbody></table></div></div>`;
   }
   t2 += `</div>`;
+
+  // ── Tab Review: Needs Review ──
+  let t_review = `<div class="tab-panel ${minutesState.tab==='review'?'active':''}" id="mm-tab-review">`;
+
+  if (!reviewActions.length && !dismissedActions.length) {
+    t_review += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">
+      All action items have been reviewed. Nothing pending.
+    </div></div>`;
+  } else {
+    if (reviewActions.length) {
+      t_review += `<div class="card" style="margin-bottom:16px"><div class="card-body" style="padding:0">
+        <table class="issue-table">
+          <thead><tr>
+            <th>Owner</th><th>Description</th><th>Priority</th>
+            <th>First Seen</th><th>Last Seen</th><th>JIRA</th>
+            <th style="width:80px">Accept</th><th style="width:80px">Reject</th>
+          </tr></thead><tbody>`;
+      for (const a of reviewActions) {
+        t_review += `<tr>
+          <td style="font-size:11px;white-space:nowrap">${mmOwnerDisplay(a.owner)}</td>
+          <td style="max-width:360px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(mmCleanDesc(a.description))}</span></td>
+          <td>${mmPrioBadge(a.inferred_priority)}</td>
+          <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
+          <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
+          <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
+          <td><button class="btn btn-primary" style="font-size:10px;padding:2px 10px;line-height:1.4;background:oklch(0.45 0.15 142)" onclick="mmValidityToggle('${esc(a.id)}','yes')">Accept</button></td>
+          <td><button class="btn btn-secondary" style="font-size:10px;padding:2px 10px;line-height:1.4;color:oklch(0.45 0.18 22);border-color:oklch(0.45 0.18 22)" onclick="mmValidityToggle('${esc(a.id)}','no')">Reject</button></td>
+        </tr>`;
+      }
+      t_review += `</tbody></table></div></div>`;
+    } else {
+      t_review += `<div style="padding:12px 0;color:var(--text-m);font-size:13px">No items awaiting review.</div>`;
+    }
+
+    // Collapsed "Show dismissed" section
+    if (dismissedActions.length) {
+      t_review += `<div style="margin-top:8px">
+        <button class="btn btn-secondary" style="font-size:11px"
+          onclick="minutesState.showDismissed=!minutesState.showDismissed;renderMinutes()">
+          ${minutesState.showDismissed ? '&#x25B4; hide dismissed' : '&#x25BE; Show dismissed (' + dismissedActions.length + ')'}
+        </button>`;
+      if (minutesState.showDismissed) {
+        t_review += `<div class="card" style="margin-top:10px"><div class="card-body" style="padding:0">
+          <table class="issue-table">
+            <thead><tr>
+              <th>Owner</th><th>Description</th><th>First Seen</th><th style="width:80px">Restore</th>
+            </tr></thead><tbody>`;
+        for (const a of dismissedActions) {
+          t_review += `<tr style="opacity:0.6">
+            <td style="font-size:11px">${mmOwnerDisplay(a.owner)}</td>
+            <td style="max-width:400px;white-space:normal;overflow-wrap:anywhere;font-size:12px">${esc(mmCleanDesc(a.description))}</td>
+            <td style="font-size:11px;color:var(--text-m)">${esc(a.first_seen_date||'—')}</td>
+            <td><button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+              onclick="mmValidityToggle('${esc(a.id)}','uncertain')">Restore</button></td>
+          </tr>`;
+        }
+        t_review += `</tbody></table></div></div>`;
+      }
+      t_review += `</div>`;
+    }
+  }
+  t_review += `</div>`;
 
   // ── Tab 3: Patterns & Intelligence ──
   let t3 = `<div class="tab-panel ${minutesState.tab==='patterns'?'active':''}" id="mm-tab-patterns">`;
@@ -6901,7 +6989,7 @@ function renderMinutes() {
   </div></div>`;
   t4 += `</div>`;
 
-  html += t1 + t2 + t3 + t4 + `</div>`; // close minutes-tab-panels
+  html += t1 + t2 + t_review + t3 + t4 + `</div>`; // close minutes-tab-panels
 
   container.innerHTML = html;
 
