@@ -98,7 +98,7 @@ def _pass1_jira(conn: sqlite3.Connection, dry_run: bool) -> int:
           FROM meeting_action_item mai
           JOIN issue_current ic ON mai.linked_jira_key = ic.issue_key
          WHERE ic.status IN ({placeholders})
-           AND mai.status != 'closed'
+           AND mai.status = 'open'
            AND mai.manual_override = 0
         """,
         list(_JIRA_CLOSED_STATUSES),
@@ -116,7 +116,7 @@ def _pass1_jira(conn: sqlite3.Connection, dry_run: bool) -> int:
                 UPDATE meeting_action_item
                    SET status='closed', closed_by='jira',
                        closed_signal=?, closed_date=?
-                 WHERE id=? AND manual_override=0
+                 WHERE id=? AND manual_override=0 AND status='open'
                 """,
                 (row["linked_jira_key"], _today(), row["id"]),
             )
