@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 import webbrowser
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -5015,6 +5015,65 @@ def create_app(root: Path) -> FastAPI:
             return JSONResponse({"error": str(exc)}, status_code=503)
         except RuntimeError as exc:
             return JSONResponse({"error": str(exc)}, status_code=502)
+
+    # ── /api/minutes/actions/{item_id}/status ────────────────────────────────
+
+    @app.patch("/api/meeting-minutes/action-items/{item_id}/status")
+    async def api_mm_action_item_status(request: Request):
+        """Mark a meeting action item closed (manual) or re-open it.
+        Sets manual_override=1 so the pipeline never touches this item again.
+        """
+        try:
+            item_id = int(request.path_params["item_id"])
+        except (KeyError, ValueError):
+            return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
+
+        body = await request.json()
+        new_status = body.get("status")
+        if new_status not in ("open", "closed"):
+            return JSONResponse(
+                {"ok": False, "error": "status must be 'open' or 'closed'"},
+                status_code=400,
+            )
+
+        db_path = root / "shared" / "db" / "reporting.db"
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+
+        row = conn.execute(
+            "SELECT id FROM meeting_action_item WHERE id=?", (item_id,)
+        ).fetchone()
+        if not row:
+            conn.close()
+            return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
+
+        today = date.today().isoformat()
+        if new_status == "closed":
+            conn.execute(
+                """
+                UPDATE meeting_action_item
+                   SET status='closed', closed_by='manual',
+                       closed_signal='manual', closed_date=?,
+                       manual_override=1
+                 WHERE id=?
+                """,
+                (today, item_id),
+            )
+        else:  # re-open
+            conn.execute(
+                """
+                UPDATE meeting_action_item
+                   SET status='open', closed_by=NULL,
+                       closed_signal=NULL, closed_date=NULL,
+                       manual_override=1
+                 WHERE id=?
+                """,
+                (item_id,),
+            )
+
+        conn.commit()
+        conn.close()
+        return JSONResponse({"ok": True, "id": item_id, "status": new_status})
 
     # ── /api/ccb/brief-item ───────────────────────────────────────────────────
 
