@@ -322,6 +322,14 @@ def _db_conn(root: Path) -> Optional[sqlite3.Connection]:
     return conn
 
 
+def _meeting_action_session_join() -> str:
+    return (
+        " FROM meeting_action_item ai "
+        "JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id "
+        "JOIN meeting_session ms ON ms.id = mais.session_id "
+    )
+
+
 def _load_intelligence(root: Path) -> dict:
     p = root / _INTELLIGENCE_REL
     if not p.exists():
@@ -2639,7 +2647,7 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
                JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                WHERE mais.session_id = ?
                  AND (ai.validity IS NULL OR ai.validity = 'yes')
-               ORDER BY recurrence_count DESC, inferred_priority""",
+               ORDER BY ai.recurrence_count DESC, ai.inferred_priority""",
             (session_id,)
         ).fetchall()
         session_date = _coerce_minutes_date(
@@ -2698,10 +2706,14 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.linked_jira_key, ai.linked_ss_row_id,
                    ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
                    ai.validity,
-                   ms.session_title, ms.session_date, ms.source_ref, ms.ingested_at, ms.extracted_at
+                   MIN(ms.session_title) AS session_title,
+                   MIN(ms.session_date) AS session_date,
+                   MIN(ms.source_ref) AS source_ref,
+                   MIN(ms.ingested_at) AS ingested_at,
+                   MIN(ms.extracted_at) AS extracted_at
             FROM meeting_action_item ai
             JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
-            JOIN meeting_session ms ON mais.session_id = ms.id
+            JOIN meeting_session ms ON ms.id = mais.session_id
             WHERE (ai.validity IS NULL OR ai.validity = 'yes')
         """
         params = []
@@ -2711,7 +2723,14 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
         if status:
             sql += " AND ai.status = ?"
             params.append(status)
-        sql += " ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC"
+        sql += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status,
+                     ai.inferred_priority, ai.recurrence_count, ai.first_seen_date,
+                     ai.last_seen_date, ai.linked_jira_key, ai.linked_ss_row_id,
+                     ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
+                     ai.validity
+            ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC
+        """
         rows = conn.execute(sql, params).fetchall()
         result = []
         for r in rows:
@@ -3090,11 +3109,10 @@ def _po_summary(root: Path) -> dict:
                     ).fetchone()
                     kpi["raid_open"] = int(r[0] or 0)
                 r = conn.execute(
-                    "SELECT COUNT(*) FROM meeting_action_item mai "
-                    "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
-                    "JOIN meeting_session ms ON mais.session_id=ms.id "
-                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done' "
-                    "AND (mai.validity IS NULL OR mai.validity = 'yes')"
+                    "SELECT COUNT(DISTINCT ai.id) "
+                    + _meeting_action_session_join()
+                    + "WHERE ms.meeting_type='Program Operations' AND ai.status!='done' "
+                    "AND (ai.validity IS NULL OR ai.validity = 'yes')"
                 ).fetchone()
                 kpi["open_actions"] = int(r[0] or 0)
                 # overdue milestones — count milestone_overdue signals from payload
@@ -3201,24 +3219,26 @@ def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: boo
         return []
     try:
         query = (
-            "SELECT mai.id, mai.owner, mai.description, mai.due_date, mai.status, "
-            "mai.recurrence_count, ms.session_date, ms.session_title "
-            "FROM meeting_action_item mai "
-            "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
-            "JOIN meeting_session ms ON mais.session_id = ms.id "
-            "WHERE ms.meeting_type='Program Operations' "
-            "AND (mai.validity IS NULL OR mai.validity = 'yes')"
+            "SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status, "
+            "ai.recurrence_count, MAX(ms.session_date) AS session_date, "
+            "MIN(ms.session_title) AS session_title "
+            + _meeting_action_session_join()
+            + "WHERE ms.meeting_type='Program Operations' "
+            "AND (ai.validity IS NULL OR ai.validity = 'yes')"
         )
         params = []
         if owner:
-            query += " AND mai.owner=?"
+            query += " AND ai.owner=?"
             params.append(owner)
         if status:
-            query += " AND mai.status=?"
+            query += " AND ai.status=?"
             params.append(status)
         if overdue_only:
-            query += " AND mai.due_date < date('now') AND mai.status!='done'"
-        query += " ORDER BY mai.due_date ASC NULLS LAST, mai.owner"
+            query += " AND ai.due_date < date('now') AND ai.status!='done'"
+        query += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status, ai.recurrence_count
+            ORDER BY ai.due_date ASC NULLS LAST, ai.owner
+        """
         rows = conn.execute(query, params).fetchall()
         return [dict(r) for r in rows]
     except Exception:
@@ -3523,8 +3543,10 @@ _ACTION_SYSTEM = (
     "do not invent urgency.\n\n"
     "Rules for notable_changes (max 4): plain business language only — no tool names, "
     "signal codes, or batch numbers; each answers what changed and why it matters.\n\n"
-    "Rules for visualizations — for EACH release in the context, choose ONE type "
-    "(infer health from presence of 'Risks:' lines — many risks = AT RISK, none = ON TRACK):\n"
+    "Rules for visualizations — choose up to THREE releases total, prioritizing the "
+    "highest-risk or most time-sensitive releases in the context. It is acceptable to "
+    "omit visualizations for lower-priority releases. Infer health from presence of "
+    "'Risks:' lines — many risks = AT RISK, none = ON TRACK:\n"
     "- 'milestone_strip': AT RISK or many risk signals with near-term deadline. "
     "data: {days_to_go:int, milestones:[{label:str(max 10 chars), days_remaining:int, status:'red'|'amber'|'green'|'grey'}]} max 4 milestones.\n"
     "- 'risk_heat_bar': CAUTION release with multiple signal categories. "
@@ -3654,6 +3676,23 @@ def _read_velocity_history(root, release_name: str, n: int = 5) -> list[float]:
         return [float(r["ipp_completion_pct"]) for r in rows[-n:]]
     except Exception:
         return []
+
+
+def _parse_ai_json_content(raw: str) -> dict:
+    cleaned = (raw or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```json?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```\s*$", "", cleaned, flags=re.MULTILINE)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        viz_idx = cleaned.find('"visualizations"')
+        if viz_idx == -1:
+            raise
+        salvage = cleaned[:viz_idx].rstrip().rstrip(",") + "\n}"
+        parsed = json.loads(salvage)
+        parsed.setdefault("visualizations", {})
+        return parsed
 
 
 def _build_intel_context(root: Path, focus: list, signals: list) -> str:
@@ -4412,13 +4451,15 @@ def create_app(root: Path) -> FastAPI:
         try:
             result = ai_call("release_intelligence", messages, system=_ACTION_SYSTEM)
             if getattr(result, "ok", True):
-                parsed = _parse_json_text(result.content)
+                parsed = _parse_ai_json_content(result.content)
                 if isinstance(parsed, dict):
                     action_items = (parsed.get("action_items") or [])[:3]
                     notable_changes = (parsed.get("notable_changes") or [])[:4]
                     visualizations = parsed.get("visualizations") or {}
-        except Exception:
-            pass
+        except json.JSONDecodeError as exc:
+            print(f"[platform_server] release_intelligence JSON parse failed: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[platform_server] release_intelligence failed: {exc}", flush=True)
 
         if not action_items or not notable_changes or not visualizations:
             fallback_actions, fallback_notables, fallback_visualizations = _release_intelligence_fallback(

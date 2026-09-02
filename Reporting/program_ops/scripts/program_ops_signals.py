@@ -503,9 +503,10 @@ def assemble_program_digest(
     open_actions = 0
     try:
         row = conn.execute(
-            "SELECT COUNT(*) FROM meeting_action_item mai "
-            "JOIN meeting_session ms ON mai.session_id = ms.id "
-            "WHERE ms.meeting_type = 'Program Operations' AND mai.status != 'done'"
+            "SELECT COUNT(DISTINCT ai.id) FROM meeting_action_item ai "
+            "JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id "
+            "JOIN meeting_session ms ON ms.id = mais.session_id "
+            "WHERE ms.meeting_type = 'Program Operations' AND ai.status != 'done'"
         ).fetchone()
         open_actions = int(row[0] or 0)
     except Exception:

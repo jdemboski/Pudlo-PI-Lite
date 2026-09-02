@@ -113,7 +113,7 @@ def test_intelligence_endpoint_parses_fenced_json():
 
         mock_result = MagicMock()
         mock_result.ok = True
-        mock_result.content = "```json\n" + MOCK_AI_RESPONSE + "\n```"
+        mock_result.content = f"```json\n{MOCK_AI_RESPONSE}\n```"
 
         with patch("platform_server.ai_call", return_value=mock_result):
             client = _get_client(root)
@@ -124,12 +124,36 @@ def test_intelligence_endpoint_parses_fenced_json():
 
         assert resp.status_code == 200
         body = resp.json()
+        assert len(body["action_items"]) == 1
         assert body["action_items"][0]["text"] == "PMO decision on BDEV-64715 required before UAT opens"
+        assert body["action_items"][0]["owner"] == "PMO"
+        assert len(body["notable_changes"]) == 1
         assert body["notable_changes"][0]["text"] == "November training milestone shows no visible sub-task movement"
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_parse_ai_json_content_salvages_action_sections_when_visualizations_truncate():
+    raw = """```json
+{
+  "action_items": [
+    {"severity": "critical", "text": "Do the thing", "owner": "PMO", "deadline": "2026-08-29"}
+  ],
+  "notable_changes": [
+    {"text": "Something changed", "impact": "high"}
+  ],
+  "visualizations": {
+    "November 2026": {
+      "type": "dependency_flow",
+      "caption": "cut off
+```"""
+
+    parsed = ps._parse_ai_json_content(raw)
+
+    assert len(parsed["action_items"]) == 1
+    assert parsed["action_items"][0]["owner"] == "PMO"
+    assert len(parsed["notable_changes"]) == 1
+    assert parsed["visualizations"] == {}
 def test_intelligence_endpoint_empty_when_no_data():
     root = _make_root()
     try:
