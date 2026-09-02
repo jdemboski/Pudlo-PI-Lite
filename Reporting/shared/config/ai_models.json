@@ -52,6 +52,11 @@
       "max_tokens": 512,
       "description": "Per-session executive brief"
     },
+    "meeting_minutes_qualify": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 1024,
+      "description": "Action item completion detection — evaluates subsequent sessions for closure evidence"
+    },
     "meeting_minutes_recap": {
       "model": "claude-sonnet-4-6",
       "max_tokens": 900,
