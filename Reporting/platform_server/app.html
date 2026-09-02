@@ -6237,6 +6237,8 @@ const minutesState = {
   statusFilter: 'open',
   expandThemes: false,
   seriesFilter: '',
+  seriesExpanded: false,
+  themesExpanded: false,
   timelineSort: 'date_desc',
   actionSort: 'last_seen_desc',
   patternSort: 'severity_desc',
@@ -6481,7 +6483,7 @@ function renderMinutes() {
     <input type="text" id="mm-search-input" placeholder="Search sessions, themes, summaries…"
       value="${esc(minutesState.searchQuery)}"
       oninput="minutesState.searchQuery=this.value;renderMinutes()"
-      style="flex:1 1 380px;min-width:260px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+      style="flex:1 1 380px;min-width:260px;box-sizing:border-box;padding:8px 14px;border:2px solid var(--pi-accent);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;font-weight:500;outline:none;transition:border-color var(--pi-duration-fast)">
     <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px;white-space:nowrap">Sort
       <select onchange="minutesState.timelineSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
         <option value="date_desc" ${minutesState.timelineSort==='date_desc'?'selected':''}>Newest first</option>
@@ -6506,43 +6508,48 @@ function renderMinutes() {
   t1 += `</div>`;
 
   if (recurringSeries.length) {
-    t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center">
-      <span style="font-size:11px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.04em">Series</span>`;
-    if (minutesState.seriesFilter) {
-      t1 += `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px" onclick="minutesState.seriesFilter='';renderMinutes()">&#x2715; Clear</button>`;
+    t1 += `<div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-bottom:2px">
+      <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--text-m);text-transform:uppercase">Series</span>
+      <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+        onclick="minutesState.seriesExpanded=!minutesState.seriesExpanded;renderMinutes()">
+        ${minutesState.seriesExpanded ? '&#x25B4; hide' : '&#x25BE; ' + recurringSeries.length}
+      </button>
+      ${minutesState.seriesFilter ? `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4;color:var(--pi-accent)" onclick="mmFilterSeries('')">&#x2715; clear</button>` : ''}
+    </div>`;
+    if (minutesState.seriesExpanded) {
+      t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center">`;
+      for (const series of recurringSeries) {
+        const count = sessions.filter(s => s.series_key === series).length;
+        t1 += `<button class="btn ${minutesState.seriesFilter===series?'btn-primary':'btn-secondary'}" style="font-size:11px"
+          onclick="mmFilterSeries('${esc(series).replace(/'/g,"\\'")}')">${esc(series)} (${count})</button>`;
+      }
+      t1 += `</div>`;
+    } else {
+      t1 += `<div style="margin-bottom:16px"></div>`;
     }
-    for (const series of recurringSeries) {
-      const count = sessions.filter(s => s.series_key === series).length;
-      t1 += `<button class="btn ${minutesState.seriesFilter===series?'btn-primary':'btn-secondary'}" style="font-size:11px"
-        onclick="mmFilterSeries('${esc(series).replace(/'/g,"\\'")}')">${esc(series)} (${count})</button>`;
-    }
-    t1 += `</div>`;
   }
 
-  // AI theme filter chips — top N by frequency, expandable
+  // AI theme filter chips — collapsible
   if (allThemes.length) {
-    const expanded = minutesState.expandThemes;
-    // Always show active filter theme even if outside top N
-    const visibleThemes = expanded ? allThemes : allThemes.slice(0, THEME_LIMIT).concat(
-      minutesState.themeFilter && !allThemes.slice(0, THEME_LIMIT).includes(minutesState.themeFilter)
-        ? [minutesState.themeFilter] : []
-    );
-    t1 += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;align-items:center">
-      <span style="font-size:11px;color:var(--pi-text-muted);font-weight:600;margin-right:4px">THEMES</span>`;
-    if (minutesState.themeFilter) {
-      t1 += `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px" data-mm-theme="">&#x2715; Clear</button>`;
+    t1 += `<div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-bottom:2px">
+      <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--text-m);text-transform:uppercase">Themes</span>
+      <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+        onclick="minutesState.themesExpanded=!minutesState.themesExpanded;renderMinutes()">
+        ${minutesState.themesExpanded ? '&#x25B4; hide' : '&#x25BE; ' + allThemes.length}
+      </button>
+      ${minutesState.themeFilter ? `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4;color:var(--pi-accent)" onclick="mmFilterTheme('')">&#x2715; clear</button>` : ''}
+    </div>`;
+    if (minutesState.themesExpanded) {
+      t1 += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;align-items:center">`;
+      for (const theme of allThemes) {
+        const active = minutesState.themeFilter === theme;
+        const cnt = _themeCounts[theme];
+        t1 += `<span class="mm-theme-chip${active?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(theme)}" title="${cnt} session(s)">${esc(theme)} <span style="opacity:0.55;font-size:0.9em">×${cnt}</span></span>`;
+      }
+      t1 += `</div>`;
+    } else {
+      t1 += `<div style="margin-bottom:16px"></div>`;
     }
-    for (const theme of visibleThemes) {
-      const active = minutesState.themeFilter === theme;
-      const cnt = _themeCounts[theme];
-      t1 += `<span class="mm-theme-chip${active?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(theme)}" title="${cnt} session(s)">${esc(theme)} <span style="opacity:0.55;font-size:0.9em">×${cnt}</span></span>`;
-    }
-    if (!expanded && allThemes.length > THEME_LIMIT) {
-      t1 += `<span class="mm-theme-chip" style="cursor:pointer;opacity:0.7" onclick="minutesState.expandThemes=true;renderMinutes()">Show all (${allThemes.length})</span>`;
-    } else if (expanded && allThemes.length > THEME_LIMIT) {
-      t1 += `<span class="mm-theme-chip" style="cursor:pointer;opacity:0.7" onclick="minutesState.expandThemes=false;renderMinutes()">Show less</span>`;
-    }
-    t1 += `</div>`;
   }
   if (!filtered.length) {
     t1 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No sessions found. Drop OneNote HTML exports into <code>meeting_minutes/inputs/</code> and run the pipeline.</div></div>`;
