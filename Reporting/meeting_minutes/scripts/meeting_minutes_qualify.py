@@ -219,7 +219,12 @@ def _pass2_ai(conn: sqlite3.Connection, dry_run: bool) -> int:
                     messages=[{"role": "user", "content": prompt}],
                     system=_QUALIFY_SYSTEM,
                 )
-                results = json.loads(ai_result.content)
+                raw = ai_result.content.strip()
+                # Strip markdown code fences the AI sometimes adds despite instructions
+                if raw.startswith("```"):
+                    raw = raw.split("\n", 1)[-1]  # drop opening ```json line
+                    raw = raw.rsplit("```", 1)[0].strip()  # drop closing ```
+                results = json.loads(raw)
             except AIUnavailableError as e:
                 print(f"[{SCRIPT_NAME}] AI pass: AI unavailable for session {session['id']}: {e}", flush=True)
                 continue

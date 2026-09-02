@@ -241,30 +241,50 @@ def _update_session(conn, session_id: str, extracted: dict, force: bool = False)
     # Update action item priority/confidence/validity/corrections by snippet match
     action_items_enriched = extracted.get("action_items_enriched", []) or []
     _MISSING = object()
+
+    # Pre-load all items for this session for whitespace-normalized matching.
+    # SQL exact match fails when ingest stored descriptions with extra internal
+    # whitespace (e.g. from pipe-delimited parsing) while the AI generates clean snippets.
+    import re as _re
+    def _norm(s: str) -> str:
+        return _re.sub(r'\s+', ' ', (s or "")).strip().lower()
+
+    session_items = conn.execute(
+        """
+        SELECT ai.id, ai.description, ai.validity, ai.manual_override
+          FROM meeting_action_item ai
+          JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+         WHERE mais.session_id = ?
+        """,
+        (session_id,),
+    ).fetchall()
+    # Build normalized-snippet → item lookup
+    item_by_norm_snip: dict = {}
+    for row in session_items:
+        norm = _norm(row[1])[:60]
+        item_by_norm_snip[norm] = row  # (id, description, validity, manual_override)
+
     for enriched in action_items_enriched:
         snippet = (enriched.get("description_snippet") or "")[:60]
         if not snippet:
             continue
 
-        # Look up current item state to apply skip rules
-        existing = conn.execute(
-            """
-            SELECT ai.id, ai.validity, ai.manual_override
-              FROM meeting_action_item ai
-              JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
-             WHERE mais.session_id = ?
-               AND SUBSTR(ai.description, 1, 60) = ?
-             LIMIT 1
-            """,
-            (session_id, snippet),
-        ).fetchone()
+        # Try exact-normalized match first, then prefix scan
+        norm_snip = _norm(snippet)
+        existing = item_by_norm_snip.get(norm_snip)
+        if existing is None:
+            # Try matching any stored item whose normalized description starts with norm_snip
+            for norm_key, row in item_by_norm_snip.items():
+                if norm_key.startswith(norm_snip) or norm_snip.startswith(norm_key):
+                    existing = row
+                    break
         if not existing:
             continue
 
-        # existing is a plain tuple: (id, validity, manual_override)
+        # existing is a plain tuple: (id, description, validity, manual_override)
         item_id = existing[0]
-        current_validity = existing[1]
-        is_manual = existing[2] == 1
+        current_validity = existing[2]
+        is_manual = existing[3] == 1
 
         # Skip rules per spec:
         if is_manual:

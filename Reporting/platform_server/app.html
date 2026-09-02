@@ -3185,6 +3185,12 @@ async function loadReleases() {
     applyStatusBadges(status);
   }
 
+  // narratives are only fetched inside the !state.qual block above, but loadIntelligence()
+  // also sets state.qual without fetching narratives — fill the gap here.
+  if (!state.narratives) {
+    state.narratives = (await get('/api/data/release-narratives')) || {};
+  }
+
   const pressureMap = {};
   for (const p of (state.pressure||[])) pressureMap[p.ipp_release] = p;
   const watchMap = state.watch || {};

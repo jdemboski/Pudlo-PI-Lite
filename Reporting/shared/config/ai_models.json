@@ -44,7 +44,7 @@
     },
     "meeting_minutes_extraction": {
       "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 1024,
+      "max_tokens": 4096,
       "description": "Per-session structured extraction"
     },
     "meeting_minutes_brief": {
@@ -54,7 +54,7 @@
     },
     "meeting_minutes_qualify": {
       "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 1024,
+      "max_tokens": 4096,
       "description": "Action item completion detection — evaluates subsequent sessions for closure evidence"
     },
     "meeting_minutes_recap": {
