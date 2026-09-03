@@ -756,6 +756,8 @@ def _load_release_defect_trend(root: Path, release: str) -> dict:
                       AND ih.valid_from_utc <= ?
                       AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
                       AND ih.active_flag = 1
+                      AND ih.client = 'SW'
+                      AND ih.account = 'BIOS'
                     GROUP BY environment
                 """, [release, week_end, week_end]).fetchall()
             except Exception:
