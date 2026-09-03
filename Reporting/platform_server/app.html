@@ -2438,6 +2438,7 @@ const state = {
   hrConfig: null, hrCycles: null, hrLatest: null, hrManifests: null, hrActiveManifest: null,
   raidHygieneSummary: null, raidHygieneFindings: null, raidHygieneTrends: null,
   raidHygienePackage: null, raidHygieneLoading: false, raidHygieneError: '',
+  defectTrend: null,
 };
 
 // ── Releases filter state ─────────────────────────────────────────────────────
@@ -2566,6 +2567,103 @@ function _renderKPISignals(intel) {
       <div class="kpi-sub">${esc(sig.context)}</div>
     </div>`;
   }).join('') + '</div>';
+}
+
+function _renderDefectKPIBanner(pressure, defectTrend) {
+    // Sum open and critical_open across near-term releases from pressure data
+    const pressureMap = {};
+    (pressure || []).forEach(p => { pressureMap[p.ipp_release] = p; });
+    let totalOpen = 0, totalCrit = 0;
+    NEAR_TERM_RELEASES.forEach(rel => {
+        const p = pressureMap[rel] || {};
+        totalOpen += p.bugs_open || 0;
+        totalCrit += p.bugs_critical_open || 0;
+    });
+    if (totalOpen === 0) return '';  // No defects — no banner
+
+    const trend = (defectTrend && defectTrend.trend_direction) || 'stable';
+    const arrow = trend === 'improving' ? '↓' : trend === 'worsening' ? '↑' : '→';
+    const arrowColor = trend === 'improving'
+        ? 'oklch(0.55 0.15 142)'
+        : trend === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+    const critHtml = totalCrit > 0
+        ? ` <span style="color:oklch(0.52 0.20 22);font-weight:700">${totalCrit} critical</span>` : '';
+
+    return `<div style="display:flex;align-items:center;gap:12px;padding:8px 14px;
+        margin-bottom:16px;border-radius:8px;
+        background:oklch(0.97 0.01 222);border:1px solid oklch(0.9 0.02 222)">
+        <span style="font-size:14px">🐛</span>
+        <span style="font-size:13px;font-weight:600;color:oklch(0.25 0 0)">
+            ${totalOpen} open defects (near-term)${critHtml}
+        </span>
+        <span style="font-size:12px;color:${arrowColor};font-weight:700;margin-left:auto">
+            ${arrow} ${trend}
+        </span>
+    </div>`;
+}
+
+function _renderDefectTrendPanel(defectTrend) {
+    if (!defectTrend || !defectTrend.aggregate_weeks || !defectTrend.aggregate_weeks.length) {
+        return `<div class="kpi-tile" style="padding:16px">
+            <div class="kpi-label">Defect Trend</div>
+            <div style="color:oklch(0.65 0 0);font-size:12px;margin-top:8px">No data available</div>
+        </div>`;
+    }
+    const trend = defectTrend.trend_direction || 'stable';
+    const arrowColor = trend === 'improving' ? 'oklch(0.55 0.15 142)'
+        : trend === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+
+    const perReleaseHtml = (defectTrend.per_release || []).map(pr => {
+        const exitText = pr.criticals_total > 0
+            ? `${pr.criticals_resolved} of ${pr.criticals_total} criticals resolved` : '';
+        const trendSymbol = pr.trend_direction === 'improving' ? '↓'
+            : pr.trend_direction === 'worsening' ? '↑' : '→';
+        const trendCol = pr.trend_direction === 'improving' ? 'oklch(0.55 0.15 142)'
+            : pr.trend_direction === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+        const parts = [
+            `${pr.bugs_open} open`,
+            pr.bugs_critical_open ? `${pr.bugs_critical_open} critical` : null,
+        ].filter(Boolean).join(' · ');
+        const details = [
+            exitText,
+            pr.multi_release ? `${pr.multi_release} carryover` : null,
+            pr.late_breaking ? `${pr.late_breaking} late-breaking` : null,
+            pr.oldest_critical_age_days ? `Oldest critical: ${pr.oldest_critical_age_days}d` : null,
+        ].filter(Boolean).join(' · ');
+
+        if (pr.bugs_open === 0) {
+            return `<div style="padding:8px 0;border-top:1px solid oklch(0.92 0 0)">
+                <div style="font-size:12px;font-weight:600;color:oklch(0.35 0 0)">${esc(pr.release)}</div>
+                <div style="font-size:11px;color:oklch(0.55 0.15 142);margin-top:2px">✓ No open defects</div>
+            </div>`;
+        }
+        return `<details style="padding:8px 0;border-top:1px solid oklch(0.92 0 0)">
+            <summary style="cursor:pointer;list-style:none;display:flex;
+                justify-content:space-between;align-items:baseline">
+                <span style="font-size:12px;font-weight:600;color:oklch(0.25 0 0)">${esc(pr.release)}</span>
+                <span style="font-size:12px;color:${trendCol};font-weight:600">${trendSymbol} ${esc(parts)}</span>
+            </summary>
+            <div style="padding-top:4px;font-size:11px;color:oklch(0.5 0 0)">${esc(details)}</div>
+        </details>`;
+    }).join('');
+
+    return `<div class="kpi-tile" style="padding:16px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+            <div class="kpi-label">Defect Trend — Near-Term</div>
+            <span style="font-size:11px;color:${arrowColor};font-weight:700">
+                ${trend === 'improving' ? '↓' : trend === 'worsening' ? '↑' : '→'} ${esc(trend)}
+            </span>
+        </div>
+        <div class="defect-chart-wrap" style="height:120px;margin-bottom:12px">
+            <canvas id="di-defect-trend-chart"></canvas>
+        </div>
+        <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:8px">
+            <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
+            <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
+            <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+        </div>
+        ${perReleaseHtml}
+    </div>`;
 }
 
 function _renderExecBrief(intel) {
@@ -2765,18 +2863,20 @@ async function loadIntelligence() {
 
   if (!state.intel) {
     try {
-      const [intel, qual, pressure, status, funnel] = await Promise.all([
+      const [intel, qual, pressure, status, funnel, defectTrend] = await Promise.all([
         get('/api/intelligence'),
         get('/api/data/releases'),
         get('/api/data/pressure'),
         get('/api/status'),
         get('/api/data/funnel?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
+        get('/api/data/defect-trend-summary?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
       ]);
       state.intel = intel;
       state.qual = qual;
       state.pressure = pressure;
       state.status = status;
       state.funnel = funnel;
+      state.defectTrend = defectTrend;
       if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
       applyStatusBadges(status);
     } catch(e) {
@@ -2806,6 +2906,7 @@ async function loadIntelligence() {
   ov += _renderExecBrief(intel);
   ov += _renderKTK(intel);
   ov += _renderKPISignals(intel);
+  ov += _renderDefectKPIBanner(state.pressure, state.defectTrend);
 
   // Zone 2 — PMO Detail
   ov += _renderZoneDivider();
@@ -5037,9 +5138,16 @@ function showReleaseList() {
 
   // ── Timeline tab ─────────────────────────────────────────────────────
   const timelineContent = _renderTimeline(filtered, state.escalations || []);
-  const funnelSection = `<div class="card" style="margin-bottom:20px">
-    <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
-    <div id="funnel-wrap" class="funnel-wrap"></div>
+  const funnelSection = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+    <div>
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
+        <div id="funnel-wrap" class="funnel-wrap"></div>
+      </div>
+    </div>
+    <div id="defect-trend-panel-wrap">
+      <!-- populated by _renderDefectTrendPanel after loadIntelligence completes -->
+    </div>
   </div>`;
 
   container.innerHTML = tabBar + `
@@ -5051,6 +5159,14 @@ function showReleaseList() {
   const filterWrap = document.getElementById('pi-filter-bar-wrap');
   if (filterWrap) { filterWrap.innerHTML = _renderFilterBar(filtered); _initFilterBar(); }
   buildPipelineFunnel();
+
+  // Populate defect trend panel if defectTrend data is available
+  const trendPanelWrap = document.getElementById('defect-trend-panel-wrap');
+  if (trendPanelWrap) {
+      trendPanelWrap.innerHTML = _renderDefectTrendPanel(state.defectTrend);
+      _renderDefectChart('di-defect-trend-chart',
+          (state.defectTrend && state.defectTrend.aggregate_weeks) || []);
+  }
 }
 
 function switchRelTab(tab) {
