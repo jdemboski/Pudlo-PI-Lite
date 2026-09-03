@@ -581,6 +581,124 @@ def _load_release_milestones(root: Path, release: str) -> list:
         conn.close()
 
 
+_PHASE_PROD = {"production", "prod"}
+_PHASE_UAT  = {"uat", "user acceptance testing"}
+_PHASE_SIT  = {"sit", "system integration testing"}
+
+
+def _normalize_phase(env: "str | None") -> str:
+    if not env:
+        return "Unknown"
+    v = env.strip().lower()
+    if v in _PHASE_PROD:
+        return "Prod"
+    if v in _PHASE_UAT:
+        return "UAT"
+    if v in _PHASE_SIT:
+        return "SIT"
+    return "Unknown"
+
+
+def _load_release_defects(root: Path, release: str) -> dict:
+    _empty_summary = {
+        "total": 0, "open": 0, "critical_open": 0,
+        "by_phase": {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0},
+        "multi_release": 0, "late_breaking": 0,
+        "oldest_critical_key": None, "oldest_critical_age_days": None,
+        "criticals_resolved": 0, "criticals_total": 0,
+    }
+    conn = _db_conn(root)
+    if not conn:
+        return {"defects": [], "summary": _empty_summary}
+    try:
+        rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.priority, ic.status, ifv.status_class,
+                ic.summary, ic.assignee, ic.resolved_at, ifv.is_multi_release,
+                json_extract(ic.extras_json, '$."jira_field::Environments"') AS environment,
+                MIN(ih.valid_from_utc) AS first_seen_utc
+            FROM issue_current ic
+            JOIN issue_fix_version ifv
+                ON ifv.issue_key = ic.issue_key
+                AND ifv.client = ic.client AND ifv.account = ic.account
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            LEFT JOIN issue_history ih
+                ON ih.issue_key = ic.issue_key
+                AND ih.client = ic.client AND ih.account = ic.account
+            WHERE rm.ipp_release = ?
+              AND ifv.route_bucket = 'defect'
+            GROUP BY ic.issue_key
+            ORDER BY
+                CASE UPPER(COALESCE(json_extract(ic.extras_json,
+                        '$."jira_field::Environments"'), ''))
+                    WHEN 'PRODUCTION' THEN 1 WHEN 'PROD' THEN 1
+                    WHEN 'UAT'        THEN 2
+                    WHEN 'SIT'        THEN 3
+                    ELSE 4
+                END,
+                CASE UPPER(COALESCE(ic.priority, ''))
+                    WHEN 'CRITICAL' THEN 1 WHEN 'BLOCKER' THEN 1 WHEN 'HIGHEST' THEN 1
+                    WHEN 'HIGH'     THEN 2
+                    WHEN 'MEDIUM'   THEN 3
+                    ELSE 4
+                END,
+                ic.status
+        """, [release]).fetchall()
+    except Exception:
+        return {"defects": [], "summary": _empty_summary}
+    finally:
+        conn.close()
+
+    today = datetime.utcnow()
+    _CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
+    _OPEN_CLASSES = {"active", "backlog"}
+
+    defects = []
+    for r in rows:
+        d = dict(r)
+        phase_label = _normalize_phase(d.get("environment"))
+        first_seen = d.get("first_seen_utc")
+        age_days = None
+        if first_seen:
+            try:
+                fs = datetime.fromisoformat(first_seen[:19])
+                age_days = (today - fs).days
+            except ValueError:
+                pass
+        d["phase_label"] = phase_label
+        d["age_days"] = age_days
+        defects.append(d)
+
+    # Summary computation in Python (no second query)
+    open_defects = [d for d in defects if d.get("status_class") in _OPEN_CLASSES]
+    criticals = [d for d in defects if (d.get("priority") or "").lower() in _CRITICAL_PRIORITIES]
+    critical_open = [d for d in criticals if d.get("status_class") in _OPEN_CLASSES]
+
+    by_phase: dict[str, int] = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+    for d in open_defects:
+        by_phase[d["phase_label"]] = by_phase.get(d["phase_label"], 0) + 1
+
+    late_breaking = sum(
+        1 for d in open_defects if d.get("age_days") is not None and d["age_days"] <= 7
+    )
+    oldest_crit = sorted(critical_open, key=lambda d: d.get("first_seen_utc") or "")
+    oldest = oldest_crit[0] if oldest_crit else None
+
+    summary = {
+        "total": len(defects),
+        "open": len(open_defects),
+        "critical_open": len(critical_open),
+        "by_phase": by_phase,
+        "multi_release": sum(1 for d in defects if d.get("is_multi_release")),
+        "late_breaking": late_breaking,
+        "oldest_critical_key": oldest["issue_key"] if oldest else None,
+        "oldest_critical_age_days": oldest.get("age_days") if oldest else None,
+        "criticals_resolved": len(criticals) - len(critical_open),
+        "criticals_total": len(criticals),
+    }
+    return {"defects": defects, "summary": summary}
+
+
 def _load_release_raid(root: Path, release: str) -> dict:
     conn = _db_conn(root)
     if not conn:
@@ -4426,6 +4544,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-raid")
     async def api_data_release_raid(release: str):
         return _load_release_raid(root, release)
+
+    # ── /api/data/release-defects ────────────────────────────────────────────
+
+    @app.get("/api/data/release-defects")
+    async def api_data_release_defects(release: str):
+        return _load_release_defects(root, release)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
