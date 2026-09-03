@@ -46,7 +46,7 @@ import argparse
 import json
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -1125,6 +1125,114 @@ def _upcoming_milestone_gates(conn: sqlite3.Connection) -> list:
     ]
 
 
+def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
+    """Return defect trend context keyed by ipp_release for AI prompt enrichment.
+
+    Queries: bugs_open (current), late_breaking_count (first seen <= 7 days),
+    trend_direction (14-day delta), oldest_critical_age_days.
+    Runs while conn is open — call before conn.close().
+    """
+    result = {}
+    today = datetime.now(timezone.utc).replace(tzinfo=None)
+    two_weeks_ago = (today - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%S")
+    seven_days_ago = (today - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+
+    for release in releases:
+        try:
+            # Current open count
+            current_open = conn.execute("""
+                SELECT COUNT(*) FROM issue_current ic
+                JOIN issue_fix_version ifv
+                    ON ifv.issue_key = ic.issue_key
+                    AND ifv.client = ic.client AND ifv.account = ic.account
+                JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
+                  AND ifv.status_class IN ('active', 'backlog')
+                  AND ic.client = 'SW' AND ic.account = 'BIOS'
+            """, [release]).fetchone()[0]
+
+            # Two-week-ago snapshot from issue_history
+            two_wk_open = conn.execute("""
+                SELECT COUNT(*) FROM issue_history ih
+                JOIN issue_fix_version ifv
+                    ON ifv.issue_key = ih.issue_key
+                    AND ifv.client = ih.client AND ifv.account = ih.account
+                JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
+                  AND ih.valid_from_utc <= ?
+                  AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                  AND ih.active_flag = 1
+                  AND ih.client = 'SW' AND ih.account = 'BIOS'
+            """, [release, two_weeks_ago, two_weeks_ago]).fetchone()[0]
+
+            delta = current_open - two_wk_open
+            if delta < -1:
+                trend = "improving"
+            elif delta > 1:
+                trend = "worsening"
+            else:
+                trend = "stable"
+
+            # Late-breaking: open defects first seen within last 7 days
+            late_breaking = conn.execute("""
+                SELECT COUNT(*) FROM issue_current ic
+                JOIN issue_fix_version ifv
+                    ON ifv.issue_key = ic.issue_key
+                    AND ifv.client = ic.client AND ifv.account = ic.account
+                JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                LEFT JOIN (
+                    SELECT issue_key, client, account, MIN(valid_from_utc) AS first_seen
+                    FROM issue_history GROUP BY client, account, issue_key
+                ) fs ON fs.issue_key = ic.issue_key
+                    AND fs.client = ic.client AND fs.account = ic.account
+                WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
+                  AND ifv.status_class IN ('active', 'backlog')
+                  AND COALESCE(fs.first_seen, '9999') >= ?
+                  AND ic.client = 'SW' AND ic.account = 'BIOS'
+            """, [release, seven_days_ago]).fetchone()[0]
+
+            # Oldest open critical
+            crit_row = conn.execute("""
+                SELECT ic.issue_key, MIN(ih.valid_from_utc) AS first_seen
+                FROM issue_current ic
+                JOIN issue_fix_version ifv
+                    ON ifv.issue_key = ic.issue_key
+                    AND ifv.client = ic.client AND ifv.account = ic.account
+                JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                LEFT JOIN issue_history ih
+                    ON ih.issue_key = ic.issue_key
+                    AND ih.client = ic.client AND ih.account = ic.account
+                WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
+                  AND LOWER(COALESCE(ic.priority,'')) IN ('critical','blocker','highest')
+                  AND ifv.status_class IN ('active','backlog')
+                  AND ic.client = 'SW' AND ic.account = 'BIOS'
+                GROUP BY ic.issue_key
+                ORDER BY first_seen ASC LIMIT 1
+            """, [release]).fetchone()
+
+            oldest_age = None
+            if crit_row and crit_row["first_seen"]:
+                try:
+                    oldest_age = (today - datetime.fromisoformat(
+                        crit_row["first_seen"][:19])).days
+                except ValueError:
+                    pass
+
+        except Exception:
+            current_open = 0
+            trend = "stable"
+            late_breaking = 0
+            oldest_age = None
+
+        result[release] = {
+            "bugs_open": current_open,
+            "late_breaking_count": late_breaking,
+            "trend_direction": trend,
+            "oldest_critical_age_days": oldest_age,
+        }
+    return result
+
+
 def _delta_signals(payload_dir: Path) -> tuple:
     """Return (prev_kpi_by_label, previous_verdict) from last intelligence_latest.json."""
     path = payload_dir / "intelligence_latest.json"
@@ -1359,6 +1467,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     near_done = _near_done_features(conn, NEAR_TERM_RELEASES)
     critical_items = _critical_open_issues(conn, NEAR_TERM_RELEASES)
     milestone_gates = _upcoming_milestone_gates(conn)
+    defect_context = _defect_trend_context(conn, NEAR_TERM_RELEASES)
 
     conn.close()
 
@@ -1374,6 +1483,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         done_pct = p.get("features_done_pct")
         if done_pct is None:
             done_pct = round(f.get("done", 0) / total * 100) if total else 0
+        d = defect_context.get(rel, {})
         release_picture.append({
             "release": rel,
             "features_done_pct": done_pct,
@@ -1387,6 +1497,11 @@ def generate(root: Path, run_id: str | None = None) -> dict:
             "plan_completion_pct": q.get("ipp_completion_pct"),
             "milestones_at_risk": q.get("ipp_at_risk"),
             "critical_bugs_open": p.get("bugs_critical_open") or 0,
+            "bugs_open": d.get("bugs_open", p.get("bugs_open") or 0),
+            "bugs_multi_release": p.get("bugs_multi_release") or 0,
+            "late_breaking_defect_count": d.get("late_breaking_count", 0),
+            "defect_trend_direction": d.get("trend_direction", "stable"),
+            "oldest_critical_defect_days": d.get("oldest_critical_age_days"),
             "change_requests_open": p.get("cr_open") or 0,
         })
 
