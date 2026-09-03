@@ -275,3 +275,125 @@ class TestReleaseDefectsEndpoint:
             assert keys.index("BUG-UAT") < keys.index("BUG-SIT")
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+# ── _compute_trend_direction unit tests ──────────────────────────────────────
+
+class TestComputeTrendDirection:
+
+    def test_improving_when_delta_less_than_neg_1(self):
+        # week[-1]=10, week[-3]=14, delta=-4 → improving
+        direction, delta = ps._compute_trend_direction([14, 13, 12, 10])
+        assert direction == "improving"
+        assert delta == -4
+
+    def test_worsening_when_delta_greater_than_1(self):
+        # week[-1]=18, week[-3]=14, delta=+4 → worsening
+        direction, delta = ps._compute_trend_direction([14, 15, 16, 18])
+        assert direction == "worsening"
+        assert delta == 4
+
+    def test_stable_when_delta_within_range(self):
+        direction, delta = ps._compute_trend_direction([10, 10, 10, 11])
+        assert direction == "stable"
+        assert delta == 1
+
+    def test_stable_when_fewer_than_3_weeks(self):
+        direction, delta = ps._compute_trend_direction([10, 12])
+        assert direction == "stable"
+        assert delta == 0
+
+    def test_empty_list_returns_stable(self):
+        direction, delta = ps._compute_trend_direction([])
+        assert direction == "stable"
+        assert delta == 0
+
+
+# ── release-defect-trend endpoint tests ──────────────────────────────────────
+
+class TestReleaseDefectTrendEndpoint:
+
+    def test_returns_empty_weeks_when_no_db(self):
+        root = _make_root()
+        try:
+            client = _get_client(root)
+            resp = client.get("/api/data/release-defect-trend", params={"release": "August 2026"})
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["weeks"] == []
+            assert body["trend_direction"] == "stable"
+            assert body["trend_delta"] == 0
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_counts_open_defects_per_week_from_history(self):
+        root = _make_root()
+        try:
+            _seed(root)
+            _insert_mapping(root)
+            _insert_defect(root, issue_key="BUG-1", environment="SIT",
+                           first_seen_utc="2026-07-01T00:00:00", active_flag=1)
+            _insert_defect(root, issue_key="BUG-2", environment="UAT",
+                           first_seen_utc="2026-07-01T00:00:00", active_flag=1)
+
+            client = _get_client(root)
+            resp = client.get("/api/data/release-defect-trend", params={"release": "August 2026"})
+            body = resp.json()
+            assert len(body["weeks"]) == 8
+            # Most recent week should show both bugs as open
+            last_week = body["weeks"][-1]
+            assert last_week["open_total"] == 2
+            assert "by_phase" in last_week
+            assert last_week["by_phase"]["SIT"] == 1
+            assert last_week["by_phase"]["UAT"] == 1
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_trend_direction_reflects_improvement(self):
+        root = _make_root()
+        try:
+            _seed(root)
+            _insert_mapping(root)
+            today = datetime.now(timezone.utc)
+            # Bug opened 7 weeks ago, closed 3 weeks ago — open_total drops over time
+            bug1_open = (today - timedelta(weeks=7)).strftime("%Y-%m-%dT00:00:00")
+            bug1_close = (today - timedelta(weeks=3)).strftime("%Y-%m-%dT00:00:00")
+            conn = _connect(root)
+            extras = json.dumps({})
+            conn.execute(
+                "INSERT OR REPLACE INTO issue_current "
+                "(client, account, issue_key, issue_type, status, summary, assignee, "
+                "route_bucket, active_flag, extras_json, priority) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (_CLIENT, _ACCOUNT, "BUG-OLD", "Bug", "Done", "Old bug", "Dev",
+                 "defect", 0, extras, "High"),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO issue_fix_version "
+                "(client, account, issue_key, route_bucket, status_class, "
+                "fix_version_name, is_multi_release) VALUES (?,?,?,?,?,?,?)",
+                (_CLIENT, _ACCOUNT, "BUG-OLD", "defect", "done", "2026.Aug", 0),
+            )
+            # Two history rows: active until bug1_close, then closed
+            conn.execute(
+                "INSERT INTO issue_history "
+                "(client, account, issue_key, valid_from_utc, valid_to_utc, active_flag) "
+                "VALUES (?,?,?,?,?,?)",
+                (_CLIENT, _ACCOUNT, "BUG-OLD", bug1_open, bug1_close, 1),
+            )
+            conn.execute(
+                "INSERT INTO issue_history "
+                "(client, account, issue_key, valid_from_utc, active_flag) "
+                "VALUES (?,?,?,?,?)",
+                (_CLIENT, _ACCOUNT, "BUG-OLD", bug1_close, 0),
+            )
+            conn.commit()
+            conn.close()
+
+            client = _get_client(root)
+            resp = client.get("/api/data/release-defect-trend", params={"release": "August 2026"})
+            body = resp.json()
+            # Week 4+ ago should show open, recent weeks show 0 → improving
+            assert body["trend_direction"] == "improving"
+        finally:
+            shutil.rmtree(root, ignore_errors=True)

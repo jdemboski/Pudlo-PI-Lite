@@ -589,6 +589,32 @@ _DEFECT_CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
 _DEFECT_OPEN_CLASSES = {"active", "backlog"}
 
 
+def _week_ends(n: int = 8) -> "list[str]":
+    """Return n past ISO week-end timestamps (Sunday 23:59:59 UTC), ascending."""
+    today = datetime.utcnow()
+    days_since_sunday = (today.weekday() + 1) % 7
+    last_sunday = today - timedelta(days=days_since_sunday)
+    result = []
+    for i in range(n - 1, -1, -1):
+        w = last_sunday - timedelta(weeks=i)
+        result.append(w.strftime("%Y-%m-%dT23:59:59"))
+    return result
+
+
+def _compute_trend_direction(totals: "list[int]") -> "tuple[str, int]":
+    """Compare last week's open count to three weeks prior.
+    Returns (direction, delta). Requires >= 4 data points to compute a meaningful trend.
+    """
+    if len(totals) < 4:
+        return "stable", 0
+    delta = totals[-1] - totals[-4]
+    if delta <= -1:
+        return "improving", delta
+    if delta > 1:
+        return "worsening", delta
+    return "stable", delta
+
+
 def _normalize_phase(env: "str | None") -> str:
     if not env:
         return "Unknown"
@@ -700,6 +726,63 @@ def _load_release_defects(root: Path, release: str) -> dict:
         "criticals_total": len(criticals),
     }
     return {"defects": defects, "summary": summary}
+
+
+def _load_release_defect_trend(root: Path, release: str) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"weeks": [], "trend_direction": "stable", "trend_delta": 0}
+    try:
+        weeks_data = []
+        week_totals = []
+        for week_end in _week_ends(8):
+            try:
+                rows = conn.execute("""
+                    SELECT
+                        json_extract(ic.extras_json,
+                            '$."jira_field::Environments"') AS environment,
+                        COUNT(*) AS open_count
+                    FROM issue_history ih
+                    JOIN issue_current ic
+                        ON ic.issue_key = ih.issue_key
+                        AND ic.client = ih.client AND ic.account = ih.account
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ih.issue_key
+                        AND ifv.client = ih.client AND ifv.account = ih.account
+                    JOIN release_mapping rm
+                        ON rm.jira_fix_version = ifv.fix_version_name
+                    WHERE rm.ipp_release = ?
+                      AND ifv.route_bucket = 'defect'
+                      AND ih.valid_from_utc <= ?
+                      AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                      AND ih.active_flag = 1
+                    GROUP BY environment
+                """, [release, week_end, week_end]).fetchall()
+            except Exception:
+                rows = []
+            by_phase: "dict[str, int]" = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+            for r in rows:
+                label = _normalize_phase(r["environment"])
+                by_phase[label] = by_phase.get(label, 0) + r["open_count"]
+            open_total = sum(by_phase.values())
+            week_totals.append(open_total)
+            try:
+                dt = datetime.fromisoformat(week_end[:10])
+                week_label = dt.strftime("%b %d").replace(" 0", " ").strip()
+            except Exception:
+                week_label = week_end[:10]
+            weeks_data.append({
+                "week_label": week_label,
+                "week_end_utc": week_end,
+                "open_total": open_total,
+                "by_phase": by_phase,
+            })
+        direction, delta = _compute_trend_direction(week_totals)
+        return {"weeks": weeks_data, "trend_direction": direction, "trend_delta": delta}
+    except Exception:
+        return {"weeks": [], "trend_direction": "stable", "trend_delta": 0}
+    finally:
+        conn.close()
 
 
 def _load_release_raid(root: Path, release: str) -> dict:
@@ -4553,6 +4636,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-defects")
     async def api_data_release_defects(release: str):
         return _load_release_defects(root, release)
+
+    # ── /api/data/release-defect-trend ───────────────────────────────────────────
+
+    @app.get("/api/data/release-defect-trend")
+    async def api_data_release_defect_trend(release: str):
+        return _load_release_defect_trend(root, release)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
