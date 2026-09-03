@@ -585,6 +585,9 @@ _PHASE_PROD = {"production", "prod"}
 _PHASE_UAT  = {"uat", "user acceptance testing"}
 _PHASE_SIT  = {"sit", "system integration testing"}
 
+_DEFECT_CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
+_DEFECT_OPEN_CLASSES = {"active", "backlog"}
+
 
 def _normalize_phase(env: "str | None") -> str:
     if not env:
@@ -625,8 +628,10 @@ def _load_release_defects(root: Path, release: str) -> dict:
             LEFT JOIN issue_history ih
                 ON ih.issue_key = ic.issue_key
                 AND ih.client = ic.client AND ih.account = ic.account
+                AND ih.client = 'SW' AND ih.account = 'BIOS'
             WHERE rm.ipp_release = ?
               AND ifv.route_bucket = 'defect'
+              AND ic.client = 'SW' AND ic.account = 'BIOS'
             GROUP BY ic.issue_key
             ORDER BY
                 CASE UPPER(COALESCE(json_extract(ic.extras_json,
@@ -649,9 +654,7 @@ def _load_release_defects(root: Path, release: str) -> dict:
     finally:
         conn.close()
 
-    today = datetime.utcnow()
-    _CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
-    _OPEN_CLASSES = {"active", "backlog"}
+    today = datetime.now(timezone.utc).replace(tzinfo=None)
 
     defects = []
     for r in rows:
@@ -670,9 +673,9 @@ def _load_release_defects(root: Path, release: str) -> dict:
         defects.append(d)
 
     # Summary computation in Python (no second query)
-    open_defects = [d for d in defects if d.get("status_class") in _OPEN_CLASSES]
-    criticals = [d for d in defects if (d.get("priority") or "").lower() in _CRITICAL_PRIORITIES]
-    critical_open = [d for d in criticals if d.get("status_class") in _OPEN_CLASSES]
+    open_defects = [d for d in defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+    criticals = [d for d in defects if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+    critical_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
 
     by_phase: dict[str, int] = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
     for d in open_defects:
