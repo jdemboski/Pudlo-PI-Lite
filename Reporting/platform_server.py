@@ -591,7 +591,7 @@ _DEFECT_OPEN_CLASSES = {"active", "backlog"}
 
 def _week_ends(n: int = 8) -> "list[str]":
     """Return n past ISO week-end timestamps (Sunday 23:59:59 UTC), ascending."""
-    today = datetime.utcnow()
+    today = datetime.now(timezone.utc).replace(tzinfo=None)
     days_since_sunday = (today.weekday() + 1) % 7
     last_sunday = today - timedelta(days=days_since_sunday)
     result = []
@@ -846,7 +846,7 @@ def _load_defect_trend_summary(root: Path, releases_csv: str) -> dict:
 
         # ── Per-release summary rows ──────────────────────────────────────────
         per_release = []
-        today = datetime.utcnow()
+        today = datetime.now(timezone.utc).replace(tzinfo=None)
         for rel in releases:
             try:
                 rows = conn.execute("""
