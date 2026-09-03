@@ -1162,11 +1162,12 @@ def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
                   AND ih.valid_from_utc <= ?
                   AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
                   AND ih.active_flag = 1
+                  AND ifv.status_class IN ('active', 'backlog')
                   AND ih.client = 'SW' AND ih.account = 'BIOS'
             """, [release, two_weeks_ago, two_weeks_ago]).fetchone()[0]
 
             delta = current_open - two_wk_open
-            if delta < -1:
+            if delta <= -1:
                 trend = "improving"
             elif delta > 1:
                 trend = "worsening"

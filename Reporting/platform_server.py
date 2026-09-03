@@ -913,6 +913,7 @@ def _load_defect_trend_summary(root: Path, releases_csv: str) -> dict:
                           AND ih.valid_from_utc <= ?
                           AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
                           AND ih.active_flag = 1
+                          AND ifv.status_class IN ('active', 'backlog')
                           AND ih.client = 'SW'
                           AND ih.account = 'BIOS'
                     """, [rel, week_end, week_end]).fetchone()[0]
