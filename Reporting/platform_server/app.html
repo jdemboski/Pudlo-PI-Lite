@@ -978,24 +978,6 @@ a { color: var(--accent); }
 .feat-blocker-warning { font-size:11px; color:var(--amber); background:var(--amber-bg); padding:4px 8px; border-radius:var(--r-sm,6px); margin:4px 0; }
 .crit-exposure { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
 .crit-blocks-chip { font-size:11px; font-weight:700; margin-bottom:4px; }
-.finding-ktk-chip { font-size:10px; font-weight:700; padding:2px 6px; border-radius:var(--r-sm,6px); background:var(--accent-dim); color:var(--accent); cursor:pointer; white-space:nowrap; margin-right:6px; flex-shrink:0; }
-
-/* ── Finding preview rows (Overview tab) ──────────────────────────────────── */
-.finding-preview-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.finding-preview-row {
-  display: flex; align-items: center; gap: 10px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
-  padding: 9px 12px; cursor: pointer; transition: border-color 120ms, box-shadow 120ms;
-}
-.finding-preview-row:hover { border-color: var(--border-strong); box-shadow: 0 1px 6px oklch(0 0 0 / 0.06); }
-.finding-preview-stripe { width: 3px; align-self: stretch; border-radius: 2px; flex-shrink: 0; }
-.finding-preview-row.sev-CRITICAL .finding-preview-stripe { background: var(--red); }
-.finding-preview-row.sev-WARNING  .finding-preview-stripe { background: var(--amber); }
-.finding-preview-row.sev-INFO     .finding-preview-stripe { background: var(--grey); }
-.finding-preview-body { flex: 1; min-width: 0; }
-.finding-preview-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finding-preview-metric { font-size: 11px; color: var(--text-m); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finding-preview-arrow { color: var(--text-m); font-size: 13px; flex-shrink: 0; }
 .dq-deadline { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px; white-space: nowrap; align-self: flex-start; margin-top: 3px; flex-shrink: 0; }
 .key-chip { font-family: var(--mono); font-size: 11px; color: var(--accent); background: var(--accent-dim); padding: 0 5px; border-radius: 3px; white-space: nowrap; }
 
@@ -2767,20 +2749,18 @@ async function loadIntelligence() {
 
   if (!state.intel) {
     try {
-      const [intel, qual, pressure, status, funnel, ownerRisk] = await Promise.all([
+      const [intel, qual, pressure, status, funnel] = await Promise.all([
         get('/api/intelligence'),
         get('/api/data/releases'),
         get('/api/data/pressure'),
         get('/api/status'),
         get('/api/data/funnel?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
-        get('/api/data/owner-risk?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
       ]);
       state.intel = intel;
       state.qual = qual;
       state.pressure = pressure;
       state.status = status;
       state.funnel = funnel;
-      state.ownerRisk = ownerRisk;
       if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
       applyStatusBadges(status);
     } catch(e) {
@@ -2794,10 +2774,6 @@ async function loadIntelligence() {
   const press = state.pressure || [];
   const s     = state.status || {};
   const kc    = intel.kpi_context || {};
-
-  const activeReleases = qual
-    .filter(r => r.ipp_completion_pct !== null || r.jira_done_pct !== null)
-    .sort((a,b) => (b.ipp_completion_pct||0) - (a.ipp_completion_pct||0));
 
   // Reveal tab bar + populate badges
   document.getElementById('intel-tab-bar').style.display = '';
@@ -2830,13 +2806,6 @@ async function loadIntelligence() {
     <div>${_renderCriticalItems(intel)}</div>
   </div>`;
   ov += '</div>';
-
-  // Delivery Overview — Release Delivery Progress funnel (full-width)
-  ov += `<div class="section-label" style="margin-bottom:10px;padding-bottom:0;border:none">Delivery Overview</div>
-  <div class="card" style="margin-bottom:20px">
-    <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
-    <div id="funnel-wrap" class="funnel-wrap"></div>
-  </div>`;
 
   // Data integrity note (collapsible toggle)
   if (intel.data_integrity_note) {
@@ -2881,54 +2850,9 @@ async function loadIntelligence() {
     ah += `</div></div>`;
   }
   document.getElementById('itab-actions').innerHTML = ah;
-
-  // Build charts
-  buildPipelineFunnel();
-  buildCompletionChart(activeReleases);
-  buildOwnerRiskChart();
-}
-
-function buildOwnerRiskChart() {
-  const container = document.getElementById('owner-risk-wrap');
-  if (!container) return;
-  const data = (state.ownerRisk || []).slice(0, 6);
-  if (!data.length) {
-    container.innerHTML = '<div class="empty" style="padding:20px 0"><div class="empty-text">No concentration data available.</div></div>';
-    return;
-  }
-  const max = Math.max(...data.map(d => d.n));
-  container.innerHTML = data.map(d => {
-    const pct = max ? (d.n / max * 100) : 0;
-    const isHot = d.n >= 20;
-    const initials = (d.assignee || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-    return `<div class="owner-row" style="padding:7px 0">
-      <div class="owner-avatar" style="${isHot ? 'background:var(--red-bg);color:var(--red)' : ''}">${esc(initials)}</div>
-      <div class="owner-name">${esc(d.assignee)}</div>
-      <div class="conc-bar-wrap"><div class="conc-bar" style="width:${pct}%;background:${isHot ? 'var(--red)' : 'var(--accent)'}"></div></div>
-      <div class="owner-count" style="font-size:16px">${d.n}</div>
-    </div>`;
-  }).join('');
 }
 
 // ── Intelligence helpers ───────────────────────────────────────────────────────
-function renderFindingPreviewRow(f, idx) {
-  const sev = f.severity || 'INFO';
-  const ktk = (state.intel && state.intel.key_things_to_know) || [];
-  const hasKtk = ktk.some(k => k.related_finding === f.id);
-  const ktkChip = hasKtk
-    ? `<span class="finding-ktk-chip" onclick="scrollToKTK('${esc(f.id)}', event)">◈ Pattern</span>`
-    : '';
-  return `<div class="finding-preview-row sev-${esc(sev)}" onclick="jumpToFinding(${idx})">
-    <span class="finding-preview-stripe"></span>
-    <div class="finding-preview-body">
-      <div class="finding-preview-title">${esc(f.title || '')}</div>
-      <div class="finding-preview-metric">${escKeys(f.metric || '')}</div>
-    </div>
-    ${ktkChip}
-    <span class="finding-preview-arrow">→</span>
-  </div>`;
-}
-
 function jumpToFinding(idx) {
   intelTab('findings');
   setTimeout(() => {
@@ -3034,24 +2958,6 @@ function intelTab(tab) {
   });
 }
 
-function intelChartToggle(view) {
-  const grid = document.getElementById('delivery-grid');
-  const cw   = document.getElementById('chart-completion-wrap');
-  const btn  = document.getElementById('delivery-toggle-btn');
-  const showCompletion = view === 'completion';
-  if (grid) grid.style.display = showCompletion ? 'none' : '';
-  if (cw)   cw.style.display   = showCompletion ? '' : 'none';
-  if (btn) {
-    btn.textContent = showCompletion ? '← Back to funnel view' : 'Completion % view';
-    btn.setAttribute('onclick', `intelChartToggle('${showCompletion ? 'funnel' : 'completion'}')`);
-  }
-  if (showCompletion && state.qual) {
-    const ar = state.qual.filter(r=>r.ipp_completion_pct!==null||r.jira_done_pct!==null)
-      .sort((a,b)=>(b.ipp_completion_pct||0)-(a.ipp_completion_pct||0));
-    setTimeout(()=>buildCompletionChart(ar), 10);
-  }
-}
-
 const NEAR_TERM_RELEASES = ['November 2026', 'Q4 Nov 2026', 'Q3 Aug 2026', 'August 2026'];
 
 async function buildPipelineFunnel() {
@@ -3115,40 +3021,6 @@ async function buildPipelineFunnel() {
       </div>
     </div>`;
   }).join('');
-}
-
-function buildCompletionChart(releases) {
-  const canvas = document.getElementById('chart-completion');
-  if (!canvas || !releases.length) return;
-  const SIGNAL_COLORS = {
-    'aligned':'#4ade80','ipp_ahead':'#60a5fa','significant_gap':'#f97316',
-    'no_ipp_data':'#94a3b8','no_match':'#94a3b8',
-  };
-  const filtered = releases.filter(r=>r.ipp_completion_pct!==null).slice(0,10);
-  if (!filtered.length) return;
-  const colors = filtered.map(r=>SIGNAL_COLORS[r.signal]||'#94a3b8');
-  if (state.charts.completion) state.charts.completion.destroy();
-  state.charts.completion = new Chart(canvas, {
-    type:'bar',
-    data:{
-      labels:filtered.map(r=>r.ipp_release),
-      datasets:[
-        { label:'IPP Milestone %', data:filtered.map(r=>r.ipp_completion_pct??0), backgroundColor:colors.map(c=>c+'CC'), borderColor:colors, borderWidth:1, borderRadius:3 },
-        { label:'Delivery (JIRA) %', data:filtered.map(r=>r.jira_done_pct??0), backgroundColor:'oklch(0.52 0.205 222 / 0.35)', borderColor:'oklch(0.52 0.205 222)', borderWidth:1, borderRadius:3 },
-      ],
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false, indexAxis:'y',
-      plugins:{
-        legend:{position:'bottom',labels:{boxWidth:12,font:{family:'DM Sans',size:11}}},
-        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.raw.toFixed(1)}%`,afterBody:(items)=>{const rel=filtered[items[0].dataIndex];return rel.delta_pct?[`Gap: ${rel.delta_pct.toFixed(1)}pp`,`Signal: ${rel.signal}`]:[];}}}
-      },
-      scales:{
-        x:{min:0,max:100,ticks:{callback:v=>v+'%',font:{family:'DM Sans',size:11}},grid:{color:'oklch(0.5 0 0 / 0.1)'}},
-        y:{ticks:{font:{family:'DM Sans',size:11}},grid:{display:false}},
-      },
-    },
-  });
 }
 
 // ── Releases view ─────────────────────────────────────────────────────────────
@@ -3999,6 +3871,21 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
   const riskChip = riskParts.length
     ? `<span class="rel-risk-chip">${riskParts.join(' · ')}</span>` : '';
 
+  // Defect chip — reads from pressure data already in state, no new fetch
+  const bugsOpen   = (pressure && pressure.bugs_open)          || 0;
+  const bugsCrit   = (pressure && pressure.bugs_critical_open) || 0;
+  let defectChip   = '';
+  if (bugsOpen > 0) {
+    const bugLabel   = bugsCrit > 0
+      ? `${bugsOpen} open · ${bugsCrit} critical`
+      : `${bugsOpen} open`;
+    const bugColor   = bugsCrit > 0
+      ? 'var(--pi-amber, oklch(0.68 0.15 68))'
+      : 'oklch(0.55 0.08 222)';
+    defectChip = `<span class="rel-risk-chip"
+      style="border-color:${bugColor};color:${bugColor}">🐛 ${bugLabel}</span>`;
+  }
+
   const bullets = narrative.business_value_bullets || [];
   const bulletsHtml = bullets.length
     ? `<ul class="rel-value-bullets">${bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
@@ -4036,7 +3923,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     <div class="release-card rel-card-v2" data-release="${esc(name)}" data-health="${health}" onclick="openRelease('${esc(name)}')">
       <div class="rel-verdict" style="${bgStyle};padding:8px 16px 10px;margin:-16px -16px 12px;border-radius:8px 8px 0 0">
         <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:oklch(1 0 0 / 0.85)">${healthLabel}</span>
-        ${riskChip}
+        ${riskChip}${defectChip}
       </div>
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px">${esc(name)}</div>
       ${headlineHtml}
@@ -5134,15 +5021,20 @@ function showReleaseList() {
 
   // ── Timeline tab ─────────────────────────────────────────────────────
   const timelineContent = _renderTimeline(filtered, state.escalations || []);
+  const funnelSection = `<div class="card" style="margin-bottom:20px">
+    <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
+    <div id="funnel-wrap" class="funnel-wrap"></div>
+  </div>`;
 
   container.innerHTML = tabBar + `
     <div class="tab-panel${_relTab==='status'?' active':''}" id="rel-tab-status">${statusContent}</div>
-    <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${timelineContent}</div>`;
+    <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${funnelSection}${timelineContent}</div>`;
 
   // Post-render wiring
   renderRelKPIs(filtered);
   const filterWrap = document.getElementById('pi-filter-bar-wrap');
   if (filterWrap) { filterWrap.innerHTML = _renderFilterBar(filtered); _initFilterBar(); }
+  buildPipelineFunnel();
 }
 
 function switchRelTab(tab) {
