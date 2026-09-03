@@ -397,3 +397,69 @@ class TestReleaseDefectTrendEndpoint:
             assert body["trend_direction"] == "improving"
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+# ── defect-trend-summary endpoint tests ──────────────────────────────────────
+
+class TestDefectTrendSummaryEndpoint:
+
+    def test_returns_empty_on_no_db(self):
+        root = _make_root()
+        try:
+            client = _get_client(root)
+            resp = client.get("/api/data/defect-trend-summary",
+                              params={"releases": "August 2026"})
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["aggregate_weeks"] == []
+            assert body["per_release"] == []
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_aggregates_open_counts_across_releases(self):
+        root = _make_root()
+        try:
+            _seed(root)
+            _insert_mapping(root, "August 2026", "2026.Aug")
+            _insert_mapping(root, "November 2026", "2026.Nov")
+            _insert_defect(root, issue_key="BUG-1", fix_version="2026.Aug",
+                           first_seen_utc="2026-07-01T00:00:00", active_flag=1)
+            _insert_defect(root, issue_key="BUG-2", fix_version="2026.Nov",
+                           first_seen_utc="2026-07-01T00:00:00", active_flag=1)
+
+            client = _get_client(root)
+            resp = client.get("/api/data/defect-trend-summary",
+                              params={"releases": "August 2026,November 2026"})
+            body = resp.json()
+            assert len(body["aggregate_weeks"]) == 8
+            last = body["aggregate_weeks"][-1]
+            assert last["open_total"] == 2  # one bug per release
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_per_release_summary_rows_present(self):
+        root = _make_root()
+        try:
+            _seed(root)
+            _insert_mapping(root, "August 2026", "2026.Aug")
+            _insert_defect(root, issue_key="BUG-1", fix_version="2026.Aug",
+                           priority="Critical", active_flag=1,
+                           first_seen_utc="2026-07-01T00:00:00")
+            _insert_defect(root, issue_key="BUG-2", fix_version="2026.Aug",
+                           active_flag=0, status_class="done",
+                           resolved_at="2026-08-20",
+                           first_seen_utc="2026-07-01T00:00:00")
+
+            client = _get_client(root)
+            resp = client.get("/api/data/defect-trend-summary",
+                              params={"releases": "August 2026"})
+            body = resp.json()
+            assert len(body["per_release"]) == 1
+            pr = body["per_release"][0]
+            assert pr["release"] == "August 2026"
+            assert pr["bugs_open"] == 1
+            assert pr["bugs_critical_open"] == 1
+            assert pr["criticals_total"] == 1
+            assert pr["criticals_resolved"] == 0
+        finally:
+            shutil.rmtree(root, ignore_errors=True)

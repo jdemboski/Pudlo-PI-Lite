@@ -787,6 +787,165 @@ def _load_release_defect_trend(root: Path, release: str) -> dict:
         conn.close()
 
 
+def _load_defect_trend_summary(root: Path, releases_csv: str) -> dict:
+    releases = [r.strip() for r in releases_csv.split(",") if r.strip()]
+    if not releases:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    conn = _db_conn(root)
+    if not conn:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    try:
+        placeholders = ",".join("?" for _ in releases)
+
+        # ── Weekly aggregate series ───────────────────────────────────────────
+        aggregate_weeks = []
+        aggregate_totals = []
+        for week_end in _week_ends(8):
+            try:
+                rows = conn.execute(f"""
+                    SELECT
+                        json_extract(ic.extras_json,
+                            '$."jira_field::Environments"') AS environment,
+                        COUNT(*) AS open_count
+                    FROM issue_history ih
+                    JOIN issue_current ic
+                        ON ic.issue_key = ih.issue_key
+                        AND ic.client = ih.client AND ic.account = ih.account
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ih.issue_key
+                        AND ifv.client = ih.client AND ifv.account = ih.account
+                    JOIN release_mapping rm
+                        ON rm.jira_fix_version = ifv.fix_version_name
+                    WHERE rm.ipp_release IN ({placeholders})
+                      AND ifv.route_bucket = 'defect'
+                      AND ih.valid_from_utc <= ?
+                      AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                      AND ih.active_flag = 1
+                      AND ih.client = 'SW'
+                      AND ih.account = 'BIOS'
+                    GROUP BY environment
+                """, releases + [week_end, week_end]).fetchall()
+            except Exception:
+                rows = []
+            by_phase: "dict[str, int]" = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+            for r in rows:
+                label = _normalize_phase(r["environment"])
+                by_phase[label] = by_phase.get(label, 0) + r["open_count"]
+            open_total = sum(by_phase.values())
+            aggregate_totals.append(open_total)
+            try:
+                dt = datetime.fromisoformat(week_end[:10])
+                week_label = dt.strftime("%b %d").replace(" 0", " ").strip()
+            except Exception:
+                week_label = week_end[:10]
+            aggregate_weeks.append({
+                "week_label": week_label,
+                "open_total": open_total,
+                "by_phase": by_phase,
+            })
+
+        # ── Per-release summary rows ──────────────────────────────────────────
+        per_release = []
+        today = datetime.utcnow()
+        for rel in releases:
+            try:
+                rows = conn.execute("""
+                    SELECT
+                        ic.issue_key, ic.priority, ifv.status_class,
+                        ifv.is_multi_release,
+                        MIN(ih.valid_from_utc) AS first_seen_utc
+                    FROM issue_current ic
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ic.issue_key
+                        AND ifv.client = ic.client AND ifv.account = ic.account
+                    JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                    LEFT JOIN issue_history ih
+                        ON ih.issue_key = ic.issue_key
+                        AND ih.client = ic.client AND ih.account = ic.account
+                    WHERE rm.ipp_release = ?
+                      AND ifv.route_bucket = 'defect'
+                      AND ic.client = 'SW'
+                      AND ic.account = 'BIOS'
+                    GROUP BY ic.issue_key
+                """, [rel]).fetchall()
+            except Exception:
+                rows = []
+
+            all_defects = [dict(r) for r in rows]
+            open_d = [d for d in all_defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+            criticals = [d for d in all_defects
+                         if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+            crit_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+            late_b = 0
+            oldest_age = None
+            oldest_key = None
+            for d in crit_open:
+                fs = d.get("first_seen_utc")
+                if fs:
+                    try:
+                        age = (today - datetime.fromisoformat(fs[:19])).days
+                        if oldest_age is None or age > oldest_age:
+                            oldest_age = age
+                            oldest_key = d["issue_key"]
+                    except ValueError:
+                        pass
+            for d in open_d:
+                fs = d.get("first_seen_utc")
+                if fs:
+                    try:
+                        if (today - datetime.fromisoformat(fs[:19])).days <= 7:
+                            late_b += 1
+                    except ValueError:
+                        pass
+
+            # Trend: run single-release trend query using last 4 snapshots
+            rel_totals = []
+            for week_end in _week_ends(4):
+                try:
+                    cnt = conn.execute("""
+                        SELECT COUNT(*) FROM issue_history ih
+                        JOIN issue_fix_version ifv
+                            ON ifv.issue_key = ih.issue_key
+                            AND ifv.client = ih.client AND ifv.account = ih.account
+                        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                        WHERE rm.ipp_release = ?
+                          AND ifv.route_bucket = 'defect'
+                          AND ih.valid_from_utc <= ?
+                          AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                          AND ih.active_flag = 1
+                          AND ih.client = 'SW'
+                          AND ih.account = 'BIOS'
+                    """, [rel, week_end, week_end]).fetchone()[0]
+                    rel_totals.append(cnt)
+                except Exception:
+                    rel_totals.append(0)
+            trend_dir, _ = _compute_trend_direction(rel_totals)
+
+            per_release.append({
+                "release": rel,
+                "bugs_open": len(open_d),
+                "bugs_critical_open": len(crit_open),
+                "trend_direction": trend_dir,
+                "multi_release": sum(1 for d in all_defects if d.get("is_multi_release")),
+                "late_breaking": late_b,
+                "oldest_critical_age_days": oldest_age,
+                "oldest_critical_key": oldest_key,
+                "criticals_resolved": len(criticals) - len(crit_open),
+                "criticals_total": len(criticals),
+            })
+
+        direction, delta = _compute_trend_direction(aggregate_totals)
+        return {
+            "aggregate_weeks": aggregate_weeks,
+            "trend_direction": direction,
+            "per_release": per_release,
+        }
+    except Exception:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    finally:
+        conn.close()
+
+
 def _load_release_raid(root: Path, release: str) -> dict:
     conn = _db_conn(root)
     if not conn:
@@ -4644,6 +4803,12 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-defect-trend")
     async def api_data_release_defect_trend(release: str):
         return _load_release_defect_trend(root, release)
+
+    # ── /api/data/defect-trend-summary ───────────────────────────────────────────
+
+    @app.get("/api/data/defect-trend-summary")
+    async def api_data_defect_trend_summary(releases: str):
+        return _load_defect_trend_summary(root, releases)
 
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
