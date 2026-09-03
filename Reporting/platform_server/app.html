@@ -457,6 +457,22 @@ a { color: var(--accent); }
 /* Detail tab panels */
 .rel-tab-panel { padding-top: 16px; }
 .rel-loading { font-size: 13px; color: var(--text-m); padding: 24px 0; }
+.defect-phase-badge {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 4px; letter-spacing: 0.04em;
+    font-family: "DM Mono", monospace;
+}
+.phase-prod    { background: oklch(0.25 0.08 22 / 0.15); color: oklch(0.55 0.18 22); }
+.phase-uat     { background: oklch(0.25 0.08 280 / 0.15); color: oklch(0.52 0.16 280); }
+.phase-sit     { background: oklch(0.25 0.08 222 / 0.15); color: oklch(0.52 0.16 222); }
+.phase-unknown { background: oklch(0.5 0 0 / 0.1); color: oklch(0.5 0 0); }
+.defect-badge {
+    display: inline-block; font-size: 10px; padding: 1px 5px;
+    border-radius: 3px; margin-left: 4px; font-weight: 600;
+}
+.badge-carryover { background: oklch(0.68 0.12 68 / 0.15); color: oklch(0.55 0.15 68); }
+.badge-new       { background: oklch(0.45 0.18 22 / 0.15); color: oklch(0.52 0.20 22); }
+.defect-chart-wrap { height: 140px; margin-bottom: 16px; }
 
 /* Features tab */
 .rel-features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
@@ -5117,6 +5133,7 @@ function showReleaseDetail(name) {
         <button class="tab-btn" onclick="_relDetailTab('features',this)">Release Features</button>
         <button class="tab-btn" onclick="_relDetailTab('risks',this)">Risks &amp; CRs</button>
         <button class="tab-btn" onclick="_relDetailTab('milestones',this)">Milestones</button>
+        <button class="tab-btn" onclick="_relDetailTab('defects',this)">Defects (<span id="rel-defects-count">…</span>)</button>
       </div>
 
       <div id="rel-tab-trends" class="tab-panel active rel-tab-panel">
@@ -5131,6 +5148,9 @@ function showReleaseDetail(name) {
       <div id="rel-tab-milestones" class="tab-panel rel-tab-panel">
         <div class="rel-loading">Loading milestones…</div>
       </div>
+      <div id="rel-tab-defects" class="rel-tab-panel" style="display:none">
+          <div class="rel-loading">Loading…</div>
+      </div>
     </div>`;
 
   // Store release name for tab loaders
@@ -5141,6 +5161,7 @@ function showReleaseDetail(name) {
   _loadFeaturesTab(name);
   _loadRisksTab(name);
   _loadMilestonesTab(name);
+  _loadDefectsTab(name);
 }
 
 function _relDetailTab(tabId, btn) {
@@ -5432,6 +5453,194 @@ async function _loadRisksTab(name) {
       ${sectionHeader('Change Requests', data.crs.length)}
       ${renderItems(data.crs)}
     </div>`;
+}
+async function _loadDefectsTab(name) {
+    const panel = document.getElementById('rel-tab-defects');
+    if (!panel) return;
+    panel.innerHTML = '<div class="rel-loading">Loading defects…</div>';
+    try {
+        const [defectData, trendData] = await Promise.all([
+            get('/api/data/release-defects?release=' + encodeURIComponent(name)),
+            get('/api/data/release-defect-trend?release=' + encodeURIComponent(name)),
+        ]);
+        // Update tab badge count
+        const badge = document.getElementById('rel-defects-count');
+        if (badge) badge.textContent = (defectData.summary && defectData.summary.open != null)
+            ? defectData.summary.open : '…';
+
+        const s = defectData.summary || {};
+        const trendArrow = trendData.trend_direction === 'improving' ? '↓ improving'
+            : trendData.trend_direction === 'worsening' ? '↑ worsening' : '→ stable';
+        const trendColor = trendData.trend_direction === 'improving'
+            ? 'var(--green, oklch(0.55 0.15 142))'
+            : trendData.trend_direction === 'worsening'
+            ? 'var(--red, oklch(0.52 0.20 22))'
+            : 'oklch(0.5 0 0)';
+
+        const exitText = s.criticals_total > 0
+            ? `Exit: ${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved`
+            : '';
+        const statsBar = [
+            s.open != null ? `${s.open} open` : null,
+            s.critical_open ? `${s.critical_open} critical` : null,
+            s.multi_release ? `${s.multi_release} carryover` : null,
+            s.late_breaking ? `${s.late_breaking} late` : null,
+        ].filter(Boolean).join('  ·  ');
+
+        panel.innerHTML = `
+            <div style="margin-bottom:8px">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;
+                    letter-spacing:.08em;color:oklch(0.5 0 0);margin-bottom:6px">
+                    Defect Burn-Down
+                    <span style="float:right;color:${trendColor};font-weight:600;
+                        text-transform:none;letter-spacing:0">${esc(trendArrow)}</span>
+                </div>
+                <div class="defect-chart-wrap">
+                    <canvas id="defect-chart-${esc(name.replace(/\s+/g,'-'))}"></canvas>
+                </div>
+                <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
+                    <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
+                    <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
+                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+                </div>
+            </div>
+            <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
+            ${exitText ? `<div style="font-size:11px;color:oklch(0.45 0 0);margin-bottom:12px">${esc(exitText)}</div>` : ''}
+            ${_renderDefectList(defectData.defects || [])}
+        `;
+        _renderDefectChart(
+            `defect-chart-${name.replace(/\s+/g,'-')}`,
+            trendData.weeks || []
+        );
+    } catch (e) {
+        panel.innerHTML = `<div class="rel-empty">Could not load defect data.</div>`;
+    }
+}
+
+function _renderDefectList(defects) {
+    if (!defects.length) return '<div class="rel-empty">No defects linked to this release.</div>';
+
+    const phaseClass = { Prod: 'phase-prod', UAT: 'phase-uat', SIT: 'phase-sit', Unknown: 'phase-unknown' };
+    const priorityDot = p => {
+        const pl = (p || '').toLowerCase();
+        if (['critical','blocker','highest'].includes(pl))
+            return '<span style="color:oklch(0.52 0.20 22)">●</span>';
+        if (pl === 'high')
+            return '<span style="color:oklch(0.68 0.15 68)">●</span>';
+        return '<span style="color:oklch(0.65 0 0)">●</span>';
+    };
+
+    const open   = defects.filter(d => d.status_class !== 'done');
+    const closed = defects.filter(d => d.status_class === 'done');
+
+    const rowHtml = d => {
+        const phase = d.phase_label || 'Unknown';
+        const carryover = d.is_multi_release
+            ? '<span class="defect-badge badge-carryover">↩ carryover</span>' : '';
+        const newBadge = (d.age_days != null && d.age_days <= 7 && d.status_class !== 'done')
+            ? '<span class="defect-badge badge-new">new</span>' : '';
+        const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+        return `<tr>
+            <td style="white-space:nowrap">
+                <a href="${jiraBase}/${esc(d.issue_key)}" target="_blank"
+                   style="color:var(--pi-accent);text-decoration:none;font-family:'DM Mono',monospace;
+                   font-size:11px">${esc(d.issue_key)}</a>
+            </td>
+            <td><span class="defect-phase-badge ${phaseClass[phase] || 'phase-unknown'}">${esc(phase)}</span></td>
+            <td style="white-space:nowrap">${priorityDot(d.priority)} ${esc(d.priority || '—')}</td>
+            <td style="font-size:11px;color:oklch(0.5 0 0)">${esc(d.status || '—')}</td>
+            <td style="font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis;
+                white-space:nowrap" title="${esc(d.summary || '')}">${esc(d.summary || '—')}</td>
+            <td style="font-size:11px;color:oklch(0.5 0 0);white-space:nowrap">
+                ${esc(d.assignee || '—')}${carryover}${newBadge}
+            </td>
+        </tr>`;
+    };
+
+    const thead = `<thead><tr>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Key</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Phase</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Priority</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Status</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Summary</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Assignee</th>
+    </tr></thead>`;
+
+    const openRows  = open.map(rowHtml).join('');
+    const closedSep = closed.length
+        ? `<tr><td colspan="6" style="padding:6px 8px;font-size:10px;
+            color:oklch(0.6 0 0);border-top:1px solid oklch(0.9 0 0)">
+            ── Resolved (${closed.length}) ──────────────────────</td></tr>`
+            + closed.map(rowHtml).join('')
+        : '';
+
+    return `<table style="width:100%;border-collapse:collapse;font-size:12px">
+        ${thead}<tbody style="font-family:'DM Sans',sans-serif">
+        ${openRows}${closedSep}
+        </tbody></table>`;
+}
+
+function _renderDefectChart(canvasId, weeks) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !weeks.length) return;
+    const chartKey = 'defect_' + canvasId;
+    if (state.charts[chartKey]) state.charts[chartKey].destroy();
+    const labels   = weeks.map(w => w.week_label);
+    const sitData  = weeks.map(w => (w.by_phase && w.by_phase.SIT)  || 0);
+    const uatData  = weeks.map(w => (w.by_phase && w.by_phase.UAT)  || 0);
+    const prodData = weeks.map(w => (w.by_phase && w.by_phase.Prod) || 0);
+    state.charts[chartKey] = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Prod',
+                    data: prodData,
+                    borderColor: 'oklch(0.52 0.20 22)',
+                    backgroundColor: 'oklch(0.52 0.20 22 / 0.12)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+                {
+                    label: 'UAT',
+                    data: uatData,
+                    borderColor: 'oklch(0.52 0.16 280)',
+                    backgroundColor: 'oklch(0.52 0.16 280 / 0.12)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+                {
+                    label: 'SIT',
+                    data: sitData,
+                    borderColor: 'oklch(0.52 0.16 222)',
+                    backgroundColor: 'oklch(0.52 0.16 222 / 0.10)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    stacked: true,
+                    ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                    grid: { color: 'oklch(0.5 0 0 / 0.08)' },
+                },
+                y: {
+                    stacked: true,
+                    beginAtZero: true,
+                    ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                    grid: { color: 'oklch(0.5 0 0 / 0.08)' },
+                },
+            },
+        },
+    });
 }
 async function _loadMilestonesTab(name) {
   const panel = document.getElementById('rel-tab-milestones');
