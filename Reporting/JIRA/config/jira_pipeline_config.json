@@ -398,6 +398,8 @@
       "jira_field::Product Group",
       "Custom field (Product)",
       "jira_field::Product",
+      "Environments",
+      "jira_field::Environments",
       "Parent",
       "Parent id",
       "Parent key",
