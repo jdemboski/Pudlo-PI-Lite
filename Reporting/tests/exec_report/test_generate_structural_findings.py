@@ -387,7 +387,7 @@ VALID_SYNTHESIS = {
             "related_finding": "f3",
         },
     ],
-    "why_status": {"November 2026": {"verdict": "AT RISK", "explanation": "Root cause here."}},
+    "why_status": {"November 2026": {"verdict": "AT RISK", "explanation": "November is AT RISK because two releases share a single testing team without dedicated UAT capacity provisioned for each release."}},
     "momentum_by_release": {"November 2026": {"trajectory_verdict": "AT RISK", "one_line_summary": "At risk."}},
     "feature_highlights": [],
     "critical_item_context": [],

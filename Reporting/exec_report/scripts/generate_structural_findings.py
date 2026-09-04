@@ -527,6 +527,8 @@ def _validate_synthesis(data: dict) -> list:
                 "why_status", "momentum_by_release", "feature_highlights", "critical_item_context"):
         if key not in data:
             errors.append(f"Missing required key: {key}")
+
+    # kpi_signals: exactly 4
     sigs = data.get("kpi_signals", [])
     if len(sigs) != 4:
         errors.append(f"kpi_signals must have exactly 4 items, got {len(sigs)}")
@@ -536,29 +538,46 @@ def _validate_synthesis(data: dict) -> list:
                 errors.append(f"kpi_signals[{i}] missing: {f}")
         if s.get("signal") not in ("red", "amber", "green"):
             errors.append(f"kpi_signals[{i}].signal must be red/amber/green, got {s.get('signal')!r}")
+
+    # key_things_to_know: 3-5 items with new required fields
     ktk = data.get("key_things_to_know", [])
     if not (3 <= len(ktk) <= 5):
         errors.append(f"key_things_to_know must have 3-5 items, got {len(ktk)}")
     for i, item in enumerate(ktk):
-        for f in ("severity", "conclusion", "causal_explanation", "business_stakes", "resolution"):
+        for f in ("severity", "conclusion", "causal_explanation", "business_stakes",
+                  "resolution", "related_finding"):
             if f not in item:
                 errors.append(f"key_things_to_know[{i}] missing: {f}")
-    # why_status: must have at least one near-term release entry if why_status key is present
+        conclusion = item.get("conclusion", "")
+        if conclusion and len(conclusion.split()) > 25:
+            errors.append(f"key_things_to_know[{i}].conclusion too long ({len(conclusion.split())} words, max 25)")
+
+    # why_status: required, each entry needs verdict + explanation
     why = data.get("why_status", {})
-    if isinstance(why, dict) and len(why) == 0:
-        errors.append("why_status must have at least one near-term release entry")
+    if not isinstance(why, dict) or not why:
+        errors.append("why_status must be a non-empty dict with one entry per near-term release")
+    else:
+        for rel, ws in why.items():
+            if "verdict" not in ws:
+                errors.append(f"why_status['{rel}'] missing: verdict")
+            if "explanation" not in ws:
+                errors.append(f"why_status['{rel}'] missing: explanation")
+            explanation = ws.get("explanation", "")
+            if explanation and len(explanation.split()) < 20:
+                errors.append(f"why_status['{rel}'].explanation too short ({len(explanation.split())} words, min 20)")
+
     # feature_highlights: domain and business_outcome required
     for i, fh in enumerate(data.get("feature_highlights", [])):
         for f in ("domain", "business_outcome"):
             if f not in fh:
                 errors.append(f"feature_highlights[{i}] missing: {f}")
-    # critical_item_context: gate_at_risk + consequence (or fallback risk_statement/business_exposure)
+
+    # critical_item_context: gate_at_risk + consequence + root_cause
     for i, ci in enumerate(data.get("critical_item_context", [])):
-        has_new = "gate_at_risk" in ci and "consequence" in ci
-        has_old = "risk_statement" in ci or "business_exposure" in ci
-        if not has_new and not has_old:
-            errors.append(f"critical_item_context[{i}] missing gate_at_risk+consequence")
-    # blocked_work is optional but validated if present
+        for f in ("gate_at_risk", "consequence", "root_cause"):
+            if f not in ci:
+                errors.append(f"critical_item_context[{i}] missing: {f}")
+
     return errors
 
 
@@ -569,11 +588,64 @@ def _ktk_fallback(findings: list) -> list:
     return [
         {
             "severity": f.get("severity", "INFO").lower(),
-            "text": f.get("title", ""),
+            "conclusion": f.get("title", ""),
+            "causal_explanation": f.get("body", ""),
+            "business_stakes": "",
+            "resolution": f.get("action", ""),
             "related_finding": f.get("id"),
         }
         for f in ranked[:4]
     ]
+
+
+def _why_status_fallback(releases: list, release_picture: list, findings: list) -> dict:
+    """Deterministic why_status when AI synthesis is unavailable.
+
+    Derives verdict from findings severity and explanation from health driver logic.
+    """
+    sev_by_release: dict[str, str] = {}
+    for f in findings:
+        rel = f.get("release")
+        if not rel:
+            continue
+        sev = f.get("severity", "INFO")
+        if sev == "CRITICAL":
+            sev_by_release[rel] = "CRITICAL"
+        elif sev == "WARNING" and sev_by_release.get(rel) != "CRITICAL":
+            sev_by_release[rel] = "WARNING"
+
+    pic_by_release = {p["release"]: p for p in release_picture}
+
+    result = {}
+    for rel in releases:
+        sev = sev_by_release.get(rel, "INFO")
+        if sev == "CRITICAL":
+            verdict = "AT RISK"
+        elif sev == "WARNING":
+            verdict = "WATCH"
+        else:
+            verdict = "ON TRACK"
+
+        p = pic_by_release.get(rel, {})
+        done_pct = p.get("features_done_pct", 0) or 0
+        signal = p.get("plan_vs_delivery_signal", "unknown")
+        bugs = p.get("critical_bugs_open", 0) or 0
+
+        parts = []
+        if signal in ("significant_gap", "critical"):
+            parts.append(f"delivery alignment shows a significant gap between planned and actual progress")
+        if bugs > 0:
+            parts.append(f"{bugs} critical defect(s) remain open")
+        if done_pct < 50:
+            parts.append(f"feature completion is at {done_pct:.0f}%")
+        explanation = (
+            f"{rel} is {verdict}. "
+            + ("; ".join(parts) + "." if parts else "No critical signals detected.")
+            + " Review program data for details."
+        )
+        result[rel] = {"verdict": verdict, "explanation": explanation}
+
+    return result
 
 
 def generate_intelligence_synthesis(
@@ -1692,8 +1764,10 @@ def generate(root: Path, run_id: str | None = None) -> dict:
 
     if synthesis:
         key_things_to_know = synthesis.get("key_things_to_know", [])
+        why_status = synthesis.get("why_status", {})
     else:
         key_things_to_know = _ktk_fallback(all_findings)
+        why_status = _why_status_fallback(NEAR_TERM_RELEASES, release_picture, all_findings)
 
     recommended_actions = []
     for i, f in enumerate(ranked):
@@ -1737,6 +1811,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         "overall_color": overall_color,
         "verdict_scope": ", ".join(verdict_scope_releases) if verdict_scope_releases else None,
         "key_things_to_know": key_things_to_know,
+        "why_status": why_status,
         "key_findings": all_findings,
         "recommended_actions": recommended_actions,
         "release_narratives": release_narratives,
@@ -1751,6 +1826,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         result["momentum_by_release"] = synthesis.get("momentum_by_release", {})
         result["feature_highlights"] = synthesis.get("feature_highlights", [])
         result["critical_item_context"] = synthesis.get("critical_item_context", [])
+        result["why_status"] = synthesis.get("why_status", why_status)
     else:
         # Deterministic fallback for all synthesis fields
         result["kpi_signals"] = []  # frontend handles empty → falls back to fixed tiles
