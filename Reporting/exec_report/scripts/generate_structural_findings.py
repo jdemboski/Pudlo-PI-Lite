@@ -585,7 +585,7 @@ def _ktk_fallback(findings: list) -> list:
     """Deterministic KTK from top 4 findings — used when AI synthesis is unavailable."""
     sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
     ranked = sorted(findings, key=lambda f: sev_rank.get(f.get("severity"), 3))
-    return [
+    items = [
         {
             "severity": f.get("severity", "INFO").lower(),
             "conclusion": f.get("title", ""),
@@ -596,6 +596,17 @@ def _ktk_fallback(findings: list) -> list:
         }
         for f in ranked[:4]
     ]
+    _PLACEHOLDER = {
+        "severity": "info",
+        "conclusion": "No additional findings at this time.",
+        "causal_explanation": "",
+        "business_stakes": "",
+        "resolution": "",
+        "related_finding": None,
+    }
+    while len(items) < 3:
+        items.append(_PLACEHOLDER.copy())
+    return items
 
 
 def _why_status_fallback(releases: list, release_picture: list, findings: list) -> dict:

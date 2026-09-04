@@ -851,6 +851,23 @@ def test_validate_synthesis_accepts_new_ktk_schema():
     assert errors == [], errors
 
 
+def test_ktk_fallback_pads_to_minimum_three():
+    from generate_structural_findings import _ktk_fallback
+    # With 1 finding, should still return 3 items
+    findings = [{"severity": "WARNING", "title": "One finding", "body": "Body", "action": "Act", "id": "f1"}]
+    result = _ktk_fallback(findings)
+    assert len(result) == 3
+    assert result[0]["conclusion"] == "One finding"
+    assert result[1]["conclusion"] == "No additional findings at this time."
+    assert result[2]["conclusion"] == "No additional findings at this time."
+
+def test_ktk_fallback_empty_findings_returns_three_placeholders():
+    from generate_structural_findings import _ktk_fallback
+    result = _ktk_fallback([])
+    assert len(result) == 3
+    assert all(r["conclusion"] == "No additional findings at this time." for r in result)
+
+
 def test_validate_synthesis_requires_why_status_for_each_near_term_release():
     from generate_structural_findings import NEAR_TERM_RELEASES
     # Build a valid payload but omit why_status entirely
