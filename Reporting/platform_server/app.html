@@ -2660,7 +2660,8 @@ function _renderDefectTrendPanel(defectTrend) {
         <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:8px">
             <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
             <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
-            <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+            <span style="color:oklch(0.55 0.18 22)">■</span> Prod &nbsp;
+            <span style="color:oklch(0.65 0 0)">■</span> Unknown
         </div>
         ${perReleaseHtml}
     </div>`;
@@ -5617,7 +5618,8 @@ async function _loadDefectsTab(name) {
                 <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
                     <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
                     <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
-                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod &nbsp;
+                    <span style="color:oklch(0.65 0 0)">■</span> Unknown
                 </div>
             </div>
             <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
@@ -5708,9 +5710,10 @@ function _renderDefectChart(canvasId, weeks) {
     const chartKey = 'defect_' + canvasId;
     if (state.charts[chartKey]) state.charts[chartKey].destroy();
     const labels   = weeks.map(w => w.week_label);
-    const sitData  = weeks.map(w => (w.by_phase && w.by_phase.SIT)  || 0);
-    const uatData  = weeks.map(w => (w.by_phase && w.by_phase.UAT)  || 0);
-    const prodData = weeks.map(w => (w.by_phase && w.by_phase.Prod) || 0);
+    const sitData     = weeks.map(w => (w.by_phase && w.by_phase.SIT)     || 0);
+    const uatData     = weeks.map(w => (w.by_phase && w.by_phase.UAT)     || 0);
+    const prodData    = weeks.map(w => (w.by_phase && w.by_phase.Prod)    || 0);
+    const unknownData = weeks.map(w => (w.by_phase && w.by_phase.Unknown) || 0);
     state.charts[chartKey] = new Chart(canvas, {
         type: 'line',
         data: {
@@ -5735,6 +5738,13 @@ function _renderDefectChart(canvasId, weeks) {
                     data: sitData,
                     borderColor: 'oklch(0.52 0.16 222)',
                     backgroundColor: 'oklch(0.52 0.16 222 / 0.10)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+                {
+                    label: 'Unknown',
+                    data: unknownData,
+                    borderColor: 'oklch(0.65 0 0)',
+                    backgroundColor: 'oklch(0.65 0 0 / 0.08)',
                     fill: true, tension: 0.3, pointRadius: 3,
                 },
             ],

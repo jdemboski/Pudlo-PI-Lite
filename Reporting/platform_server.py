@@ -585,8 +585,13 @@ _PHASE_PROD = {"production", "prod"}
 _PHASE_UAT  = {"uat", "user acceptance testing"}
 _PHASE_SIT  = {"sit", "system integration testing"}
 
-_DEFECT_CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
+_DEFECT_CRITICAL_KEYWORDS = ("critical", "blocker", "highest")
 _DEFECT_OPEN_CLASSES = {"active", "backlog"}
+
+
+def _is_critical_priority(priority: "str | None") -> bool:
+    p = (priority or "").lower()
+    return any(kw in p for kw in _DEFECT_CRITICAL_KEYWORDS)
 
 
 def _week_ends(n: int = 8) -> "list[str]":
@@ -700,7 +705,7 @@ def _load_release_defects(root: Path, release: str) -> dict:
 
     # Summary computation in Python (no second query)
     open_defects = [d for d in defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
-    criticals = [d for d in defects if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+    criticals = [d for d in defects if _is_critical_priority(d.get("priority"))]
     critical_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
 
     by_phase: dict[str, int] = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
@@ -874,7 +879,7 @@ def _load_defect_trend_summary(root: Path, releases_csv: str) -> dict:
             all_defects = [dict(r) for r in rows]
             open_d = [d for d in all_defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
             criticals = [d for d in all_defects
-                         if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+                         if _is_critical_priority(d.get("priority"))]
             crit_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
             late_b = 0
             oldest_age = None

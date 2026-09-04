@@ -1204,7 +1204,9 @@ def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
                     ON ih.issue_key = ic.issue_key
                     AND ih.client = ic.client AND ih.account = ic.account
                 WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
-                  AND LOWER(COALESCE(ic.priority,'')) IN ('critical','blocker','highest')
+                  AND (LOWER(COALESCE(ic.priority,'')) LIKE '%critical%'
+                       OR LOWER(COALESCE(ic.priority,'')) LIKE '%blocker%'
+                       OR LOWER(COALESCE(ic.priority,'')) LIKE '%highest%')
                   AND ifv.status_class IN ('active','backlog')
                   AND ic.client = 'SW' AND ic.account = 'BIOS'
                 GROUP BY ic.issue_key
