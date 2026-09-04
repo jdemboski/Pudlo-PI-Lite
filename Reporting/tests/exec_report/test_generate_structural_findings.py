@@ -620,3 +620,112 @@ def test_main_removes_stale_kpi_context_from_existing():
     assert rc == 0
     assert "kpi_context" not in written_data, "kpi_context must be removed from merged output"
     assert "delivery_insights" not in written_data, "delivery_insights must be removed from merged output"
+
+
+# ── _synthesis_item_content tests ─────────────────────────────────────────────
+
+from generate_structural_findings import _synthesis_item_content
+
+
+def _make_item_content_conn():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, client TEXT, account TEXT,
+            fix_version_name TEXT, issue_type TEXT,
+            status TEXT, status_class TEXT, route_bucket TEXT,
+            canonical_release_flag INTEGER, priority TEXT
+        );
+        CREATE TABLE issue_current (
+            issue_key TEXT, client TEXT, account TEXT,
+            summary TEXT, status TEXT, assignee TEXT,
+            priority TEXT, extras_json TEXT
+        );
+        CREATE TABLE issue_history (
+            issue_key TEXT, client TEXT, account TEXT,
+            valid_from_utc TEXT, valid_to_utc TEXT, active_flag INTEGER
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT
+        );
+    """)
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026','FV-NOV')")
+    # CR item
+    conn.execute("INSERT INTO issue_fix_version VALUES ('CR-1','SW','BIOS','FV-NOV','Change Request','In Progress','active','cr',1,'High')")
+    conn.execute("INSERT INTO issue_current VALUES ('CR-1','SW','BIOS','EMEA UOM scope change','In Progress','Alice',NULL,NULL)")
+    conn.execute("INSERT INTO issue_history VALUES ('CR-1','SW','BIOS','2026-01-01T00:00:00',NULL,1)")
+    # Defect P1
+    conn.execute("INSERT INTO issue_fix_version VALUES ('DEF-1','SW','BIOS','FV-NOV','Bug','In Progress','active','defect',1,'Critical')")
+    conn.execute("INSERT INTO issue_current VALUES ('DEF-1','SW','BIOS','Bank integration failure','In Progress','Bob','Critical',NULL)")
+    conn.execute("INSERT INTO issue_history VALUES ('DEF-1','SW','BIOS','2026-06-01T00:00:00',NULL,1)")
+    conn.commit()
+    return conn
+
+
+def test_synthesis_item_content_returns_expected_structure():
+    conn = _make_item_content_conn()
+    payload = {"escalation_radar": {"escalate_to_ccb": [
+        {"issue_key": "BDEV-100", "summary": "EMEA resourcing gap", "owner": "Carol",
+         "status": "Open", "situation": "Resource not allocated", "brief_situation": ""}
+    ]}}
+    result = _synthesis_item_content(payload, conn, ["November 2026"])
+    assert "escalated_raids" in result
+    assert "open_crs" in result
+    assert "critical_defects" in result
+    conn.close()
+
+
+def test_synthesis_item_content_escalated_raids_from_payload():
+    conn = _make_item_content_conn()
+    payload = {"escalation_radar": {"escalate_to_ccb": [
+        {"issue_key": "BDEV-100", "summary": "EMEA resourcing gap", "owner": "Carol",
+         "status": "Open", "situation": "Resource not allocated", "brief_situation": "Brief A"},
+        {"issue_key": "BDEV-101", "summary": "OSD cloud migration", "owner": "",
+         "status": "Open", "situation": "No plan exists", "brief_situation": ""},
+    ]}}
+    result = _synthesis_item_content(payload, conn, ["November 2026"])
+    raids = result["escalated_raids"]
+    assert len(raids) == 2
+    assert raids[0]["issue_key"] == "BDEV-100"
+    assert "summary" in raids[0]
+    assert "situation" in raids[0]
+    conn.close()
+
+
+def test_synthesis_item_content_crs_per_release():
+    conn = _make_item_content_conn()
+    payload = {"escalation_radar": {"escalate_to_ccb": []}}
+    result = _synthesis_item_content(payload, conn, ["November 2026"])
+    crs = result["open_crs"].get("November 2026", [])
+    assert len(crs) == 1
+    assert crs[0]["issue_key"] == "CR-1"
+    assert "summary" in crs[0]
+    assert "age_days" in crs[0]
+    conn.close()
+
+
+def test_synthesis_item_content_defects_per_release():
+    conn = _make_item_content_conn()
+    payload = {"escalation_radar": {"escalate_to_ccb": []}}
+    result = _synthesis_item_content(payload, conn, ["November 2026"])
+    defects = result["critical_defects"].get("November 2026", [])
+    assert len(defects) == 1
+    assert defects[0]["issue_key"] == "DEF-1"
+    assert "summary" in defects[0]
+    assert "age_days" in defects[0]
+    conn.close()
+
+
+def test_synthesis_item_content_caps_at_limits():
+    conn = _make_item_content_conn()
+    # Add 6 more CRs to exceed the 3-per-release cap
+    for i in range(2, 8):
+        conn.execute(f"INSERT INTO issue_fix_version VALUES ('CR-{i}','SW','BIOS','FV-NOV','Change Request','In Progress','active','cr',1,'High')")
+        conn.execute(f"INSERT INTO issue_current VALUES ('CR-{i}','SW','BIOS','CR summary {i}','In Progress','Owner',NULL,NULL)")
+        conn.execute(f"INSERT INTO issue_history VALUES ('CR-{i}','SW','BIOS','2026-01-01T00:00:00',NULL,1)")
+    conn.commit()
+    payload = {"escalation_radar": {"escalate_to_ccb": []}}
+    result = _synthesis_item_content(payload, conn, ["November 2026"])
+    assert len(result["open_crs"].get("November 2026", [])) <= 3
+    conn.close()
