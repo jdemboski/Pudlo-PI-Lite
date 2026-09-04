@@ -1043,8 +1043,6 @@ def _synthesis_item_content(
 ) -> dict:
     """Full item content for synthesis: escalated RAIDs (from payload),
     open CRs, and critical/P1 defects (both from DB) per release."""
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-
     # ── Escalated RAIDs from payload (already rich: summary, owner, situation) ──
     raw_raids = (payload.get("escalation_radar") or {}).get("escalate_to_ccb") or []
     escalated_raids = [
@@ -1072,7 +1070,7 @@ def _synthesis_item_content(
             SELECT ifv.issue_key, ic.summary, ic.assignee AS owner,
                    ifv.status, rm.ipp_release,
                    CAST(
-                       (julianday('{today_str}') - julianday(MIN(ih.valid_from_utc)))
+                       (julianday('now') - julianday(MIN(ih.valid_from_utc)))
                    AS INTEGER) AS age_days
             FROM issue_fix_version ifv
             JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
@@ -1113,7 +1111,7 @@ def _synthesis_item_content(
             SELECT ifv.issue_key, ic.summary, ic.priority,
                    ic.assignee AS owner, rm.ipp_release,
                    CAST(
-                       (julianday('{today_str}') - julianday(MIN(ih.valid_from_utc)))
+                       (julianday('now') - julianday(MIN(ih.valid_from_utc)))
                    AS INTEGER) AS age_days
             FROM issue_fix_version ifv
             JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
