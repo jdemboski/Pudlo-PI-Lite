@@ -55,7 +55,7 @@ param (
     [switch]   $DryRun,
     [switch]   $ContinueOnError,
     [switch]   $NoEnv,
-    [switch]   $NoGate,
+    [switch]   $NoGate = $true,
     [string]   $Config          = "",
     [string]   $LogDir          = ""
 )
