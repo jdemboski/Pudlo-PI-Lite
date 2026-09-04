@@ -729,3 +729,133 @@ def test_synthesis_item_content_caps_at_limits():
     result = _synthesis_item_content(payload, conn, ["November 2026"])
     assert len(result["open_crs"].get("November 2026", [])) <= 3
     conn.close()
+
+
+# ── Task-2: new KTK schema validation tests ───────────────────────────────────
+
+from generate_structural_findings import _validate_synthesis
+
+
+def test_validate_synthesis_rejects_old_ktk_schema():
+    """Old schema with 'text' field must fail; new schema with 4 fields must pass."""
+    old_style = {
+        "executive_brief": "Some brief.",
+        "headline": "Headline.",
+        "kpi_signals": [
+            {"label": "L", "value": "V", "signal": "red", "context": "C"},
+            {"label": "L", "value": "V", "signal": "amber", "context": "C"},
+            {"label": "L", "value": "V", "signal": "green", "context": "C"},
+            {"label": "L", "value": "V", "signal": "red", "context": "C"},
+        ],
+        "key_things_to_know": [
+            {"severity": "critical", "text": "old format", "related_finding": "f1"},
+            {"severity": "warning", "text": "old format", "related_finding": "f2"},
+            {"severity": "info",    "text": "old format", "related_finding": "f3"},
+        ],
+        "why_status": {"November 2026": {"verdict": "AT RISK", "explanation": "Root cause here explains the status in detail that is at least thirty words long indeed yes it is very long."}},
+        "momentum_by_release": {},
+        "feature_highlights": [{"domain": "Finance", "business_outcome": "Outcome."}],
+        "critical_item_context": [
+            {"key": "BDEV-1", "type": "RAID", "gate_at_risk": "Nov UAT exit",
+             "root_cause": "No owner.", "consequence": "Gate blocked.", "blocked_work": "3 features", "blocks_count": 3},
+            {"key": "BDEV-2", "type": "Defect", "gate_at_risk": "Nov UAT exit",
+             "root_cause": "P1 bug.", "consequence": "UAT blocked.", "blocked_work": "2 features", "blocks_count": 2},
+            {"key": "BDEV-3", "type": "CR", "gate_at_risk": "Nov go-live",
+             "root_cause": "Scope gap.", "consequence": "Go-live risk.", "blocked_work": "1 feature", "blocks_count": 1},
+        ],
+    }
+    errors = _validate_synthesis(old_style)
+    # old KTK format missing conclusion/causal_explanation/business_stakes/resolution
+    assert any("conclusion" in e or "causal_explanation" in e for e in errors), errors
+
+
+def test_validate_synthesis_accepts_new_ktk_schema():
+    valid = {
+        "executive_brief": "Paragraph one.\n\nParagraph two.",
+        "headline": "Sharp headline today.",
+        "kpi_signals": [
+            {"label": "L", "value": "95%", "signal": "red", "context": "C"},
+            {"label": "L", "value": "36 overdue", "signal": "amber", "context": "C"},
+            {"label": "L", "value": "47 days", "signal": "red", "context": "C"},
+            {"label": "L", "value": "319 days", "signal": "amber", "context": "C"},
+        ],
+        "key_things_to_know": [
+            {
+                "severity": "critical",
+                "conclusion": "UAT capacity is a single point of failure for both releases.",
+                "causal_explanation": "A program planning decision committed two releases to overlapping test windows without provisioning separate testing capacity.",
+                "business_stakes": "Canadian receivables and bank integration cannot complete UAT if the shared testing team is unavailable for one week.",
+                "resolution": "Redistribute UAT load before the November gate review or accept sequencing risk across both releases.",
+                "related_finding": "auto-conc-2026.Nov",
+            },
+            {
+                "severity": "warning",
+                "conclusion": "EMEA e-invoicing resourcing gap is now blocking UAT features.",
+                "causal_explanation": "The resourcing decision was escalated 47 days ago with no disposition.",
+                "business_stakes": "Four EMEA features in UAT cannot exit testing until the resource is named.",
+                "resolution": "Name an owner at the next CCB session or defer the features from the November scope.",
+                "related_finding": "auto-unowned-escalations",
+            },
+            {
+                "severity": "info",
+                "conclusion": "SIT entry pace for Q4 Nov is slower than November was at the same stage.",
+                "causal_explanation": "Q4 Nov features entered SIT three weeks later than the equivalent November cohort, with no compensating schedule adjustment.",
+                "business_stakes": "Norway SAF-T and EMEA UOM capabilities have less SIT buffer than November had before UAT.",
+                "resolution": "Confirm whether Q4 Nov SIT capacity has been adjusted to compensate before the next steering review.",
+                "related_finding": None,
+            },
+        ],
+        "why_status": {
+            "November 2026": {
+                "verdict": "AT RISK",
+                "explanation": "November is AT RISK because the program committed two simultaneous releases to a single testing team without provisioning dedicated UAT capacity for each. Canadian receivables, bank integration, and Coil lot-code capabilities are all in UAT and share the same throughput constraint. Redistributing testing ownership or deferring Q4 Nov features from the shared queue is the decision that changes this verdict.",
+            }
+        },
+        "momentum_by_release": {},
+        "feature_highlights": [{"domain": "Finance", "business_outcome": "Enables receivables processing.", "count": 4, "uat_count": 4, "sit_count": 0, "release": "November 2026", "status_note": "4 of 4 in UAT"}],
+        "critical_item_context": [
+            {"key": "BDEV-1", "type": "RAID", "gate_at_risk": "November UAT exit",
+             "root_cause": "No resource named.", "consequence": "Four features blocked.",
+             "blocked_work": "EMEA UAT queue", "blocks_count": 4},
+            {"key": "BDEV-2", "type": "Defect", "gate_at_risk": "November UAT exit",
+             "root_cause": "P1 integration defect.", "consequence": "Bank integration blocked.",
+             "blocked_work": "Bank integration feature", "blocks_count": 1},
+            {"key": "BDEV-3", "type": "CR", "gate_at_risk": "November go-live",
+             "root_cause": "Scope addition.", "consequence": "Go-live risk.",
+             "blocked_work": "Coil lot-code feature", "blocks_count": 1},
+        ],
+    }
+    errors = _validate_synthesis(valid)
+    assert errors == [], errors
+
+
+def test_validate_synthesis_requires_why_status_for_each_near_term_release():
+    from generate_structural_findings import NEAR_TERM_RELEASES
+    # Build a valid payload but omit why_status entirely
+    data = {
+        "executive_brief": "Brief.\n\nResolution.",
+        "headline": "Headline.",
+        "kpi_signals": [{"label": "L", "value": "V", "signal": "red", "context": "C"}] * 4,
+        "key_things_to_know": [
+            {
+                "severity": "critical", "related_finding": "f1",
+                "conclusion": "Short conclusion here today.",
+                "causal_explanation": "Root cause explanation.",
+                "business_stakes": "Business capability affected.",
+                "resolution": "What resolves this by when.",
+            }
+        ] * 3,
+        "why_status": {},  # missing all releases
+        "momentum_by_release": {},
+        "feature_highlights": [{"domain": "F", "business_outcome": "O."}],
+        "critical_item_context": [
+            {"key": "B-1", "type": "RAID", "gate_at_risk": "Gate",
+             "root_cause": "Cause.", "consequence": "Con.", "blocked_work": "W", "blocks_count": 1},
+            {"key": "B-2", "type": "RAID", "gate_at_risk": "Gate",
+             "root_cause": "Cause.", "consequence": "Con.", "blocked_work": "W", "blocks_count": 1},
+            {"key": "B-3", "type": "RAID", "gate_at_risk": "Gate",
+             "root_cause": "Cause.", "consequence": "Con.", "blocked_work": "W", "blocks_count": 1},
+        ],
+    }
+    errors = _validate_synthesis(data)
+    assert any("why_status" in e for e in errors), errors

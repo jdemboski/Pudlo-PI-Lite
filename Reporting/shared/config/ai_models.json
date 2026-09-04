@@ -44,13 +44,18 @@
     },
     "meeting_minutes_extraction": {
       "model": "claude-haiku-4-5-20251001",
-      "max_tokens": 1024,
+      "max_tokens": 4096,
       "description": "Per-session structured extraction"
     },
     "meeting_minutes_brief": {
       "model": "claude-sonnet-4-6",
       "max_tokens": 512,
       "description": "Per-session executive brief"
+    },
+    "meeting_minutes_qualify": {
+      "model": "claude-haiku-4-5-20251001",
+      "max_tokens": 4096,
+      "description": "Action item completion detection — evaluates subsequent sessions for closure evidence"
     },
     "meeting_minutes_recap": {
       "model": "claude-sonnet-4-6",
@@ -59,7 +64,7 @@
     },
     "intelligence_synthesis": {
       "model": "claude-sonnet-4-6",
-      "max_tokens": 4000,
+      "max_tokens": 16000,
       "description": "Daily intelligence synthesis: executive brief, AI-curated KPI signals, KTK, momentum, feature highlights, critical items"
     },
     "release_blurbs": {
@@ -113,7 +118,7 @@
     },
     "release_intelligence": {
       "model": "claude-sonnet-4-6",
-      "max_tokens": 800
+      "max_tokens": 2200
     },
     "release_notable_changes": {
       "model": "claude-haiku-4-5-20251001",
