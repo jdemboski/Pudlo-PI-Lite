@@ -5580,58 +5580,195 @@ async function _loadDefectsTab(name) {
             get('/api/data/release-defects?release=' + encodeURIComponent(name)),
             get('/api/data/release-defect-trend?release=' + encodeURIComponent(name)),
         ]);
-        // Update tab badge count
-        const badge = document.getElementById('rel-defects-count');
-        if (badge) badge.textContent = (defectData.summary && defectData.summary.open != null)
-            ? defectData.summary.open : '…';
-
         const s = defectData.summary || {};
-        const trendArrow = trendData.trend_direction === 'improving' ? '↓ improving'
-            : trendData.trend_direction === 'worsening' ? '↑ worsening' : '→ stable';
-        const trendColor = trendData.trend_direction === 'improving'
-            ? 'var(--green, oklch(0.55 0.15 142))'
-            : trendData.trend_direction === 'worsening'
-            ? 'var(--red, oklch(0.52 0.20 22))'
-            : 'oklch(0.5 0 0)';
+        const defects = defectData.defects || [];
+        const weeks = trendData.weeks || [];
+        const slug = name.replace(/\s+/g, '-');
 
-        const exitText = s.criticals_total > 0
-            ? `Exit: ${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved`
-            : '';
+        const badge = document.getElementById('rel-defects-count');
+        if (badge) badge.textContent = s.open != null ? s.open : '…';
+
         const statsBar = [
             s.open != null ? `${s.open} open` : null,
             s.critical_open ? `${s.critical_open} critical` : null,
             s.multi_release ? `${s.multi_release} carryover` : null,
             s.late_breaking ? `${s.late_breaking} late` : null,
         ].filter(Boolean).join('  ·  ');
+        const exitText = s.criticals_total > 0
+            ? `${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved` : '';
 
         panel.innerHTML = `
-            <div style="margin-bottom:8px">
-                <div style="font-size:11px;font-weight:700;text-transform:uppercase;
-                    letter-spacing:.08em;color:oklch(0.5 0 0);margin-bottom:6px">
-                    Defect Burn-Down
-                    <span style="float:right;color:${trendColor};font-weight:600;
-                        text-transform:none;letter-spacing:0">${esc(trendArrow)}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;
+                margin-bottom:12px;flex-wrap:wrap;gap:6px">
+                <div style="font-size:12px;color:var(--text-m)">
+                    ${esc(statsBar)}${exitText ? `<span style="color:var(--text-m)"> · ${esc(exitText)}</span>` : ''}
                 </div>
-                <div class="defect-chart-wrap">
-                    <canvas id="defect-chart-${esc(name.replace(/\s+/g,'-'))}"></canvas>
-                </div>
-                <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
-                    <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
-                    <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
-                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod &nbsp;
-                    <span style="color:oklch(0.65 0 0)">■</span> Unknown
+                <div style="display:flex;gap:0">
+                    <button id="dtb-charts-${slug}" onclick="_toggleDefectView('charts','${esc(slug)}')"
+                        style="padding:5px 12px;font-size:11px;font-weight:600;cursor:pointer;
+                        border-radius:5px 0 0 5px;background:var(--accent);color:#fff;
+                        border:1px solid var(--accent)">📊 Charts</button>
+                    <button id="dtb-table-${slug}" onclick="_toggleDefectView('table','${esc(slug)}')"
+                        style="padding:5px 12px;font-size:11px;font-weight:600;cursor:pointer;
+                        border-radius:0 5px 5px 0;background:transparent;color:var(--text-m);
+                        border:1px solid var(--border);border-left:none">≡ Table</button>
                 </div>
             </div>
-            <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
-            ${exitText ? `<div style="font-size:11px;color:oklch(0.45 0 0);margin-bottom:12px">${esc(exitText)}</div>` : ''}
-            ${_renderDefectList(defectData.defects || [])}
+            <div id="dv-charts-${slug}">
+                ${_renderDefectChartGrid(slug, weeks)}
+            </div>
+            <div id="dv-table-${slug}" style="display:none">
+                ${_renderDefectList(defects)}
+            </div>
         `;
-        _renderDefectChart(
-            `defect-chart-${name.replace(/\s+/g,'-')}`,
-            trendData.weeks || []
-        );
+        _renderDefectMiniCharts(s, defects, weeks, slug);
     } catch (e) {
         panel.innerHTML = `<div class="rel-empty">Could not load defect data.</div>`;
+    }
+}
+
+function _toggleDefectView(view, slug) {
+    const chartsDiv = document.getElementById('dv-charts-' + slug);
+    const tableDiv  = document.getElementById('dv-table-'  + slug);
+    const chartsBtn = document.getElementById('dtb-charts-' + slug);
+    const tableBtn  = document.getElementById('dtb-table-'  + slug);
+    if (!chartsDiv || !tableDiv) return;
+    const isCharts = view === 'charts';
+    chartsDiv.style.display = isCharts ? '' : 'none';
+    tableDiv.style.display  = isCharts ? 'none' : '';
+    if (chartsBtn) {
+        chartsBtn.style.background   = isCharts ? 'var(--accent)' : 'transparent';
+        chartsBtn.style.color        = isCharts ? '#fff' : 'var(--text-m)';
+        chartsBtn.style.borderColor  = isCharts ? 'var(--accent)' : 'var(--border)';
+    }
+    if (tableBtn) {
+        tableBtn.style.background  = isCharts ? 'transparent' : 'var(--accent)';
+        tableBtn.style.color       = isCharts ? 'var(--text-m)' : '#fff';
+        tableBtn.style.borderColor = isCharts ? 'var(--border)' : 'var(--accent)';
+    }
+}
+
+function _renderDefectChartGrid(slug, weeks) {
+    const card = (title, id, note) => `
+        <div style="background:var(--card-bg,oklch(0.99 0 0));border:1px solid var(--border,oklch(0.92 0 0));
+            border-radius:10px;padding:14px">
+            <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;
+                color:var(--text-m);margin-bottom:8px">${title}</div>
+            <div style="height:130px;position:relative"><canvas id="${id}"></canvas></div>
+            ${note ? `<div style="font-size:10px;color:var(--text-m);margin-top:6px">${note}</div>` : ''}
+        </div>`;
+    const hasWeeks = weeks && weeks.length > 0;
+    const velNote = hasWeeks
+        ? '<span style="color:oklch(0.55 0.15 142)">■</span> net closures &nbsp;<span style="color:oklch(0.52 0.20 22)">■</span> net finds'
+        : 'No trend data yet — run pipeline';
+    return `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:4px">
+            ${card('Phase Found', `dc-phase-${slug}`, '<span style="color:oklch(0.52 0.20 22)">■</span> Prod &nbsp;<span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;<span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;<span style="color:oklch(0.65 0 0)">■</span> Unknown')}
+            ${card('Priority Mix', `dc-priority-${slug}`, '')}
+            ${card('Weekly Velocity', `dc-velocity-${slug}`, velNote)}
+            ${card('Defect Age (open)', `dc-age-${slug}`, '')}
+        </div>`;
+}
+
+function _renderDefectMiniCharts(s, defects, weeks, slug) {
+    const openDefects = defects.filter(d => d.status_class !== 'done');
+    const chartOpts = (indexAxis) => ({
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+            x: { ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                 grid: { color: 'oklch(0.5 0 0 / 0.07)' } },
+            y: { ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                 grid: { display: false } },
+            ...(indexAxis === 'y' ? {} : {}),
+        },
+        indexAxis: indexAxis || 'x',
+    });
+
+    // ── Phase Found ───────────────────────────────────────────────────────────
+    const phaseC = document.getElementById('dc-phase-' + slug);
+    if (phaseC) {
+        const ck = 'dc_phase_' + slug;
+        if (state.charts[ck]) state.charts[ck].destroy();
+        const bp = s.by_phase || {};
+        const phLabels = ['Prod','UAT','SIT','Unknown'];
+        const phData   = phLabels.map(p => bp[p] || 0);
+        const phColors = ['oklch(0.52 0.20 22)','oklch(0.52 0.16 280)','oklch(0.52 0.16 222)','oklch(0.72 0 0)'];
+        state.charts[ck] = new Chart(phaseC, {
+            type: 'bar',
+            data: { labels: phLabels, datasets: [{ data: phData, backgroundColor: phColors, borderRadius: 4 }] },
+            options: { ...chartOpts('y'),
+                scales: { x: { beginAtZero: true, ticks: { font: { family:'DM Sans',size:10 }, color:'oklch(0.5 0 0)' }, grid: { color:'oklch(0.5 0 0 / 0.07)' } },
+                          y: { ticks: { font: { family:'DM Sans',size:10 }, color:'oklch(0.5 0 0)' }, grid: { display:false } } },
+                indexAxis: 'y' },
+        });
+    }
+
+    // ── Priority Mix ─────────────────────────────────────────────────────────
+    const prioC = document.getElementById('dc-priority-' + slug);
+    if (prioC) {
+        const ck = 'dc_prio_' + slug;
+        if (state.charts[ck]) state.charts[ck].destroy();
+        const prioGroups = {};
+        for (const d of openDefects) { const p = d.priority || 'Unknown'; prioGroups[p] = (prioGroups[p]||0)+1; }
+        const prioRank = p => { const pl=(p||'').toLowerCase(); if(pl.includes('critical')||pl.includes('blocker')||pl.includes('highest')||/\bp1\b/.test(pl))return 0; if(pl.includes('high')||/\bp2\b/.test(pl))return 1; if(pl.includes('medium')||/\bp3\b/.test(pl))return 2; return 3; };
+        const prioColor = p => { const r=prioRank(p); return ['oklch(0.52 0.20 22)','oklch(0.68 0.15 68)','oklch(0.72 0 0)','oklch(0.82 0 0)'][r]; };
+        const prioLabels = Object.keys(prioGroups).sort((a,b)=>prioRank(a)-prioRank(b));
+        state.charts[ck] = new Chart(prioC, {
+            type: 'bar',
+            data: { labels: prioLabels, datasets: [{ data: prioLabels.map(p=>prioGroups[p]), backgroundColor: prioLabels.map(prioColor), borderRadius: 4 }] },
+            options: { ...chartOpts('y'),
+                scales: { x: { beginAtZero:true, ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.5 0 0)'},grid:{color:'oklch(0.5 0 0 / 0.07)'} },
+                          y: { ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.5 0 0)'},grid:{display:false} } },
+                indexAxis: 'y' },
+        });
+    }
+
+    // ── Weekly Velocity (open-count line + net-delta bars) ────────────────────
+    const velC = document.getElementById('dc-velocity-' + slug);
+    if (velC && weeks.length) {
+        const ck = 'dc_vel_' + slug;
+        if (state.charts[ck]) state.charts[ck].destroy();
+        const labels = weeks.map(w => w.week_label);
+        const opens  = weeks.map(w => w.open_total);
+        const deltas = opens.map((v,i) => i===0 ? 0 : v - opens[i-1]);
+        const deltaColors = deltas.map(d => d <= 0 ? 'oklch(0.55 0.15 142 / 0.75)' : 'oklch(0.52 0.20 22 / 0.75)');
+        state.charts[ck] = new Chart(velC, {
+            type: 'bar',
+            data: { labels, datasets: [
+                { type:'line', label:'Open', data:opens, borderColor:'oklch(0.52 0.16 222)', backgroundColor:'oklch(0.52 0.16 222 / 0.08)', fill:true, tension:0.3, pointRadius:3, yAxisID:'y' },
+                { type:'bar',  label:'Net Δ', data:deltas, backgroundColor:deltaColors, borderRadius:3, yAxisID:'y2' },
+            ]},
+            options: { responsive:true, maintainAspectRatio:false,
+                plugins:{ legend:{display:false} },
+                scales:{
+                    x:{ ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.5 0 0)'},grid:{color:'oklch(0.5 0 0 / 0.07)'} },
+                    y:{ position:'left',beginAtZero:true,ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.52 0.16 222)'},grid:{color:'oklch(0.5 0 0 / 0.07)'} },
+                    y2:{ position:'right',beginAtZero:false,grid:{display:false},ticks:{font:{family:'DM Sans',size:9},color:'oklch(0.5 0 0)'} },
+                }},
+        });
+    }
+
+    // ── Defect Age ────────────────────────────────────────────────────────────
+    const ageC = document.getElementById('dc-age-' + slug);
+    if (ageC) {
+        const ck = 'dc_age_' + slug;
+        if (state.charts[ck]) state.charts[ck].destroy();
+        const buckets = {'0–7d':0,'8–30d':0,'31–60d':0,'60d+':0};
+        for (const d of openDefects) {
+            const a = d.age_days || 0;
+            if (a<=7) buckets['0–7d']++; else if(a<=30) buckets['8–30d']++; else if(a<=60) buckets['31–60d']++; else buckets['60d+']++;
+        }
+        const ageLabels = Object.keys(buckets);
+        const ageColors = ['oklch(0.52 0.20 22)','oklch(0.68 0.15 68)','oklch(0.72 0 0)','oklch(0.45 0 0)'];
+        state.charts[ck] = new Chart(ageC, {
+            type: 'bar',
+            data: { labels:ageLabels, datasets:[{ data:ageLabels.map(k=>buckets[k]), backgroundColor:ageColors, borderRadius:4 }] },
+            options:{ ...chartOpts('y'),
+                scales:{ x:{beginAtZero:true,ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.5 0 0)'},grid:{color:'oklch(0.5 0 0 / 0.07)'}},
+                         y:{ticks:{font:{family:'DM Sans',size:10},color:'oklch(0.5 0 0)'},grid:{display:false}} },
+                indexAxis:'y' },
+        });
     }
 }
 
@@ -5641,9 +5778,9 @@ function _renderDefectList(defects) {
     const phaseClass = { Prod: 'phase-prod', UAT: 'phase-uat', SIT: 'phase-sit', Unknown: 'phase-unknown' };
     const priorityDot = p => {
         const pl = (p || '').toLowerCase();
-        if (['critical','blocker','highest'].includes(pl))
+        if (pl.includes('critical') || pl.includes('blocker') || pl.includes('highest') || /\bp1\b/.test(pl))
             return '<span style="color:oklch(0.52 0.20 22)">●</span>';
-        if (pl === 'high')
+        if (pl.includes('high') || /\bp2\b/.test(pl))
             return '<span style="color:oklch(0.68 0.15 68)">●</span>';
         return '<span style="color:oklch(0.65 0 0)">●</span>';
     };
