@@ -259,24 +259,34 @@ def _cr_decision_table(crs: list[dict]) -> str:
     return "\n".join(rows)
 
 
-def _raid_decision_table(raids: list[dict]) -> str:
-    rows = ["| Issue | Type | Sev | Title | Board Action |",
+def _load_raid_priorities(run_dir: str) -> dict[str, str]:
+    """Return {issue_key: priority} from raid_readiness_report.csv if present."""
+    csv_path = os.path.join(run_dir, "raid_readiness_report.csv")
+    if not os.path.isfile(csv_path):
+        return {}
+    import csv as _csv
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        return {row["issue_key"]: row.get("priority", "") for row in _csv.DictReader(f)}
+
+
+def _raid_decision_table(raids: list[dict], priority_map: dict[str, str] | None = None) -> str:
+    rows = ["| Issue | Type | Priority | Title | Board Action |",
             "|---|---|---|---|---|"]
     for item in raids:
         rec = item["record"]
         key = f"`{item['key']}`"
         raid_type = rec.get("raid_type", "Risk")
-        sev = "—"
-        # Try to pull severity from content
-        sev_match = re.search(r"Severity[:\s]+(\d+)", item["content"])
-        if sev_match:
-            sev = f"**{sev_match.group(1)}**"
+        priority = (priority_map or {}).get(item["key"], "")
+        if not priority:
+            # Fall back to scanning brief content for "P1 Critical" / "P2 High" etc.
+            p_match = re.search(r"\bP[1-4]\s+(?:Critical|High|Medium|Low)\b", item["content"])
+            priority = p_match.group(0) if p_match else "—"
         title_match = re.search(r"##\s+BDEV-\d+\s+[—–-]\s+(.+)", item["content"])
         title = title_match.group(1).strip()[:55] if title_match else item["key"]
         # Pull first CCB action
         action_match = re.search(r"### CCB Action Required\n+\d+\.\s+(.+?)(?:\n|$)", item["content"])
         action = action_match.group(1).strip()[:70] if action_match else "See write-up"
-        rows.append(f"| {key} | {raid_type} | {sev} | {title} | {action} |")
+        rows.append(f"| {key} | {raid_type} | {priority} | {title} | {action} |")
     return "\n".join(rows)
 
 
@@ -410,6 +420,7 @@ def assemble(
     if excluded_keys:
         all_items = [item for item in all_items if str(item.get("key", "")).strip().upper() not in excluded_keys]
     crs, raids = _separate_cr_raid(all_items)
+    raid_priority_map = _load_raid_priorities(run_dir)
 
     _now = datetime.now(timezone.utc)
     today = f"{_now.strftime('%B')} {_now.day}, {_now.strftime('%Y')}"
@@ -455,7 +466,7 @@ def assemble(
 
     # ── Section 3: Decision Summary tables ────────────────────────────────────
     cr_table   = _cr_decision_table(crs)   if crs   else "*No CR items this cycle.*"
-    raid_table = _raid_decision_table(raids) if raids else "*No RAID escalations this cycle.*"
+    raid_table = _raid_decision_table(raids, raid_priority_map) if raids else "*No RAID escalations this cycle.*"
 
     decision_summary = textwrap.dedent(f"""\
         ## Decision Summary — Change Requests

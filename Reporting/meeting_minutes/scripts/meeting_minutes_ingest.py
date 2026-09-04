@@ -525,7 +525,7 @@ class _OneNoteParser(HTMLParser):
                     due = row[due_idx].strip() if due_idx is not None and due_idx < len(row) else None
                     # Reject Q&A format and non-action prefixes in table rows
                     first_segment = re.split(r"[|]", desc)[0].strip().lower()
-                    if first_segment in _NON_ACTION_PREFIXES:
+                    if first_segment in _NON_ACTION_PREFIXES or '?' in desc:
                         continue
                     due_parsed = shared_lib.parse_date_str(due) if due else None
                     if desc:
