@@ -51,6 +51,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout = open(sys.stdout.fileno(), mode="w", encoding="utf-8", buffering=1)
+
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 _SHARED_SCRIPTS_DIR = _SCRIPTS_DIR.parents[1] / "shared" / "scripts"
 if str(_SHARED_SCRIPTS_DIR) not in sys.path:

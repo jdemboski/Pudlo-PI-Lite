@@ -9,6 +9,9 @@ from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout = open(sys.stdout.fileno(), mode="w", encoding="utf-8", buffering=1)
+
 # Bootstrap: add Reporting/shared/scripts/ to path so we can import shared_lib
 _SCRIPTS_DIR = Path(__file__).parent
 _MM_ROOT = _SCRIPTS_DIR.parent          # Reporting/meeting_minutes/

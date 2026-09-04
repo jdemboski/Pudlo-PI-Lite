@@ -110,6 +110,9 @@ if ($Run.Count -gt 0)  { Write-Host "Run filter     : $($Run -join ', ')" }
 if ($Skip.Count -gt 0) { Write-Host "Skip           : $($Skip -join ', ')" }
 Write-Host ""
 
+# Force UTF-8 I/O for all Python subprocesses (avoids cp1252 encode errors on Windows)
+$env:PYTHONUTF8 = "1"
+
 # Run
 try {
     python @PythonArgs
