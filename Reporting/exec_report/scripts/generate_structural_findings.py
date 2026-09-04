@@ -524,7 +524,7 @@ critical_item_context: 3-5 items."""
 def _validate_synthesis(data: dict) -> list:
     errors = []
     for key in ("executive_brief", "headline", "kpi_signals", "key_things_to_know",
-                "momentum_by_release", "feature_highlights", "critical_item_context"):
+                "why_status", "momentum_by_release", "feature_highlights", "critical_item_context"):
         if key not in data:
             errors.append(f"Missing required key: {key}")
     sigs = data.get("kpi_signals", [])
@@ -540,9 +540,13 @@ def _validate_synthesis(data: dict) -> list:
     if not (3 <= len(ktk) <= 5):
         errors.append(f"key_things_to_know must have 3-5 items, got {len(ktk)}")
     for i, item in enumerate(ktk):
-        for f in ("severity", "text", "related_finding"):
+        for f in ("severity", "conclusion", "causal_explanation", "business_stakes", "resolution"):
             if f not in item:
                 errors.append(f"key_things_to_know[{i}] missing: {f}")
+    # why_status: must have at least one near-term release entry if why_status key is present
+    why = data.get("why_status", {})
+    if isinstance(why, dict) and len(why) == 0:
+        errors.append("why_status must have at least one near-term release entry")
     # feature_highlights: domain and business_outcome required
     for i, fh in enumerate(data.get("feature_highlights", [])):
         for f in ("domain", "business_outcome"):
