@@ -32,7 +32,9 @@
         "include_all_fields_baseline": true,
         "include_all_fields_incremental": true,
         "include_all_fields": true,
-        "expand": ["names"],
+        "expand": [
+          "names"
+        ],
         "fields": [
           "summary",
           "description",
@@ -61,9 +63,11 @@
         "jql_baseline": "project = bdev and issuetype in (\"RAID: Action Item\", \"RAID: Assumption\", \"RAID: Decision\", \"RAID: Issue\", \"RAID: Risk\") and createdDate >= startOfYear()",
         "jql_incremental": "project = bdev and issuetype in (\"RAID: Action Item\", \"RAID: Assumption\", \"RAID: Decision\", \"RAID: Issue\", \"RAID: Risk\") and updated >= -2d",
         "include_all_fields_baseline": true,
-        "include_all_fields_incremental": false,
+        "include_all_fields_incremental": true,
         "include_all_fields": true,
-        "expand": ["names"],
+        "expand": [
+          "names"
+        ],
         "fields": [
           "summary",
           "description",
@@ -91,9 +95,11 @@
         "jql_baseline": "project = bdev and issuetype = Bug and createdDate >= startOfYear()",
         "jql_incremental": "project = bdev and issuetype = Bug and updated >= -2d",
         "include_all_fields_baseline": true,
-        "include_all_fields_incremental": false,
+        "include_all_fields_incremental": true,
         "include_all_fields": true,
-        "expand": ["names"],
+        "expand": [
+          "names"
+        ],
         "fields": [
           "summary",
           "description",
@@ -123,9 +129,11 @@
         "jql_baseline": "project = BDEV and issuetype = feature and createdDate >= startOfYear() ORDER BY updated ASC",
         "jql_incremental": "project = BDEV and issuetype = feature and updated >= -2d ORDER BY updated ASC",
         "include_all_fields_baseline": true,
-        "include_all_fields_incremental": false,
+        "include_all_fields_incremental": true,
         "include_all_fields": true,
-        "expand": ["names"],
+        "expand": [
+          "names"
+        ],
         "fields": [
           "summary",
           "description",
@@ -168,60 +176,150 @@
     "file_min_pass_rate": 0.9,
     "status_rule_hard_fail_quarantine": true,
     "route_required_fields": {
-      "change": ["issue_key", "issue_type", "status", "summary", "project_key", "updated_at"],
-      "defect": ["issue_key", "issue_type", "status", "summary", "project_key", "updated_at"],
-      "agile": ["issue_key", "issue_type", "status", "summary", "project_key", "updated_at"],
-      "raid": ["issue_key", "issue_type", "status", "summary", "project_key", "updated_at"],
-      "other": ["issue_key", "issue_type", "status", "summary", "project_key"],
-      "unknown": ["issue_key", "issue_type", "summary"]
+      "change": [
+        "issue_key",
+        "issue_type",
+        "status",
+        "summary",
+        "project_key",
+        "updated_at"
+      ],
+      "defect": [
+        "issue_key",
+        "issue_type",
+        "status",
+        "summary",
+        "project_key",
+        "updated_at"
+      ],
+      "agile": [
+        "issue_key",
+        "issue_type",
+        "status",
+        "summary",
+        "project_key",
+        "updated_at"
+      ],
+      "raid": [
+        "issue_key",
+        "issue_type",
+        "status",
+        "summary",
+        "project_key",
+        "updated_at"
+      ],
+      "other": [
+        "issue_key",
+        "issue_type",
+        "status",
+        "summary",
+        "project_key"
+      ],
+      "unknown": [
+        "issue_key",
+        "issue_type",
+        "summary"
+      ]
     },
     "status_required_rules": [
       {
         "route": "raid",
-        "status_contains": ["escalat"],
-        "required_fields": ["Custom field (Escalation Path)", "Custom field (Leadership Ask)"],
+        "status_contains": [
+          "escalat"
+        ],
+        "required_fields": [
+          "Custom field (Escalation Path)",
+          "Custom field (Leadership Ask)"
+        ],
         "severity": "soft"
       },
       {
         "route": "raid",
-        "status_contains": ["mitigation"],
-        "required_fields": ["Custom field (Mitigation Plan)"],
+        "status_contains": [
+          "mitigation"
+        ],
+        "required_fields": [
+          "Custom field (Mitigation Plan)"
+        ],
         "severity": "hard"
       },
       {
         "route": "raid",
-        "status_contains": ["closed", "done", "resolved"],
-        "required_fields": ["resolved_at", "Custom field (Status Change History)"],
+        "status_contains": [
+          "closed",
+          "done",
+          "resolved"
+        ],
+        "required_fields": [
+          "resolved_at",
+          "Custom field (Status Change History)"
+        ],
         "severity": "soft"
       },
       {
         "route": "change",
-        "status_contains": ["ready for ccb", "approved"],
-        "required_fields": ["Custom field (Approvers)", "Custom field (Reason for Change)", "Linked issues"],
+        "status_contains": [
+          "ready for ccb",
+          "approved"
+        ],
+        "required_fields": [
+          "Custom field (Approvers)",
+          "Custom field (Reason for Change)",
+          "Linked issues"
+        ],
         "severity": "soft"
       },
       {
         "route": "agile",
-        "status_contains": ["in progress", "in review", "test", "done", "closed", "resolved"],
-        "required_fields": ["Parent key", "Linked issues"],
+        "status_contains": [
+          "in progress",
+          "in review",
+          "test",
+          "done",
+          "closed",
+          "resolved"
+        ],
+        "required_fields": [
+          "Parent key",
+          "Linked issues"
+        ],
         "severity": "soft"
       },
       {
         "route": "agile",
-        "status_contains": ["done", "closed", "resolved"],
-        "required_fields": ["resolved_at"],
+        "status_contains": [
+          "done",
+          "closed",
+          "resolved"
+        ],
+        "required_fields": [
+          "resolved_at"
+        ],
         "severity": "soft"
       },
       {
         "route": "change",
-        "status_contains": ["approved", "done", "implemented"],
-        "required_fields": ["Custom field (Approvers)", "Custom field (Reason for Change)"],
+        "status_contains": [
+          "approved",
+          "done",
+          "implemented"
+        ],
+        "required_fields": [
+          "Custom field (Approvers)",
+          "Custom field (Reason for Change)"
+        ],
         "severity": "soft"
       },
       {
         "route": "defect",
-        "status_contains": ["done", "closed", "resolved"],
-        "required_fields": ["resolved_at"],
+        "status_contains": [
+          "done",
+          "closed",
+          "resolved"
+        ],
+        "required_fields": [
+          "resolved_at"
+        ],
         "severity": "soft"
       }
     ]
@@ -231,18 +329,119 @@
     "unknown_status_severity": "medium",
     "jump_severity": "medium",
     "by_route": {
-      "change": ["new", "workstream review", "endorser review", "ready for ccb", "approved", "done / change implemented", "abandoned", "rejected"],
-      "defect": ["backlog", "to do", "selected for development", "in progress", "in development", "review", "ready for test", "test", "qa", "done", "closed", "resolved", "abandoned"],
-      "raid": ["new", "open", "mitigation", "in progress", "escalated", "monitoring", "resolved", "closed", "done"],
-      "agile": ["backlog", "to do", "selected for development", "in progress", "in review", "ready for test", "test", "done", "closed", "resolved"]
+      "change": [
+        "new",
+        "workstream review",
+        "endorser review",
+        "ready for ccb",
+        "approved",
+        "done / change implemented",
+        "abandoned",
+        "rejected"
+      ],
+      "defect": [
+        "backlog",
+        "to do",
+        "selected for development",
+        "in progress",
+        "in development",
+        "review",
+        "ready for test",
+        "test",
+        "qa",
+        "done",
+        "closed",
+        "resolved",
+        "abandoned"
+      ],
+      "raid": [
+        "new",
+        "open",
+        "mitigation",
+        "in progress",
+        "escalated",
+        "monitoring",
+        "resolved",
+        "closed",
+        "done"
+      ],
+      "agile": [
+        "backlog",
+        "to do",
+        "selected for development",
+        "in progress",
+        "in review",
+        "ready for test",
+        "test",
+        "done",
+        "closed",
+        "resolved"
+      ]
     },
     "by_issue_type": {
-      "change request": ["new", "workstream review", "endorser review", "ready for ccb", "approved", "done / change implemented", "abandoned", "rejected"],
-      "bug": ["backlog", "to do", "selected for development", "in progress", "in development", "review", "ready for test", "test", "qa", "done", "closed", "resolved", "abandoned"],
-      "feature": ["backlog", "to do", "selected for development", "in progress", "in review", "ready for test", "test", "done", "closed", "resolved"],
-      "epic": ["backlog", "to do", "in progress", "in review", "done", "closed", "resolved"],
-      "story": ["to do", "in progress", "in review", "test", "done", "closed", "resolved"],
-      "task": ["to do", "in progress", "in review", "done", "closed", "resolved"]
+      "change request": [
+        "new",
+        "workstream review",
+        "endorser review",
+        "ready for ccb",
+        "approved",
+        "done / change implemented",
+        "abandoned",
+        "rejected"
+      ],
+      "bug": [
+        "backlog",
+        "to do",
+        "selected for development",
+        "in progress",
+        "in development",
+        "review",
+        "ready for test",
+        "test",
+        "qa",
+        "done",
+        "closed",
+        "resolved",
+        "abandoned"
+      ],
+      "feature": [
+        "backlog",
+        "to do",
+        "selected for development",
+        "in progress",
+        "in review",
+        "ready for test",
+        "test",
+        "done",
+        "closed",
+        "resolved"
+      ],
+      "epic": [
+        "backlog",
+        "to do",
+        "in progress",
+        "in review",
+        "done",
+        "closed",
+        "resolved"
+      ],
+      "story": [
+        "to do",
+        "in progress",
+        "in review",
+        "test",
+        "done",
+        "closed",
+        "resolved"
+      ],
+      "task": [
+        "to do",
+        "in progress",
+        "in review",
+        "done",
+        "closed",
+        "resolved"
+      ]
     }
   },
   "sla_rules": {
@@ -297,9 +496,22 @@
   },
   "decision_governance": {
     "enabled": true,
-    "kdd_keywords": ["kdd", "key design decision", "architecture decision"],
-    "required_fields": ["summary", "Custom field (Impact)", "Custom field (Type)"],
-    "linkage_required_if_impact_keywords": ["scope", "schedule", "cost", "deliverable"]
+    "kdd_keywords": [
+      "kdd",
+      "key design decision",
+      "architecture decision"
+    ],
+    "required_fields": [
+      "summary",
+      "Custom field (Impact)",
+      "Custom field (Type)"
+    ],
+    "linkage_required_if_impact_keywords": [
+      "scope",
+      "schedule",
+      "cost",
+      "deliverable"
+    ]
   },
   "hygiene_rules": {
     "enabled": true,
@@ -326,21 +538,86 @@
       "monitoring"
     ],
     "active_delivery_status_by_route": {
-      "change": ["workstream review", "endorser review", "ready for ccb", "approved"],
-      "raid": ["mitigation", "in progress", "escalated", "monitoring"],
-      "defect": ["selected for development", "in progress", "review", "ready for test", "test", "qa"],
-      "agile": ["selected for development", "in progress", "in review", "ready for test", "test", "uat"]
+      "change": [
+        "workstream review",
+        "endorser review",
+        "ready for ccb",
+        "approved"
+      ],
+      "raid": [
+        "mitigation",
+        "in progress",
+        "escalated",
+        "monitoring"
+      ],
+      "defect": [
+        "selected for development",
+        "in progress",
+        "review",
+        "ready for test",
+        "test",
+        "qa"
+      ],
+      "agile": [
+        "selected for development",
+        "in progress",
+        "in review",
+        "ready for test",
+        "test",
+        "uat"
+      ]
     },
     "active_delivery_status_by_issue_type": {
-      "change request": ["workstream review", "endorser review", "ready for ccb", "approved"],
-      "feature": ["selected for development", "in progress", "in review", "ready for test", "test", "uat"],
-      "epic": ["in progress", "in review"],
-      "bug": ["selected for development", "in progress", "review", "ready for test", "test", "qa"],
-      "raid risk": ["mitigation", "in progress", "escalated", "monitoring"],
-      "raid issue": ["mitigation", "in progress", "escalated", "monitoring"],
-      "raid action item": ["open", "in progress", "monitoring"]
+      "change request": [
+        "workstream review",
+        "endorser review",
+        "ready for ccb",
+        "approved"
+      ],
+      "feature": [
+        "selected for development",
+        "in progress",
+        "in review",
+        "ready for test",
+        "test",
+        "uat"
+      ],
+      "epic": [
+        "in progress",
+        "in review"
+      ],
+      "bug": [
+        "selected for development",
+        "in progress",
+        "review",
+        "ready for test",
+        "test",
+        "qa"
+      ],
+      "raid risk": [
+        "mitigation",
+        "in progress",
+        "escalated",
+        "monitoring"
+      ],
+      "raid issue": [
+        "mitigation",
+        "in progress",
+        "escalated",
+        "monitoring"
+      ],
+      "raid action item": [
+        "open",
+        "in progress",
+        "monitoring"
+      ]
     },
-    "focus_routes": ["change", "raid", "defect", "agile"],
+    "focus_routes": [
+      "change",
+      "raid",
+      "defect",
+      "agile"
+    ],
     "required_link_by_route": {
       "change": 1,
       "agile": 1,
@@ -427,10 +704,27 @@
   },
   "issue_type_routes_note": "Feature and Epic issue types classify as agile.",
   "issue_type_routes": {
-    "change": ["change request", "change"],
-    "defect": ["bug", "defect"],
-    "agile": ["epic", "feature", "story", "task"],
-    "raid": ["risk", "assumption", "dependency", "raid", "impediment"]
+    "change": [
+      "change request",
+      "change"
+    ],
+    "defect": [
+      "bug",
+      "defect"
+    ],
+    "agile": [
+      "epic",
+      "feature",
+      "story",
+      "task"
+    ],
+    "raid": [
+      "risk",
+      "assumption",
+      "dependency",
+      "raid",
+      "impediment"
+    ]
   },
   "closed_status_keywords": [
     "done",
@@ -443,28 +737,74 @@
   ],
   "missing_in_batch_policy": "preserve_status",
   "canonical_fields": {
-    "issue_key": ["issue key", "key"],
-    "issue_id": ["issue id", "id"],
-    "issue_type": ["issue type", "type"],
-    "status": ["status"],
-    "project_key": ["project key"],
-    "project_name": ["project name"],
-    "summary": ["summary", "title"],
-    "description": ["description"],
-    "priority": ["priority"],
-    "assignee": ["assignee"],
-    "reporter": ["reporter"],
-    "creator": ["creator"],
-    "created_at": ["created"],
-    "updated_at": ["updated"],
-    "due_date": ["due date"],
-    "resolved_at": ["resolved", "resolution date"],
-    "labels": ["labels"],
-    "fix_versions": ["fix versions", "fix version"],
-    "components": ["components"]
+    "issue_key": [
+      "issue key",
+      "key"
+    ],
+    "issue_id": [
+      "issue id",
+      "id"
+    ],
+    "issue_type": [
+      "issue type",
+      "type"
+    ],
+    "status": [
+      "status"
+    ],
+    "project_key": [
+      "project key"
+    ],
+    "project_name": [
+      "project name"
+    ],
+    "summary": [
+      "summary",
+      "title"
+    ],
+    "description": [
+      "description"
+    ],
+    "priority": [
+      "priority"
+    ],
+    "assignee": [
+      "assignee"
+    ],
+    "reporter": [
+      "reporter"
+    ],
+    "creator": [
+      "creator"
+    ],
+    "created_at": [
+      "created"
+    ],
+    "updated_at": [
+      "updated"
+    ],
+    "due_date": [
+      "due date"
+    ],
+    "resolved_at": [
+      "resolved",
+      "resolution date"
+    ],
+    "labels": [
+      "labels"
+    ],
+    "fix_versions": [
+      "fix versions",
+      "fix version"
+    ],
+    "components": [
+      "components"
+    ]
   },
   "artifacts": {
-    "role_cheat_sheet_base_names": ["file_opening_cheat_sheet_by_role"]
+    "role_cheat_sheet_base_names": [
+      "file_opening_cheat_sheet_by_role"
+    ]
   },
   "outputs": {
     "dashboard_excel": {
@@ -478,7 +818,10 @@
     },
     "recommendation_workbooks": {
       "enabled": true,
-      "routes": ["raid", "change"]
+      "routes": [
+        "raid",
+        "change"
+      ]
     },
     "pm_recommendation_handoff": {
       "enabled": false
