@@ -50,7 +50,7 @@ _QUALIFY_SYSTEM = (
 )
 
 _QUALIFY_PROMPT = """\
-Review this meeting session and determine which open action items were confirmed as \
+Review this meeting session and identify which open action items were confirmed as \
 completed, resolved, or no longer needed.
 
 Session: {session_title} ({session_date})
@@ -58,18 +58,34 @@ Session: {session_title} ({session_date})
 Content:
 {session_content}
 
-Open action items to evaluate (evaluate ALL of them):
+Open action items to evaluate:
 {items_json}
 
-Return a JSON array with one entry per action item:
-[{{"id": <integer>, "completed": true|false, "evidence": "<direct quote or empty string>"}}]
+Return a JSON array containing ONLY the items that were confirmed completed — \
+omit items that are not completed. If nothing is completed, return [].
+
+Format: [{{"id": <integer>, "evidence": "<direct quote from session confirming completion>"}}]
 
 Rules:
-- Mark completed=true ONLY if the session explicitly confirms the item is done, \
-resolved, or no longer applicable.
-- If uncertain, mark completed=false.
-- Include ALL item IDs in the response, even those not completed.
+- Include an item ONLY if the session explicitly confirms it is done, resolved, \
+or no longer applicable.
+- If uncertain, omit it.
+- Keep evidence quotes short (under 80 chars).
 """
+
+
+def _repair_json_array(raw: str) -> list:
+    """Extract valid JSON objects from a potentially truncated array response."""
+    import re
+    objects = []
+    for m in re.finditer(r'\{[^{}]+\}', raw):
+        try:
+            obj = json.loads(m.group())
+            if "id" in obj:
+                objects.append(obj)
+        except json.JSONDecodeError:
+            pass
+    return objects
 
 
 def _connect() -> sqlite3.Connection:
@@ -229,8 +245,13 @@ def _pass2_ai(conn: sqlite3.Connection, dry_run: bool) -> int:
                 print(f"[{SCRIPT_NAME}] AI pass: AI unavailable for session {session['id']}: {e}", flush=True)
                 continue
             except (json.JSONDecodeError, ValueError) as e:
-                print(f"[{SCRIPT_NAME}] AI pass: JSON parse error for session {session['id']}: {e}", flush=True)
-                continue
+                repaired = _repair_json_array(raw)
+                if repaired:
+                    print(f"[{SCRIPT_NAME}] AI pass: partial JSON recovered ({len(repaired)} items) for session {session['id']}", flush=True)
+                    results = repaired
+                else:
+                    print(f"[{SCRIPT_NAME}] AI pass: JSON parse error for session {session['id']}: {e}", flush=True)
+                    continue
 
             if not dry_run:
                 conn.execute(
@@ -243,7 +264,8 @@ def _pass2_ai(conn: sqlite3.Connection, dry_run: bool) -> int:
                 )
 
         for entry in results:
-            if not entry.get("completed"):
+            # New format: presence in array = completed. Old format: check completed flag.
+            if "completed" in entry and not entry.get("completed"):
                 continue
             item_id = entry.get("id")
             evidence = (entry.get("evidence") or session["session_title"] or "").strip()
