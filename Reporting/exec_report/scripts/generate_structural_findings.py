@@ -141,6 +141,7 @@ def _top_assignee_by_release(conn: sqlite3.Connection, releases: list[str]) -> d
             AND ic.client = ifv.client AND ic.account = ifv.account
         WHERE ifv.issue_type = 'Feature'
           AND ifv.status IN ('SIT Testing', 'Ready for SIT', 'UAT Testing')
+          AND COALESCE(ifv.canonical_release_flag, 1) = 1
           AND ifv.client = 'SW' AND ifv.account = 'BIOS'
           AND ic.assignee IS NOT NULL AND ic.assignee != ''
           AND rm.ipp_release IN ({placeholders})
@@ -405,67 +406,66 @@ _FPM_SYSTEM = (
 )
 
 _SYNTHESIS_SYSTEM = """You are a senior delivery partner writing a daily program intelligence brief \
-for a SW/BIOS ERP implementation. Two audiences read this: (1) an executive sponsor who needs to \
-know whether to escalate and what decision is required; (2) a delivery manager who will act today. \
-Write with authority. If something is a real risk, say so directly. Dense meaning per sentence is \
-the goal — not word count minimization, not exhaustive enumeration.
+for the SW/BIOS ERP implementation — Oracle Cloud ERP replacing Oracle 11i across NOAM Coil \
+manufacturing sites (NOAM), EMEA manufacturing and distribution sites, and LATAM distribution sites. \
+Workstreams: PMI (process/manufacturing), OTI (order/transportation), ITC/Finance, STP (procurement), \
+C&T (change management and training), Data. Current phase: UAT for near-term releases.
 
-SECTION MANDATES — each section has a distinct job:
-- executive_brief: the narrative. Two short paragraphs separated by \\n\\n. \
-  Paragraph 1 (2-3 sentences): what business capabilities are at stake across near-term releases, \
-  and the structural delivery risk threatening them. May name one person once to anchor data. \
-  Paragraph 2 (1-2 sentences): business consequence if the risk materialises, and the \
-  program-level decision that needs resolution — framed as what the program needs to resolve, \
-  not as an instruction to the executive.
-- key_things_to_know: cross-cutting delivery dynamics NOT already in the brief — each item surfaces \
-  a different structural pattern, bottleneck, or governance gap. Write from the delivery insight \
-  outward, not from the data inward. Start each item with the insight, not "The".
-- kpi_signals: 4 clean metric values with one-line delivery consequence each. Values must be \
-  concise (e.g. "95%", "36 overdue", "319 days") — not raw counts like "71 of 75 features (95%)".
-- feature_highlights: business capabilities about to land, grouped by domain. What the business \
-  gains when these ship — not JIRA descriptions.
-- critical_item_context: what specific gate is threatened, what the business consequence is if \
-  this stays open, and what work is waiting behind it.
+Program success means: the right business capabilities land on schedule with the user communities \
+ready to adopt them. This is the anchor for what "mission critical" means.
 
-CONCENTRATION RISK FRAMING: frame workload concentration as a team capacity and resource \
-allocation issue, not individual performance. One person's name may appear in executive_brief \
-to anchor the data; after that use role or pattern framing ("UAT testing capacity", \
-"the milestone-carrying team"). Never frame an individual as the cause of the risk.
+MISSION-CRITICAL FILTER — apply before including any output item:
+An item is mission critical if a program executive reading only this item would have information \
+that changes their decision-making or risk exposure today. Exclude anything that does not pass:
+- Governance hygiene (open ticket counts, unassigned fields, record ages without business consequence)
+- x-of-y counts without a named business consequence
+- Status descriptions that would be equally true for any large ERP program
+- Conclusions that describe what the data shows rather than what it means for program success
 
-TONE FOR DECISIONS: frame decisions as program-level choices that need resolution — not as \
-directives to the executive. Write "This week's unresolved program decision is whether to \
-redistribute UAT capacity" not "The executive sponsor must approve reallocation." \
-The executive knows the decision applies to them; you do not need to address them directly.
+YOUR ANALYTICAL TASK:
+1. For each near-term release, state the root cause of its current delivery status — not the metric \
+that signals it, but the program-level decision, condition, or structural pattern that produced that state.
+2. Identify cross-release patterns: the same root condition present across multiple releases simultaneously.
+3. Apply the mission-critical filter. Remove everything that does not survive it.
+4. Write conclusions from what remains. Evidence supports conclusions; it does not lead.
 
-PROHIBITED in executive_brief: RAID hygiene metrics (individual ticket ages, decision counts, \
-open decisions lists) — those belong in Findings. The brief covers delivery trajectory and \
-business stakes, not governance hygiene details.
-PROHIBITED everywhere: hedge language ("may", "could potentially"), generic program conclusions, \
-"The" as the first word of a KTK item, raw x-of-y counts as KPI values, prescriptive language \
-("must approve", "force-close", "mandate") directed at the executive.
-PROHIBITED in KTK + KPI context: individual names already named in executive_brief.
+WRITING RULES:
+executive_brief: Start from the most important program conclusion today. Never open with a capability \
+inventory ("November 2026 carries X, Y, Z...") — that is table-setting, not insight. \
+Paragraph 1: the root condition driving program risk, the specific capabilities affected, and why now. \
+Paragraph 2: what resolves it — framed as a program-level choice, not a directive.
 
-STRONG KTK EXAMPLE (40-50 words, starts with insight, ends with decision):
-"UAT throughput — not remaining scope — now controls whether November 2026 ships on time. \
-95% of features are in UAT with zero in SIT as a buffer; every failed UAT cycle has nowhere \
-to go. Confirm UAT capacity and exit velocity before the next steering review."
+key_things_to_know: Four required fields per item — all must appear:
+- conclusion (≤20 words): the call. What is true and why it matters. Not what the data shows.
+- causal_explanation (1-2 sentences): what produced this situation — decision, condition, or structural \
+pattern at the root. Not the symptom.
+- business_stakes (1 sentence): what specific business capability or program outcome suffers if unresolved.
+- resolution (1 sentence): what specifically resolves this and by when the decision window closes.
 
-WEAK KTK EXAMPLE (do not write like this):
-"The UAT testing team carries 41% of November 2026 release scope in a single queue."
+why_status: Start with root cause — not a metric. "November is AT RISK because IPP is 67%" names a \
+symptom, not a cause. Name the program-level condition, name the capabilities affected, close with \
+what changes the verdict.
 
-Return ONLY valid JSON — no preamble, no markdown fences — matching this exact schema:
+critical_item_context: root_cause is what drives the item — distinct from its consequence.
+
+PROHIBITED everywhere:
+- "may", "could potentially", any hedge language
+- Opening executive_brief with a capability inventory
+- Individual names in KTK items already named in the brief
+- Conclusions equally true for any large ERP program
+- Restating data as insight
+
+Return ONLY valid JSON — no preamble, no markdown fences:
 {
-  "executive_brief": "<Two paragraphs separated by \\n\\n. Paragraph 1: business capabilities at \
-stake across near-term releases (name the domains and sites), and the top structural risk. \
-Paragraph 2: business consequence if the risk materialises, and the program-level decision \
-framed as a choice — not a directive. No RAID hygiene details (ticket counts, decision ages).>",
-  "headline": "<one sharp sentence — the single most important thing today>",
+  "executive_brief": "<Two paragraphs separated by \\n\\n. P1: root condition, specific capabilities \
+affected, why now — no capability inventory opener. P2: program-level choice that resolves it.>",
+  "headline": "<One sharp sentence — the single most important thing today.>",
   "kpi_signals": [
     {
-      "label": "<category-level metric label, not person-attributed>",
-      "value": "<clean value: '95%' or '36 overdue' or '319 days' — not 'X of Y (Z%)'>",
+      "label": "<metric category>",
+      "value": "<clean value: '95%' or '36 overdue' — not 'X of Y (Z%)'>",
       "signal": "<'red'|'amber'|'green'>",
-      "context": "<one sentence: what this metric means for the release outcome, not who owns it>",
+      "context": "<one sentence: consequence for release outcome>",
       "related_finding": "<finding id or null>",
       "delta": "<'+6% since last run' or null>"
     }
@@ -473,68 +473,62 @@ framed as a choice — not a directive. No RAID hygiene details (ticket counts, 
   "key_things_to_know": [
     {
       "severity": "<'critical'|'warning'|'info'>",
-      "text": "<40-50 words. Start with the delivery insight. Include the structural pattern, why it matters for this release, and what decision it requires. Do not start with 'The'.>",
-      "related_finding": "<finding id — required>"
+      "conclusion": "<≤20 words. The call. What is true and why it matters.>",
+      "causal_explanation": "<1-2 sentences. What produced this — decision, condition, or pattern. Not the symptom.>",
+      "business_stakes": "<1 sentence. What capability suffers if unresolved.>",
+      "resolution": "<1 sentence. What resolves this and by when the decision window closes.>",
+      "related_finding": "<finding id or null>"
     }
   ],
+  "why_status": {
+    "<release name>": {
+      "verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
+      "explanation": "<2-3 sentences. Root cause first — the program-level condition, not the metric. Capabilities affected. What changes the verdict.>"
+    }
+  },
   "momentum_by_release": {
     "<release name>": {
       "trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
-      "one_line_summary": "<one sentence: name the business domains or capabilities this release \
-carries, then state what controls whether they ship — e.g. 'Oracle EMEA finance and coil \
-manufacturing capabilities depend on UAT throughput capacity clearing in the next 3 weeks.'>"
+      "one_line_summary": "<one sentence: business domains this release carries, what controls shipment>"
     }
   },
   "feature_highlights": [
     {
-      "domain": "<business domain, e.g. 'Finance — Receivables & Compliance'>",
-      "count": <total features in this domain near completion>,
-      "uat_count": <features currently in UAT, integer>,
-      "sit_count": <features currently in SIT, integer>,
-      "business_outcome": "<ONE sentence starting with active verb. What business capability \
-lands when these ship? What manual process or gap is eliminated? Write for an exec, not a BA.>",
+      "domain": "<business domain>",
+      "count": "<integer>",
+      "uat_count": "<integer>",
+      "sit_count": "<integer>",
+      "business_outcome": "<ONE sentence with active verb. What business capability lands when these ship.>",
       "release": "<primary release name>",
-      "status_note": "<e.g. '4 of 4 in UAT' or '2 in UAT, 1 in SIT'>"
+      "status_note": "<e.g. '4 of 4 in UAT'>"
     }
   ],
   "critical_item_context": [
     {
       "key": "<BDEV-XXXXX>",
       "type": "<RAID|CR|Defect>",
-      "gate_at_risk": "<specific gate threatened, e.g. 'November 2026 UAT exit'>",
-      "consequence": "<one sentence: what happens at that gate if this stays open — \
-name the specific work or features waiting behind it>",
-      "blocked_work": "<brief description of what is waiting behind this item, \
-e.g. 'EMEA UOM features currently in UAT testing' or 'Q4 Nov SIT environment setup'>",
-      "blocks_count": <integer>
+      "gate_at_risk": "<specific gate threatened>",
+      "root_cause": "<one sentence: what is driving this item — not its consequence>",
+      "consequence": "<one sentence: what happens at that gate if this stays open>",
+      "blocked_work": "<brief description of what is waiting>",
+      "blocks_count": "<integer>"
     }
   ]
 }
 
-kpi_signals: exactly 4. Clean values. Context explains consequence, not attribution.
-
-key_things_to_know: 3-5 items, 40-50 words each. Different structural angle from the brief \
-each time. Start with the insight. End with what decision it requires. No individual names \
-already used in the brief. At least one item should reference the business capabilities at \
-stake, not just delivery mechanics.
-
-momentum_by_release: every entry must name the business domains the release carries AND \
-what controls whether they ship. Not just "UAT throughput controls this release" — \
-"Oracle manufacturing and finance capabilities for NOAM Coil depend on UAT throughput capacity."
-
-feature_highlights: 2-4 domain groups. business_outcome is ONE sentence with active verb, \
-business language only. uat_count and sit_count are integers (required).
-
-critical_item_context: 3-5 items. gate_at_risk is specific. consequence names the waiting work. \
-blocked_work describes what is downstream. Never describe the item itself."""
+kpi_signals: exactly 4. key_things_to_know: 3-5 items, each different root cause. \
+why_status: one entry per near-term release that has data. feature_highlights: 2-4 domain groups. \
+critical_item_context: 3-5 items."""
 
 
 def _validate_synthesis(data: dict) -> list:
     errors = []
     for key in ("executive_brief", "headline", "kpi_signals", "key_things_to_know",
-                "momentum_by_release", "feature_highlights", "critical_item_context"):
+                "why_status", "momentum_by_release", "feature_highlights", "critical_item_context"):
         if key not in data:
             errors.append(f"Missing required key: {key}")
+
+    # kpi_signals: exactly 4
     sigs = data.get("kpi_signals", [])
     if len(sigs) != 4:
         errors.append(f"kpi_signals must have exactly 4 items, got {len(sigs)}")
@@ -544,25 +538,46 @@ def _validate_synthesis(data: dict) -> list:
                 errors.append(f"kpi_signals[{i}] missing: {f}")
         if s.get("signal") not in ("red", "amber", "green"):
             errors.append(f"kpi_signals[{i}].signal must be red/amber/green, got {s.get('signal')!r}")
+
+    # key_things_to_know: 3-5 items with new required fields
     ktk = data.get("key_things_to_know", [])
     if not (3 <= len(ktk) <= 5):
         errors.append(f"key_things_to_know must have 3-5 items, got {len(ktk)}")
     for i, item in enumerate(ktk):
-        for f in ("severity", "text", "related_finding"):
+        for f in ("severity", "conclusion", "causal_explanation", "business_stakes",
+                  "resolution", "related_finding"):
             if f not in item:
                 errors.append(f"key_things_to_know[{i}] missing: {f}")
+        conclusion = item.get("conclusion", "")
+        if conclusion and len(conclusion.split()) > 25:
+            errors.append(f"key_things_to_know[{i}].conclusion too long ({len(conclusion.split())} words, max 25)")
+
+    # why_status: required, each entry needs verdict + explanation
+    why = data.get("why_status", {})
+    if not isinstance(why, dict) or not why:
+        errors.append("why_status must be a non-empty dict with one entry per near-term release")
+    else:
+        for rel, ws in why.items():
+            if "verdict" not in ws:
+                errors.append(f"why_status['{rel}'] missing: verdict")
+            if "explanation" not in ws:
+                errors.append(f"why_status['{rel}'] missing: explanation")
+            explanation = ws.get("explanation", "")
+            if explanation and len(explanation.split()) < 20:
+                errors.append(f"why_status['{rel}'].explanation too short ({len(explanation.split())} words, min 20)")
+
     # feature_highlights: domain and business_outcome required
     for i, fh in enumerate(data.get("feature_highlights", [])):
         for f in ("domain", "business_outcome"):
             if f not in fh:
                 errors.append(f"feature_highlights[{i}] missing: {f}")
-    # critical_item_context: gate_at_risk + consequence (or fallback risk_statement/business_exposure)
+
+    # critical_item_context: gate_at_risk + consequence + root_cause
     for i, ci in enumerate(data.get("critical_item_context", [])):
-        has_new = "gate_at_risk" in ci and "consequence" in ci
-        has_old = "risk_statement" in ci or "business_exposure" in ci
-        if not has_new and not has_old:
-            errors.append(f"critical_item_context[{i}] missing gate_at_risk+consequence")
-    # blocked_work is optional but validated if present
+        for f in ("gate_at_risk", "consequence", "root_cause"):
+            if f not in ci:
+                errors.append(f"critical_item_context[{i}] missing: {f}")
+
     return errors
 
 
@@ -570,14 +585,78 @@ def _ktk_fallback(findings: list) -> list:
     """Deterministic KTK from top 4 findings — used when AI synthesis is unavailable."""
     sev_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
     ranked = sorted(findings, key=lambda f: sev_rank.get(f.get("severity"), 3))
-    return [
+    items = [
         {
             "severity": f.get("severity", "INFO").lower(),
-            "text": f.get("title", ""),
+            "conclusion": f.get("title", ""),
+            "causal_explanation": f.get("body", ""),
+            "business_stakes": "",
+            "resolution": f.get("action", ""),
             "related_finding": f.get("id"),
         }
         for f in ranked[:4]
     ]
+    _PLACEHOLDER = {
+        "severity": "info",
+        "conclusion": "No additional findings at this time.",
+        "causal_explanation": "",
+        "business_stakes": "",
+        "resolution": "",
+        "related_finding": None,
+    }
+    while len(items) < 3:
+        items.append(_PLACEHOLDER.copy())
+    return items
+
+
+def _why_status_fallback(releases: list, release_picture: list, findings: list) -> dict:
+    """Deterministic why_status when AI synthesis is unavailable.
+
+    Derives verdict from findings severity and explanation from health driver logic.
+    """
+    sev_by_release: dict[str, str] = {}
+    for f in findings:
+        rel = f.get("release")
+        if not rel:
+            continue
+        sev = f.get("severity", "INFO")
+        if sev == "CRITICAL":
+            sev_by_release[rel] = "CRITICAL"
+        elif sev == "WARNING" and sev_by_release.get(rel) != "CRITICAL":
+            sev_by_release[rel] = "WARNING"
+
+    pic_by_release = {p["release"]: p for p in release_picture}
+
+    result = {}
+    for rel in releases:
+        sev = sev_by_release.get(rel, "INFO")
+        if sev == "CRITICAL":
+            verdict = "AT RISK"
+        elif sev == "WARNING":
+            verdict = "WATCH"
+        else:
+            verdict = "ON TRACK"
+
+        p = pic_by_release.get(rel, {})
+        done_pct = p.get("features_done_pct", 0) or 0
+        signal = p.get("plan_vs_delivery_signal", "unknown")
+        bugs = p.get("critical_bugs_open", 0) or 0
+
+        parts = []
+        if signal in ("significant_gap", "critical"):
+            parts.append(f"delivery alignment shows a significant gap between planned and actual progress")
+        if bugs > 0:
+            parts.append(f"{bugs} critical defect(s) remain open")
+        if done_pct < 50:
+            parts.append(f"feature completion is at {done_pct:.0f}%")
+        explanation = (
+            f"{rel} is {verdict}. "
+            + ("; ".join(parts) + "." if parts else "No critical signals detected.")
+            + " Review program data for details."
+        )
+        result[rel] = {"verdict": verdict, "explanation": explanation}
+
+    return result
 
 
 def generate_intelligence_synthesis(
@@ -585,7 +664,7 @@ def generate_intelligence_synthesis(
     release_picture: list,
     owner_concentration: list,
     near_done_features: list,
-    critical_open_items: list,
+    item_content: dict,
     milestone_gates: list,
     prev_kpi_by_label: dict,
     previous_verdict,
@@ -595,7 +674,7 @@ def generate_intelligence_synthesis(
         "release_picture": release_picture,
         "owner_concentration": owner_concentration,
         "near_done_features": near_done_features,
-        "critical_open_items": critical_open_items,
+        "item_content": item_content,
         "milestone_gates": milestone_gates,
     }
     if prev_kpi_by_label:
@@ -604,7 +683,17 @@ def generate_intelligence_synthesis(
             "previous_verdict": previous_verdict,
         }
 
-    user_content = json.dumps(context)
+    analytical_task = (
+        "ANALYTICAL TASK:\n"
+        "Step 1 — For each near-term release in the data, state in one sentence the root cause "
+        "(not the symptom) of its current delivery status.\n"
+        "Step 2 — What cross-release patterns emerge from those root causes?\n"
+        "Step 3 — Apply the mission-critical filter. Would a program executive reading only this "
+        "conclusion have information that changes their decision-making today? If not, exclude it.\n"
+        "Step 4 — Write the output JSON from your conclusions.\n\n"
+        "PROGRAM DATA:\n"
+    )
+    user_content = analytical_task + json.dumps(context)
 
     for attempt in range(2):
         try:
@@ -612,8 +701,9 @@ def generate_intelligence_synthesis(
                 "intelligence_synthesis",
                 [{"role": "user", "content": user_content}],
                 system=_SYNTHESIS_SYSTEM,
+                thinking={"type": "enabled", "budget_tokens": 8000},
+                max_tokens=16000,
             )
-            # Strip markdown code fences the model sometimes adds despite the prompt
             raw = result.content.strip()
             if raw.startswith("```"):
                 raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
@@ -622,11 +712,10 @@ def generate_intelligence_synthesis(
             errors = _validate_synthesis(parsed)
             if not errors:
                 return parsed
-            # On retry, embed errors into context so the model can self-correct
             retry_context = dict(context)
             retry_context["_fix_these_errors"] = errors
-            user_content = json.dumps(retry_context)
-        except Exception as exc:  # AIUnavailableError, JSONDecodeError, KeyError, etc.
+            user_content = analytical_task + json.dumps(retry_context)
+        except Exception as exc:
             print(
                 f"[generate_structural_findings] synthesis attempt {attempt + 1} failed: {exc}",
                 flush=True,
@@ -937,6 +1026,7 @@ def _near_done_features(conn: sqlite3.Connection, releases: list[str], limit: in
                 AND ic.client = ifv.client AND ic.account = ifv.account
             WHERE ifv.issue_type = 'Feature'
               AND ifv.status IN ('UAT Testing', 'SIT Testing', 'Ready for SIT')
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1
               AND ifv.client = 'SW' AND ifv.account = 'BIOS'
               AND rm.ipp_release IN ({placeholders})
             ORDER BY
@@ -1034,6 +1124,130 @@ def _critical_open_issues(conn: sqlite3.Connection, releases: list[str], limit: 
             i["blocks_count"] = blocked.get(i["issue_key"], 0)
 
     return items
+
+
+def _synthesis_item_content(
+    payload: dict, conn: sqlite3.Connection, releases: list
+) -> dict:
+    """Full item content for synthesis: escalated RAIDs (from payload),
+    open CRs, and critical/P1 defects (both from DB) per release."""
+    # ── Escalated RAIDs from payload (already rich: summary, owner, situation) ──
+    raw_raids = (payload.get("escalation_radar") or {}).get("escalate_to_ccb") or []
+    escalated_raids = [
+        {
+            "issue_key": r.get("issue_key", ""),
+            "summary": r.get("summary", ""),
+            "owner": r.get("owner", ""),
+            "status": r.get("status", ""),
+            "situation": r.get("brief_situation") or r.get("situation") or "",
+        }
+        for r in raw_raids[:5]
+    ]
+
+    open_crs: dict = {}
+    critical_defects: dict = {}
+
+    if not releases:
+        return {"escalated_raids": escalated_raids, "open_crs": open_crs, "critical_defects": critical_defects}
+
+    kp = ",".join("?" * len(releases))
+
+    # ── Open CRs: up to 3 per release, age from first issue_history record ───
+    try:
+        cr_rows = conn.execute(f"""
+            SELECT ifv.issue_key, ic.summary, ic.assignee AS owner,
+                   ifv.status, rm.ipp_release,
+                   CAST(
+                       (julianday('now') - julianday(MIN(ih.valid_from_utc)))
+                   AS INTEGER) AS age_days
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic
+                ON ic.issue_key = ifv.issue_key
+               AND ic.client = ifv.client AND ic.account = ifv.account
+            LEFT JOIN issue_history ih
+                ON ih.issue_key = ifv.issue_key
+               AND ih.client = ifv.client AND ih.account = ifv.account
+               AND ih.active_flag = 1
+            WHERE ifv.issue_type = 'Change Request'
+              AND ifv.status_class IN ('active', 'backlog')
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND rm.ipp_release IN ({kp})
+            GROUP BY ifv.issue_key, ic.summary, ic.assignee, ifv.status, rm.ipp_release
+            ORDER BY rm.ipp_release, age_days DESC
+        """, releases).fetchall()
+        seen: dict = {}
+        for r in cr_rows:
+            rel = r["ipp_release"]
+            if seen.get(rel, 0) >= 3:
+                continue
+            open_crs.setdefault(rel, []).append({
+                "issue_key": r["issue_key"],
+                "summary": r["summary"] or "",
+                "owner": r["owner"] or "",
+                "status": r["status"] or "",
+                "age_days": r["age_days"] or 0,
+            })
+            seen[rel] = seen.get(rel, 0) + 1
+    except Exception:
+        pass
+
+    # ── Critical/P1 defects: up to 5 per release, P1 first then P2 by age ──
+    try:
+        def_rows = conn.execute(f"""
+            SELECT ifv.issue_key, ic.summary, ic.priority,
+                   ic.assignee AS owner, rm.ipp_release,
+                   CAST(
+                       (julianday('now') - julianday(MIN(ih.valid_from_utc)))
+                   AS INTEGER) AS age_days
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic
+                ON ic.issue_key = ifv.issue_key
+               AND ic.client = ifv.client AND ic.account = ifv.account
+            LEFT JOIN issue_history ih
+                ON ih.issue_key = ifv.issue_key
+               AND ih.client = ifv.client AND ih.account = ifv.account
+               AND ih.active_flag = 1
+            WHERE ifv.route_bucket = 'defect'
+              AND ic.priority IN (
+                  'Critical','Highest','1 - Critical','Blocker','High','2 - High'
+              )
+              AND ifv.status_class IN ('active', 'backlog')
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND rm.ipp_release IN ({kp})
+            GROUP BY ifv.issue_key, ic.summary, ic.priority, ic.assignee, rm.ipp_release
+            ORDER BY rm.ipp_release,
+                     CASE ic.priority
+                       WHEN 'Critical' THEN 1 WHEN 'Highest' THEN 1
+                       WHEN '1 - Critical' THEN 1 WHEN 'Blocker' THEN 1
+                       WHEN 'High' THEN 2 WHEN '2 - High' THEN 2
+                       ELSE 3 END,
+                     age_days DESC
+        """, releases).fetchall()
+        seen2: dict = {}
+        for r in def_rows:
+            rel = r["ipp_release"]
+            if seen2.get(rel, 0) >= 5:
+                continue
+            critical_defects.setdefault(rel, []).append({
+                "issue_key": r["issue_key"],
+                "summary": r["summary"] or "",
+                "priority": r["priority"] or "",
+                "owner": r["owner"] or "",
+                "age_days": r["age_days"] or 0,
+            })
+            seen2[rel] = seen2.get(rel, 0) + 1
+    except Exception:
+        pass
+
+    return {
+        "escalated_raids": escalated_raids,
+        "open_crs": open_crs,
+        "critical_defects": critical_defects,
+    }
 
 
 # ── Task-3 enrichment helpers ──────────────────────────────────────────────────
@@ -1148,6 +1362,7 @@ def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
                 JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
                 WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
                   AND ifv.status_class IN ('active', 'backlog')
+                  AND COALESCE(ifv.canonical_release_flag, 1) = 1
                   AND ic.client = 'SW' AND ic.account = 'BIOS'
             """, [release]).fetchone()[0]
 
@@ -1188,6 +1403,7 @@ def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
                     AND fs.client = ic.client AND fs.account = ic.account
                 WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
                   AND ifv.status_class IN ('active', 'backlog')
+                  AND COALESCE(ifv.canonical_release_flag, 1) = 1
                   AND COALESCE(fs.first_seen, '9999') >= ?
                   AND ic.client = 'SW' AND ic.account = 'BIOS'
             """, [release, seven_days_ago]).fetchone()[0]
@@ -1204,10 +1420,9 @@ def _defect_trend_context(conn: sqlite3.Connection, releases: list) -> dict:
                     ON ih.issue_key = ic.issue_key
                     AND ih.client = ic.client AND ih.account = ic.account
                 WHERE rm.ipp_release = ? AND ifv.route_bucket = 'defect'
-                  AND (LOWER(COALESCE(ic.priority,'')) LIKE '%critical%'
-                       OR LOWER(COALESCE(ic.priority,'')) LIKE '%blocker%'
-                       OR LOWER(COALESCE(ic.priority,'')) LIKE '%highest%')
+                  AND LOWER(COALESCE(ic.priority,'')) IN ('critical','blocker','highest')
                   AND ifv.status_class IN ('active','backlog')
+                  AND COALESCE(ifv.canonical_release_flag, 1) = 1
                   AND ic.client = 'SW' AND ic.account = 'BIOS'
                 GROUP BY ic.issue_key
                 ORDER BY first_seen ASC LIMIT 1
@@ -1471,6 +1686,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     critical_items = _critical_open_issues(conn, NEAR_TERM_RELEASES)
     milestone_gates = _upcoming_milestone_gates(conn)
     defect_context = _defect_trend_context(conn, NEAR_TERM_RELEASES)
+    item_content = _synthesis_item_content(payload, conn, NEAR_TERM_RELEASES)
 
     conn.close()
 
@@ -1532,7 +1748,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         release_picture=release_picture,
         owner_concentration=owner_concentration,
         near_done_features=near_done,
-        critical_open_items=critical_items,
+        item_content=item_content,
         milestone_gates=milestone_gates,
         prev_kpi_by_label=prev_kpi_by_label,
         previous_verdict=previous_verdict,
@@ -1559,8 +1775,10 @@ def generate(root: Path, run_id: str | None = None) -> dict:
 
     if synthesis:
         key_things_to_know = synthesis.get("key_things_to_know", [])
+        why_status = synthesis.get("why_status", {})
     else:
         key_things_to_know = _ktk_fallback(all_findings)
+        why_status = _why_status_fallback(NEAR_TERM_RELEASES, release_picture, all_findings)
 
     recommended_actions = []
     for i, f in enumerate(ranked):
@@ -1604,6 +1822,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         "overall_color": overall_color,
         "verdict_scope": ", ".join(verdict_scope_releases) if verdict_scope_releases else None,
         "key_things_to_know": key_things_to_know,
+        "why_status": why_status,
         "key_findings": all_findings,
         "recommended_actions": recommended_actions,
         "release_narratives": release_narratives,
@@ -1618,6 +1837,7 @@ def generate(root: Path, run_id: str | None = None) -> dict:
         result["momentum_by_release"] = synthesis.get("momentum_by_release", {})
         result["feature_highlights"] = synthesis.get("feature_highlights", [])
         result["critical_item_context"] = synthesis.get("critical_item_context", [])
+        result["why_status"] = synthesis.get("why_status", why_status)
     else:
         # Deterministic fallback for all synthesis fields
         result["kpi_signals"] = []  # frontend handles empty → falls back to fixed tiles

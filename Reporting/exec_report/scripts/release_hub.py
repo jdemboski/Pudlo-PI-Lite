@@ -127,6 +127,18 @@ def _find_root(explicit):
     return Path(__file__).resolve().parent.parent.parent
 
 
+def _load_why_status(root: Path) -> dict:
+    """Load why_status from intelligence_latest.json. Returns {} if unavailable."""
+    path = root / "exec_report" / "outputs" / "payloads" / "intelligence_latest.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data.get("why_status") or {}
+    except Exception:
+        return {}
+
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -1127,6 +1139,7 @@ def _rd_to_js(rd):
                                datetime.now().year),
         "next_milestones": _next_milestones(rd.get("milestones_detail", [])),
         "overdue_count":   _overdue_count(rd.get("milestones_detail", [])),
+        "why_status":      rd.get("why_status", {}),
     }
 
 
@@ -1588,6 +1601,10 @@ html,body{ height:100%; font-size:13.5px; }
   color:oklch(1 0 0 / .92);
   white-space:nowrap;
 }
+.rh-why-explanation{
+  font-size:13px;line-height:1.6;color:var(--text-2);
+  margin:6px 0 0;max-width:680px;
+}
 
 /* ---- Card body section (name + bar + stats) ---- */
 .card-body-section{
@@ -1818,9 +1835,12 @@ function renderCard(rd, idx) {
   const driftBadge = rd.sentinel && rd.sentinel.length
     ? `<span class="sentinel-badge" title="${esc(rd.sentinel[0].message)}">⚠ Timing</span>` : '';
 
-  // Verdict band: health label + driver chips
-  const drivers = (rd.health_drivers || [])
-    .map(d => `<span class="rh-driver-chip">${esc(d)}</span>`).join('');
+  // Verdict band: health label + driver chips (or why_status explanation when available)
+  const whyExplanation = rd.why_status && rd.why_status.explanation
+    ? rd.why_status.explanation : null;
+  const drivers = whyExplanation
+    ? `<p class="rh-why-explanation">${esc(whyExplanation)}</p>`
+    : (rd.health_drivers || []).map(d => `<span class="rh-driver-chip">${esc(d)}</span>`).join('');
 
   // Stats coloring
   const bugColor  = rd.bugs_crit >= 3 ? 'var(--s-crit)' : rd.bugs_open > 10  ? 'var(--s-warn)' : 'var(--text-1)';
@@ -2231,6 +2251,7 @@ def main():
     args = parser.parse_args()
 
     root     = _find_root(args.root)
+    why_status_map = _load_why_status(root)
     cfg_path = root/"exec_report"/"config"/"exec_report_config.json"
     if not cfg_path.exists():
         print(f"[error] Config not found: {cfg_path}", file=sys.stderr)
@@ -2304,6 +2325,7 @@ def main():
             sentinel=rel_sentinel,                             # list of drift warnings for this release
             milestones_detail=ms_detail,                       # real Activity Log rows (was a placeholder)
         )
+        rd["why_status"] = why_status_map.get(rel, {})
 
         if args.narrative and not args.dry_run:
             # Load JIRA item names from DB for richer AI context

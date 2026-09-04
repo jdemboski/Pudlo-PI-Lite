@@ -141,3 +141,37 @@ def test_build_update_key_ask_is_none_for_truly_empty_actions(monkeypatch):
     assert result["key_ask"] == expected_key_ask, (
         f"key_ask={result['key_ask']!r} did not match actions[0]={expected_key_ask!r}"
     )
+
+
+def test_why_status_explanation_appears_in_hub_html(tmp_path):
+    """If intelligence_latest.json has why_status, the explanation text appears in hub HTML."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent.parent / "exec_report/scripts"))
+
+    # Write a minimal intelligence_latest.json with why_status
+    payloads_dir = tmp_path / "exec_report" / "outputs" / "payloads"
+    payloads_dir.mkdir(parents=True)
+    import json
+    (payloads_dir / "intelligence_latest.json").write_text(json.dumps({
+        "why_status": {
+            "November 2026": {
+                "verdict": "AT RISK",
+                "explanation": "November is AT RISK because testing capacity is structurally overcommitted."
+            }
+        }
+    }), encoding="utf-8")
+
+    from release_hub import _load_why_status
+    ws = _load_why_status(tmp_path)
+    assert "November 2026" in ws
+    assert "structurally overcommitted" in ws["November 2026"]["explanation"]
+
+
+def test_why_status_returns_empty_dict_when_file_missing(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent.parent.parent / "exec_report/scripts"))
+    from release_hub import _load_why_status
+    ws = _load_why_status(tmp_path)
+    assert ws == {}
