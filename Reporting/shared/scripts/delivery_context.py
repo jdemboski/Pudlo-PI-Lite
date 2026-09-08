@@ -125,3 +125,59 @@ def _workstream_features(conn: sqlite3.Connection, release: str) -> dict[str, di
         ws["features_by_stage"].setdefault(stage, []).append(feature)
 
     return result
+
+
+def _blocking_consequences(conn: sqlite3.Connection, release: str) -> list[dict]:
+    """RAID/CR items with outbound Blocks links to active features in this release.
+
+    Filtered to action_priority IN ('Critical', 'High') and excludes features
+    in a done/closed/resolved status. Groups multiple blocked features per RAID.
+    """
+    try:
+        rows = conn.execute("""
+            SELECT
+                rf.issue_key    AS raid_key,
+                rf.issue_type   AS raid_type,
+                rf.action_priority,
+                rf.description  AS situation,
+                il.target_issue_key_hint AS blocked_key,
+                ic.summary      AS blocked_summary,
+                ic.status       AS blocked_status
+            FROM raid_hygiene_finding rf
+            JOIN issue_link il
+                ON il.issue_key = rf.issue_key
+                AND il.link_type = 'Blocks'
+                AND il.link_direction = 'outward'
+            JOIN issue_current ic
+                ON ic.issue_key = il.target_issue_key_hint
+            JOIN issue_fix_version ifv
+                ON ifv.issue_key = il.target_issue_key_hint
+            JOIN release_mapping rm
+                ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE rm.ipp_release = ?
+              AND rf.action_priority IN ('Critical', 'High')
+              AND ic.status NOT IN ('Done', 'Closed', 'Resolved', 'Cancelled', 'Not Applicable')
+              AND ic.active_flag = 1
+            ORDER BY rf.action_priority DESC, rf.issue_key
+        """, [release]).fetchall()
+    except Exception:
+        return []
+
+    by_raid: dict[str, dict] = {}
+    for row in rows:
+        key = row["raid_key"]
+        if key not in by_raid:
+            by_raid[key] = {
+                "raid_key": key,
+                "raid_type": row["raid_type"] or "RAID",
+                "action_priority": row["action_priority"],
+                "situation": (row["situation"] or "")[:300],
+                "blocks_features": [],
+            }
+        stage = _FUNNEL_STAGE_MAP.get(row["blocked_status"], "in_progress")
+        by_raid[key]["blocks_features"].append({
+            "key": row["blocked_key"],
+            "summary": row["blocked_summary"],
+            "stage": stage,
+        })
+    return list(by_raid.values())
