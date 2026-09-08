@@ -84,3 +84,44 @@ def _empty_release_context() -> dict:
         "milestone_gates": [],
         "open_crs": [],
     }
+
+
+def _workstream_features(conn: sqlite3.Connection, release: str) -> dict[str, dict]:
+    """Features for a release grouped by first component, then by delivery stage."""
+    try:
+        rows = conn.execute("""
+            SELECT ic.issue_key, ic.summary, ifv.status, ic.assignee, ic.extras_json
+            FROM issue_fix_version ifv
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+            WHERE rm.ipp_release = ?
+              AND ifv.issue_type = 'Feature'
+              AND ic.active_flag = 1
+            ORDER BY ifv.status, ic.issue_key
+        """, [release]).fetchall()
+    except Exception:
+        return {}
+
+    result: dict[str, dict] = {}
+    empty_stages = lambda: {"backlog": [], "in_progress": [], "sit": [], "uat": [], "done": []}
+
+    for row in rows:
+        extras = {}
+        try:
+            extras = json.loads(row["extras_json"] or "{}")
+        except Exception:
+            pass
+        components = extras.get("components") or []
+        workstream = components[0] if components else "Unclassified"
+
+        stage = _FUNNEL_STAGE_MAP.get(row["status"], "in_progress")
+        feature = {
+            "key": row["issue_key"],
+            "summary": row["summary"],
+            "assignee": row["assignee"] or "",
+            "status": row["status"],
+        }
+        ws = result.setdefault(workstream, {"features_by_stage": empty_stages(), "blocking_consequences": []})
+        ws["features_by_stage"].setdefault(stage, []).append(feature)
+
+    return result
