@@ -433,14 +433,18 @@ WRITING RULES:
 executive_brief: Start from the most important program conclusion today. Never open with a capability \
 inventory ("November 2026 carries X, Y, Z...") — that is table-setting, not insight. \
 Paragraph 1: the root condition driving program risk, the specific capabilities affected, and why now. \
-Paragraph 2: what resolves it — framed as a program-level choice, not a directive.
+Paragraph 2: what the program state must look like for the risk to close — described factually as \
+conditions, not as directives, asks, or recommendations. Do not tell leaders what to do. This is a \
+status update, not a decision memo.
 
 key_things_to_know: Four required fields per item — all must appear:
 - conclusion (≤20 words): the call. What is true and why it matters. Not what the data shows.
 - causal_explanation (1-2 sentences): what produced this situation — decision, condition, or structural \
 pattern at the root. Not the symptom.
 - business_stakes (1 sentence): what specific business capability or program outcome suffers if unresolved.
-- resolution (1 sentence): what specifically resolves this and by when the decision window closes.
+- resolution (1 sentence): the specific program condition that, when present, closes this item — \
+described as a fact about program state, not a directive or ask. Example: "France e-invoicing closes \
+when a resource is confirmed and the delivery sprint is planned before the statutory deadline."
 
 why_status: Start with root cause — not a metric. "November is AT RISK because IPP is 67%" names a \
 symptom, not a cause. Name the program-level condition, name the capabilities affected, close with \
@@ -454,11 +458,14 @@ PROHIBITED everywhere:
 - Individual names in KTK items already named in the brief
 - Conclusions equally true for any large ERP program
 - Restating data as insight
+- Directives, asks, or recommendations ("requires X to happen", "needs a decision", "should", \
+"must", "the team should", "leadership should", "requires executive action")
 
 Return ONLY valid JSON — no preamble, no markdown fences:
 {
   "executive_brief": "<Two paragraphs separated by \\n\\n. P1: root condition, specific capabilities \
-affected, why now — no capability inventory opener. P2: program-level choice that resolves it.>",
+affected, why now — no capability inventory opener. P2: the program conditions that must be present \
+for this risk to close — factual, no directives, no asks, no 'should/must/requires' language.>",
   "headline": "<One sharp sentence — the single most important thing today.>",
   "kpi_signals": [
     {
@@ -695,12 +702,23 @@ def generate_intelligence_synthesis(
     )
     user_content = analytical_task + json.dumps(context)
 
+    try:
+        from shared.scripts.shared_lib import load_ai_style_guide as _load_sg
+        _style_addendum = _load_sg()
+    except Exception:
+        _style_addendum = ""
+    _effective_system = (
+        _SYNTHESIS_SYSTEM
+        + ("\n\nADDITIONAL WRITING STANDARDS (apply to all output fields):\n" + _style_addendum
+           if _style_addendum else "")
+    )
+
     for attempt in range(2):
         try:
             result = ai_call(
                 "intelligence_synthesis",
                 [{"role": "user", "content": user_content}],
-                system=_SYNTHESIS_SYSTEM,
+                system=_effective_system,
                 thinking={"type": "enabled", "budget_tokens": 8000},
                 max_tokens=16000,
             )
