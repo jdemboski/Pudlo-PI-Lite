@@ -399,8 +399,7 @@ def main(argv=None) -> int:
         dc: dict = {}
         if _DC_AVAILABLE and _build_dc is not None:
             try:
-                scope_releases = [r["release"] for r in scope]
-                dc = _build_dc(conn, scope_releases, scope_releases)
+                dc = _build_dc(conn, scope, scope)
                 print(f"[{SCRIPT_NAME}] Delivery context built for {len(dc)} release(s).", flush=True)
             except Exception as e:
                 print(f"[{SCRIPT_NAME}] delivery_context unavailable: {e}; falling back to signal digest.", flush=True)
@@ -415,7 +414,11 @@ def main(argv=None) -> int:
             release_name = rd["release"]
             if ai_available:
                 try:
-                    text = _call_release_narration(release_name, rd["narration_context"], window)
+                    narration_ctx = (
+                        _build_release_narration_ctx(release_name, dc, window)
+                        if dc.get(release_name) else rd["narration_context"]
+                    )
+                    text = _call_release_narration(release_name, narration_ctx, window)
                     model = _RELEASE_MODEL
                     print(f"[{SCRIPT_NAME}]   {release_name}: AI narration OK", flush=True)
                 except Exception as e:
@@ -444,7 +447,11 @@ def main(argv=None) -> int:
         # Program-level narration
         if ai_available:
             try:
-                program_text = _call_program_narration(digest["narration_context"], window)
+                prog_ctx = (
+                    _build_program_narration_ctx(dc, window, scope)
+                    if dc else digest.get("narration_context", "")
+                )
+                program_text = _call_program_narration(prog_ctx, window)
                 program_model = _PROGRAM_MODEL
                 print(f"[{SCRIPT_NAME}] Program banner: AI narration OK", flush=True)
             except Exception as e:
