@@ -29,6 +29,13 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 
 from program_ops_signals import assemble_program_digest  # noqa: E402
 
+try:
+    from delivery_context import build_delivery_context as _build_dc
+    _DC_AVAILABLE = True
+except ImportError:
+    _build_dc = None  # type: ignore[assignment]
+    _DC_AVAILABLE = False
+
 SCRIPT_NAME = "program_ops_brief"
 _DB_REL = "shared/db/reporting.db"
 _PAYLOAD_REL = "program_ops/outputs/program_ops_payload_latest.json"
@@ -66,6 +73,103 @@ def _fallback_narration(signals: list) -> str:
         for s in signals[:8]
     ]
     return "\n".join(lines) if lines else "No high-priority signals detected for this period."
+
+
+def _build_release_narration_ctx(release: str, dc: dict, window: int) -> str:
+    """Build narration context from delivery context instead of signal digest.
+
+    Produces a structured text block that _call_release_narration() uses
+    as its user message. Grounded in what's being built and what's blocking it.
+    """
+    r = dc.get(release, {})
+    active_stage = r.get("active_stage", "unknown")
+    stage_dist = r.get("stage_distribution", {})
+    velocity = r.get("velocity", {})
+    defect = r.get("defect_signals", {})
+    gates = r.get("milestone_gates", [])
+    workstreams = r.get("workstreams", {})
+    open_crs = r.get("open_crs", [])
+
+    ws_lines = []
+    for ws_name, ws_data in workstreams.items():
+        by_stage = ws_data.get("features_by_stage", {})
+        active_features = by_stage.get(active_stage, [])
+        if active_features:
+            summaries = [f["summary"] for f in active_features[:3]]
+            ws_lines.append(f"  {ws_name}: {', '.join(summaries)}")
+        elif any(by_stage.get(s) for s in ("uat", "sit", "in_progress")):
+            for fallback in ("uat", "sit", "in_progress"):
+                fbs = by_stage.get(fallback, [])
+                if fbs:
+                    ws_lines.append(f"  {ws_name} ({fallback}): {fbs[0]['summary']}")
+                    break
+
+    block_lines = []
+    seen_raids = set()
+    for ws_data in workstreams.values():
+        for bc in ws_data.get("blocking_consequences", []):
+            if bc["raid_key"] in seen_raids:
+                continue
+            seen_raids.add(bc["raid_key"])
+            blocked = [f["summary"] for f in bc.get("blocks_features", [])]
+            situation = (bc.get("situation") or "")[:150].strip()
+            block_lines.append(
+                f"  {bc['raid_key']} ({bc['action_priority']}): {situation}"
+                + (f" — blocks: {', '.join(blocked[:2])}" if blocked else "")
+            )
+
+    gate_strs = [f"{g['name']} in {g['days_until']}d" for g in gates[:3]]
+    cr_strs = [f"{c['key']}: {c['summary'][:60]} ({c['age_days']}d old)" for c in open_crs[:3]]
+
+    parts = [
+        f"Release: {release}",
+        f"Planning horizon: next {window} business days",
+        f"Current delivery phase: {active_stage}",
+        f"Stage distribution: backlog={stage_dist.get('backlog',0)} "
+        f"in_progress={stage_dist.get('in_progress',0)} "
+        f"sit={stage_dist.get('sit',0)} uat={stage_dist.get('uat',0)} "
+        f"done={stage_dist.get('done',0)}",
+        f"Completion velocity (14d): {velocity.get('completion_delta_14d','unknown')}pp "
+        f"({velocity.get('trajectory','unknown')})",
+        f"Defects: {defect.get('open_p1_p2',0)} P1/P2 open, "
+        f"trend={defect.get('trend_direction','stable')}, "
+        f"{defect.get('late_breaking_count',0)} late-breaking",
+        "Upcoming gates: " + (", ".join(gate_strs) if gate_strs else "none in window"),
+        "What's being built (" + active_stage + "):\n" + ("\n".join(ws_lines) if ws_lines else "  (no features in active stage)"),
+        "Blocking consequences (documented block links only):\n" + ("\n".join(block_lines) if block_lines else "  none"),
+        "Open change requests: " + (", ".join(cr_strs) if cr_strs else "none"),
+    ]
+    return "\n".join(parts)
+
+
+def _build_program_narration_ctx(dc: dict, window: int, near_term_releases: list) -> str:
+    """Cross-release delivery context for the program-level narration."""
+    lines = [f"Planning horizon: next {window} business days", ""]
+
+    for release in near_term_releases:
+        r = dc.get(release, {})
+        active_stage = r.get("active_stage", "unknown")
+        velocity = r.get("velocity", {})
+        gates = r.get("milestone_gates", [])
+        near_gate = gates[0] if gates else None
+
+        blocks_summary = []
+        seen = set()
+        for ws_data in r.get("workstreams", {}).values():
+            for bc in ws_data.get("blocking_consequences", []):
+                if bc["raid_key"] not in seen:
+                    seen.add(bc["raid_key"])
+                    blocks_summary.append(bc["raid_key"])
+
+        lines.append(f"Release: {release}")
+        lines.append(f"  Phase: {active_stage}, velocity: {velocity.get('trajectory','unknown')}")
+        if near_gate:
+            lines.append(f"  Next gate: {near_gate['name']} in {near_gate['days_until']}d")
+        if blocks_summary:
+            lines.append(f"  Blocking items: {', '.join(blocks_summary[:4])}")
+        lines.append("")
+
+    return "\n".join(lines)
 
 
 def _call_release_narration(release_name: str, ctx: str, window: int) -> str:
@@ -289,6 +393,17 @@ def main(argv=None) -> int:
 
         ss_consumer_dir = reporting_root / "Smartsheet" / "outputs" / "consumer"
         digest = assemble_program_digest(conn, config, ss_consumer_dir)
+
+        # Build delivery context if available — replaces assemble_program_digest
+        # as the primary narration input.
+        dc: dict = {}
+        if _DC_AVAILABLE and _build_dc is not None:
+            try:
+                scope_releases = [r["release"] for r in scope]
+                dc = _build_dc(conn, scope_releases, scope_releases)
+                print(f"[{SCRIPT_NAME}] Delivery context built for {len(dc)} release(s).", flush=True)
+            except Exception as e:
+                print(f"[{SCRIPT_NAME}] delivery_context unavailable: {e}; falling back to signal digest.", flush=True)
 
         ai_available = _check_ai()
         degraded = not ai_available
