@@ -64,10 +64,55 @@ def build_delivery_context(
     near_term_releases: list[str],
     all_releases: list[str],
 ) -> dict[str, dict]:
-    """Return a per-release delivery picture for all near-term releases."""
+    """Return a per-release delivery picture for all near-term releases.
+
+    Calls each sub-function independently so a failure in one does not
+    prevent other releases or other data types from being populated.
+    """
     result: dict[str, dict] = {}
+
     for release in near_term_releases:
-        result[release] = _empty_release_context()
+        ctx = _empty_release_context()
+
+        # Stage distribution
+        try:
+            rows = conn.execute("""
+                SELECT ifv.status, COUNT(*) AS n
+                FROM issue_fix_version ifv
+                JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                WHERE rm.ipp_release = ?
+                  AND ifv.issue_type = 'Feature'
+                GROUP BY ifv.status
+            """, [release]).fetchall()
+            dist: dict[str, int] = {"backlog": 0, "in_progress": 0, "sit": 0, "uat": 0, "done": 0}
+            for row in rows:
+                bucket = _FUNNEL_STAGE_MAP.get(row["status"], "in_progress")
+                dist[bucket] = dist.get(bucket, 0) + row["n"]
+            ctx["stage_distribution"] = dist
+            ctx["active_stage"] = _derive_active_stage(dist)
+        except Exception:
+            pass
+
+        ctx["workstreams"] = _workstream_features(conn, release)
+
+        # Attach blocking consequences to workstreams
+        consequences = _blocking_consequences(conn, release)
+        for bc in consequences:
+            for feature in bc["blocks_features"]:
+                for _ws_name, ws_data in ctx["workstreams"].items():
+                    for stage_features in ws_data["features_by_stage"].values():
+                        if any(f["key"] == feature["key"] for f in stage_features):
+                            existing_keys = [c["raid_key"] for c in ws_data["blocking_consequences"]]
+                            if bc["raid_key"] not in existing_keys:
+                                ws_data["blocking_consequences"].append(bc)
+
+        ctx["velocity"] = _release_velocity(conn, release)
+        ctx["defect_signals"] = _defect_signals(conn, release)
+        ctx["milestone_gates"] = _milestone_gates_for_release(conn, release)
+        ctx["open_crs"] = _open_crs_for_release(conn, release)
+
+        result[release] = ctx
+
     return result
 
 

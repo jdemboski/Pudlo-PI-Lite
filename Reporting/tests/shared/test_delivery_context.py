@@ -393,3 +393,95 @@ def test_open_crs_returns_open_only():
 def test_open_crs_empty():
     conn = _cr_conn([])
     assert _open_crs_for_release(conn, "November 2026") == []
+
+
+from delivery_context import build_delivery_context
+
+
+def _full_conn() -> sqlite3.Connection:
+    """Minimal DB with one feature in UAT for November 2026."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT, summary TEXT, status TEXT, issue_type TEXT,
+            assignee TEXT, active_flag INTEGER DEFAULT 1, extras_json TEXT,
+            priority TEXT, client TEXT, account TEXT
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, fix_version_name TEXT, status TEXT, issue_type TEXT,
+            route_bucket TEXT, canonical_release_flag INTEGER DEFAULT 1,
+            client TEXT, account TEXT, status_class TEXT
+        );
+        CREATE TABLE release_mapping (ipp_release TEXT, jira_fix_version TEXT);
+        CREATE TABLE issue_link (
+            issue_key TEXT, link_type TEXT, link_direction TEXT,
+            target_issue_key_hint TEXT
+        );
+        CREATE TABLE raid_hygiene_finding (
+            issue_key TEXT PRIMARY KEY, issue_type TEXT, action_priority TEXT,
+            description TEXT, summary TEXT
+        );
+        CREATE TABLE qualification_history (
+            run_date TEXT, ipp_release TEXT, jira_done_pct REAL,
+            ipp_completion_pct REAL
+        );
+        CREATE TABLE ss_ipp_row_current (
+            row_type TEXT, row_label TEXT, planned_finish TEXT,
+            ipp_release TEXT, status TEXT
+        );
+        CREATE TABLE issue_history (
+            issue_key TEXT, valid_from_utc TEXT, valid_to_utc TEXT,
+            active_flag INTEGER DEFAULT 1, client TEXT, account TEXT
+        );
+    """)
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'Nov26')")
+    conn.execute(
+        "INSERT INTO issue_current VALUES ('BDEV-1','Batch close','UAT Testing','Feature','Alice',1,'{\"components\":[\"PMX\"]}',NULL,'SW','BIOS')"
+    )
+    conn.execute(
+        "INSERT INTO issue_fix_version VALUES ('BDEV-1','Nov26','UAT Testing','Feature','feature',1,'SW','BIOS','active')"
+    )
+    conn.commit()
+    return conn
+
+
+def test_build_delivery_context_returns_all_releases():
+    conn = _full_conn()
+    releases = ["November 2026", "Q4 Nov 2026"]
+    result = build_delivery_context(conn, releases, releases)
+    assert set(result.keys()) == {"November 2026", "Q4 Nov 2026"}
+
+
+def test_build_delivery_context_has_required_keys():
+    conn = _full_conn()
+    result = build_delivery_context(conn, ["November 2026"], ["November 2026"])
+    r = result["November 2026"]
+    for key in ("stage_distribution", "active_stage", "velocity",
+                "workstreams", "defect_signals", "milestone_gates", "open_crs"):
+        assert key in r, f"Missing key: {key}"
+
+
+def test_build_delivery_context_active_stage_derived():
+    conn = _full_conn()
+    result = build_delivery_context(conn, ["November 2026"], ["November 2026"])
+    # BDEV-1 is in UAT Testing → stage should be uat
+    assert result["November 2026"]["active_stage"] == "uat"
+
+
+def test_build_delivery_context_workstreams_populated():
+    conn = _full_conn()
+    result = build_delivery_context(conn, ["November 2026"], ["November 2026"])
+    ws = result["November 2026"]["workstreams"]
+    assert "PMX" in ws
+    assert any(f["key"] == "BDEV-1" for f in ws["PMX"]["features_by_stage"]["uat"])
+
+
+def test_build_delivery_context_graceful_on_missing_tables():
+    """Must not raise even if optional tables are absent."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE release_mapping (ipp_release TEXT, jira_fix_version TEXT)")
+    conn.commit()
+    result = build_delivery_context(conn, ["November 2026"], ["November 2026"])
+    assert "November 2026" in result
