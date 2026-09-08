@@ -13,15 +13,18 @@ fix_version normalisation
     the issue_fix_version table.
 
 Multi-release handling
-    An item tagged to multiple releases is counted in EACH release it belongs to
-    (so a bug appears in both Oct 2026 and Q4 Nov 2026 pressure views).  Every
-    aggregate carries a `multi_release_shared_count` column so consumers can see
-    how many items in a release are also counted elsewhere.  Nothing is hidden;
-    nothing is silently double-counted without a label.
+    An item tagged to multiple releases is attributed to its MOST RECENT release
+    only (determined by chronological sort of the fix_version name — e.g.
+    "2026.Q4.Nov" is newer than "2026.Q3.Aug").  The canonical release is stored
+    in issue_fix_version.canonical_release_flag=1; non-canonical rows keep
+    canonical_release_flag=0 and are excluded from pressure aggregation.
 
-    Example output column:  features_total=45, multi_release_shared_count=12
-    Reading: "45 features are tagged to this release; 12 of them are also tagged
-    to at least one other release — treat aggregate %s with that in mind."
+    Items that slipped from an earlier release to this one are flagged via
+    non_canonical_fix_versions (the earlier fix_version names, semicolon-delimited)
+    and counted in the *_slipped_in columns of cs_jira_release_pressure.
+
+    Example: a bug tagged to both 2026.Q3.Aug and 2026.Q4.Nov appears only in
+    Q4.Nov's pressure, with bugs_slipped_in += 1 and Q3.Aug's bug count unchanged.
 
 Client/account isolation
     JIRA data in the DB uses client='SW', account='BIOS'.
@@ -49,6 +52,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sqlite3
 import sys
 
@@ -108,14 +112,30 @@ _FEAT_EARLY_STAGE = {"analysis", "refinement", "plan", "backlog",
                      "to do", "selected for development"}
 
 # CR-specific terminal that counts as "implemented" (not abandoned/rejected)
+# "Approved" = CCB has approved the CR; it completes the lifecycle for this engagement.
 _CR_IMPLEMENTED = {"done / change implemented", "approved"}
 _CR_REJECTED    = {"abandoned", "rejected"}
-_CR_OPEN        = {"new", "workstream review", "endorser review",
-                   "ready for ccb", "approved"}
+_CR_OPEN        = {"new", "workstream review", "endorser review", "ready for ccb"}
 
 # RAID open = active attention needed
 _RAID_OPEN = {"new", "open", "in progress", "mitigation", "mitigate",
               "monitoring", "monitor", "escalated", "assessment"}
+
+# Canonical release sort key — maps fix_version name to (year, month) for
+# chronological ordering so multi-release items land in their latest release.
+_MONTH_ORD = {"jan":1,"feb":2,"mar":3,"apr":4,"may":5,"jun":6,
+               "jul":7,"aug":8,"sep":9,"oct":10,"nov":11,"dec":12}
+
+def _fix_version_sort_key(fv_name: str) -> tuple:
+    """Return (year, month) for chronological sort of fix_version names.
+
+    Handles YYYY.Mon3 (e.g. 2026.Oct → (2026,10)) and
+    YYYY.Qn.Mon3 (e.g. 2026.Q3.Aug → (2026,8)). Unknown → (9999, 0).
+    """
+    m = re.match(r'^(\d{4})\.(?:Q[1-4]\.)?([A-Za-z]{3})$', (fv_name or "").strip())
+    if m:
+        return (int(m.group(1)), _MONTH_ORD.get(m.group(2).lower(), 0))
+    return (9999, 0)
 
 
 def _classify(status: str) -> str:
@@ -135,19 +155,21 @@ def _classify(status: str) -> str:
 
 _DDL_ISSUE_FIX_VERSION = """
 CREATE TABLE IF NOT EXISTS issue_fix_version (
-    ifv_id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    client            TEXT    NOT NULL,
-    account           TEXT    NOT NULL,
-    issue_key         TEXT    NOT NULL,
-    issue_type        TEXT,
-    route_bucket      TEXT,
-    status            TEXT,
-    status_class      TEXT,
-    priority          TEXT,
-    fix_version_name  TEXT    NOT NULL,
-    fix_version_count INTEGER NOT NULL DEFAULT 1,
-    is_multi_release  INTEGER NOT NULL DEFAULT 0,
-    refreshed_utc     TEXT    NOT NULL,
+    ifv_id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    client                     TEXT    NOT NULL,
+    account                    TEXT    NOT NULL,
+    issue_key                  TEXT    NOT NULL,
+    issue_type                 TEXT,
+    route_bucket               TEXT,
+    status                     TEXT,
+    status_class               TEXT,
+    priority                   TEXT,
+    fix_version_name           TEXT    NOT NULL,
+    fix_version_count          INTEGER NOT NULL DEFAULT 1,
+    is_multi_release           INTEGER NOT NULL DEFAULT 0,
+    canonical_release_flag     INTEGER NOT NULL DEFAULT 1,
+    non_canonical_fix_versions TEXT,
+    refreshed_utc              TEXT    NOT NULL,
     UNIQUE (client, account, issue_key, fix_version_name)
 );
 """
@@ -200,7 +222,13 @@ CREATE TABLE IF NOT EXISTS cs_jira_release_pressure (
     -- Cross-type summary
     total_open_pressure          INTEGER,
     multi_release_shared_count   INTEGER,
-    multi_release_advisory       TEXT
+    multi_release_advisory       TEXT,
+
+    -- Items that slipped into this release from an earlier tagged release
+    features_slipped_in          INTEGER,
+    bugs_slipped_in              INTEGER,
+    cr_slipped_in                INTEGER,
+    raid_slipped_in              INTEGER
 );
 """
 
@@ -212,11 +240,7 @@ _DDL_INDEXES = [
 
 
 def _migrate_pressure_table(conn: sqlite3.Connection) -> None:
-    """Add new columns to cs_jira_release_pressure if they don't exist yet.
-
-    SQLite doesn't support IF NOT EXISTS on ALTER TABLE, so we inspect the
-    table's current schema and only issue ALTER statements for missing columns.
-    """
+    """Add new columns to cs_jira_release_pressure if they don't exist yet."""
     existing = {row[1] for row in conn.execute(
         "PRAGMA table_info(cs_jira_release_pressure)"
     ).fetchall()}
@@ -224,11 +248,32 @@ def _migrate_pressure_table(conn: sqlite3.Connection) -> None:
         ("features_late_stage",  "INTEGER"),
         ("features_mid_stage",   "INTEGER"),
         ("features_early_stage", "INTEGER"),
+        ("features_slipped_in",  "INTEGER"),
+        ("bugs_slipped_in",      "INTEGER"),
+        ("cr_slipped_in",        "INTEGER"),
+        ("raid_slipped_in",      "INTEGER"),
     ]
     for col_name, col_type in new_cols:
         if col_name not in existing:
             conn.execute(
                 f"ALTER TABLE cs_jira_release_pressure ADD COLUMN {col_name} {col_type}"
+            )
+    conn.commit()
+
+
+def _migrate_issue_fix_version_table(conn: sqlite3.Connection) -> None:
+    """Add canonical release columns to issue_fix_version if they don't exist yet."""
+    existing = {row[1] for row in conn.execute(
+        "PRAGMA table_info(issue_fix_version)"
+    ).fetchall()}
+    new_cols = [
+        ("canonical_release_flag",     "INTEGER NOT NULL DEFAULT 1"),
+        ("non_canonical_fix_versions", "TEXT"),
+    ]
+    for col_name, col_type in new_cols:
+        if col_name not in existing:
+            conn.execute(
+                f"ALTER TABLE issue_fix_version ADD COLUMN {col_name} {col_type}"
             )
     conn.commit()
 
@@ -239,8 +284,8 @@ def init_tables(conn: sqlite3.Connection) -> None:
     for idx in _DDL_INDEXES:
         conn.execute(idx)
     conn.commit()
-    # Add any new columns to the existing pressure table (idempotent)
     _migrate_pressure_table(conn)
+    _migrate_issue_fix_version_table(conn)
 
 
 # ---------------------------------------------------------------------------
@@ -307,25 +352,39 @@ def build_issue_fix_version(
         is_multi   = 1 if fv_count > 1 else 0
         status_cls = _classify(status)
 
+        # For multi-release items, the most recent fix_version is canonical;
+        # earlier ones are non-canonical (excluded from pressure aggregation).
+        canonical_fv = max(versions, key=_fix_version_sort_key)
+
         for fv_name in versions:
+            is_canonical = 1 if fv_name == canonical_fv else 0
+            # Store the other fix_versions on the canonical row for traceability.
+            non_canonical_str = (
+                ";".join(v for v in versions if v != fv_name)
+                if is_canonical else ""
+            )
             conn.execute("""
                 INSERT INTO issue_fix_version
                     (client, account, issue_key, issue_type, route_bucket, status,
                      status_class, priority, fix_version_name, fix_version_count,
-                     is_multi_release, refreshed_utc)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     is_multi_release, canonical_release_flag,
+                     non_canonical_fix_versions, refreshed_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(client, account, issue_key, fix_version_name)
                 DO UPDATE SET
-                    issue_type       = excluded.issue_type,
-                    route_bucket     = excluded.route_bucket,
-                    status           = excluded.status,
-                    status_class     = excluded.status_class,
-                    priority         = excluded.priority,
-                    fix_version_count= excluded.fix_version_count,
-                    is_multi_release = excluded.is_multi_release,
-                    refreshed_utc    = excluded.refreshed_utc
+                    issue_type                 = excluded.issue_type,
+                    route_bucket               = excluded.route_bucket,
+                    status                     = excluded.status,
+                    status_class               = excluded.status_class,
+                    priority                   = excluded.priority,
+                    fix_version_count          = excluded.fix_version_count,
+                    is_multi_release           = excluded.is_multi_release,
+                    canonical_release_flag     = excluded.canonical_release_flag,
+                    non_canonical_fix_versions = excluded.non_canonical_fix_versions,
+                    refreshed_utc              = excluded.refreshed_utc
             """, (jira_client, jira_account, issue_key, issue_type, route_bucket,
-                  status, status_cls, priority, fv_name, fv_count, is_multi, refreshed))
+                  status, status_cls, priority, fv_name, fv_count, is_multi,
+                  is_canonical, non_canonical_str, refreshed))
             upserted += 1
 
     conn.commit()
@@ -394,8 +453,8 @@ def _agg_pressure(rows: list[dict]) -> dict:
     advisory = ""
     if multi_total > 0:
         advisory = (
-            f"{multi_total} item(s) tagged to this release are also tagged to "
-            f"other releases — counts may overlap with those releases."
+            f"{multi_total} item(s) were also tagged to an earlier release — "
+            f"they are counted here as their most recent (latest) release."
         )
 
     return {
@@ -456,43 +515,66 @@ def build_release_pressure(
     for ipp_rel, jira_fv, match_type in mappings:
         fv_to_ipp.setdefault(jira_fv, []).append((ipp_rel, match_type))
 
-    # Load all issue_fix_version rows for the JIRA client/account
+    # Load all issue_fix_version rows for the JIRA client/account.
+    # COALESCE canonical_release_flag so existing rows without the column default to 1.
     ifv_rows = conn.execute("""
         SELECT issue_key, issue_type, route_bucket, status, status_class,
-               priority, fix_version_name, fix_version_count, is_multi_release
+               priority, fix_version_name, fix_version_count, is_multi_release,
+               COALESCE(canonical_release_flag, 1) AS canonical_release_flag
         FROM issue_fix_version
         WHERE client = ? AND account = ?
     """, (jira_client, jira_account)).fetchall()
 
     ifv_cols = ["issue_key","issue_type","route_bucket","status","status_class",
-                "priority","fix_version_name","fix_version_count","is_multi_release"]
+                "priority","fix_version_name","fix_version_count","is_multi_release",
+                "canonical_release_flag"]
     ifv_dicts = [dict(zip(ifv_cols, r)) for r in ifv_rows]
 
-    # Group by fix_version_name
+    # Group by fix_version_name (all rows, canonical + non-canonical)
     by_fv: dict[str, list] = {}
     for r in ifv_dicts:
         by_fv.setdefault(r["fix_version_name"], []).append(r)
 
+    _zero_keys = [
+        "features_total","features_done","features_active","features_backlog",
+        "features_done_pct","features_multi_release",
+        "features_late_stage","features_mid_stage","features_early_stage",
+        "bugs_total","bugs_open","bugs_done","bugs_critical_open","bugs_multi_release",
+        "cr_total","cr_open","cr_implemented","cr_rejected","cr_multi_release",
+        "raid_total","raid_open","raid_risk_open","raid_issue_open",
+        "raid_action_open","raid_escalated","raid_multi_release",
+        "total_open_pressure","multi_release_shared_count",
+        "features_slipped_in","bugs_slipped_in","cr_slipped_in","raid_slipped_in",
+    ]
+
     pressure_rows = []
 
     for jira_fv, ipp_list in fv_to_ipp.items():
-        issues = by_fv.get(jira_fv, [])
-        if not issues:
-            # Still emit a row with zeros so the release appears in the output
-            agg = {k: 0 for k in [
-                "features_total","features_done","features_active","features_backlog",
-                "features_done_pct","features_multi_release",
-                "features_late_stage","features_mid_stage","features_early_stage",
-                "bugs_total","bugs_open","bugs_done","bugs_critical_open","bugs_multi_release",
-                "cr_total","cr_open","cr_implemented","cr_rejected","cr_multi_release",
-                "raid_total","raid_open","raid_risk_open","raid_issue_open",
-                "raid_action_open","raid_escalated","raid_multi_release",
-                "total_open_pressure","multi_release_shared_count",
-            ]}
+        raw = by_fv.get(jira_fv, [])
+
+        # Only count items where this fix_version is their canonical (most recent) release.
+        # Multi-release items whose canonical release is a later fix_version are excluded
+        # here; they'll be counted in the later release's pressure row instead.
+        issues = [r for r in raw if r["canonical_release_flag"]]
+
+        if not raw:
+            agg = {k: 0 for k in _zero_keys}
             agg["features_done_pct"] = None
             agg["multi_release_advisory"] = ""
         else:
             agg = _agg_pressure(issues)
+
+        # Items that "slipped in": canonical to this release but also tagged to
+        # an earlier release (is_multi_release=1 + canonical here).
+        slipped = [r for r in issues if r["is_multi_release"]]
+        agg["features_slipped_in"] = sum(
+            1 for r in slipped if (r.get("issue_type") or "").lower() == "feature")
+        agg["bugs_slipped_in"] = sum(
+            1 for r in slipped if (r.get("issue_type") or "").lower() == "bug")
+        agg["cr_slipped_in"] = sum(
+            1 for r in slipped if (r.get("issue_type") or "").lower() == "change request")
+        agg["raid_slipped_in"] = sum(
+            1 for r in slipped if "raid" in (r.get("issue_type") or "").lower())
 
         for ipp_rel, match_type in ipp_list:
             pressure_rows.append({
@@ -529,6 +611,7 @@ def persist_pressure(conn: sqlite3.Connection, rows: list[dict]) -> None:
         "raid_total","raid_open","raid_risk_open","raid_issue_open",
         "raid_action_open","raid_escalated","raid_multi_release",
         "total_open_pressure","multi_release_shared_count","multi_release_advisory",
+        "features_slipped_in","bugs_slipped_in","cr_slipped_in","raid_slipped_in",
     ]
     conn.executemany(
         f"INSERT INTO cs_jira_release_pressure ({','.join(cols)}) "
@@ -676,6 +759,7 @@ def run(args) -> dict:
         "raid_total","raid_open","raid_risk_open","raid_issue_open",
         "raid_action_open","raid_escalated","raid_multi_release",
         "total_open_pressure","multi_release_shared_count","multi_release_advisory",
+        "features_slipped_in","bugs_slipped_in","cr_slipped_in","raid_slipped_in",
     ]
     c_tok = ipp_client.replace(" ", "_").lower()
     a_tok = ipp_account.replace(" ", "_").lower()

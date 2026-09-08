@@ -69,7 +69,8 @@ def get_db_context(db_path: Path | None, fix_version: str, limit: int = 18) -> d
                    ifv.status, ifv.priority, ic.assignee
             FROM issue_fix_version ifv
             LEFT JOIN issue_current ic ON ic.issue_key = ifv.issue_key
-            WHERE ifv.fix_version_name = ?"""
+            WHERE ifv.fix_version_name = ?
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1"""
 
         features = _q(base + " AND ifv.issue_type = 'Feature' ORDER BY ifv.issue_key LIMIT ?",
                       (fix_version, limit))
