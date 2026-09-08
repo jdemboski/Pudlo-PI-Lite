@@ -460,6 +460,8 @@ Return ONLY valid JSON — no preamble, no markdown fences."""
 
 
 def _validate_synthesis(data: dict) -> list:
+    if not isinstance(data, dict):
+        return [f"Synthesis response is {type(data).__name__}, expected dict — retry with explicit JSON object requirement"]
     errors = []
     for key in ("executive_brief", "headline", "kpi_signals", "key_things_to_know",
                 "why_status", "momentum_by_release", "feature_highlights", "critical_item_context"):
