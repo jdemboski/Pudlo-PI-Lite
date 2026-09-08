@@ -439,7 +439,9 @@ def _make_ai_result(content: str):
 def test_synthesis_returns_parsed_on_valid_response():
     from generate_structural_findings import generate_intelligence_synthesis
     with patch("generate_structural_findings.ai_call", return_value=_make_ai_result(json.dumps(VALID_SYNTHESIS))):
-        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+        result = generate_intelligence_synthesis(
+            delivery_context={}, near_term_releases=[], prev_kpi_by_label={}, previous_verdict=None
+        )
     assert result["headline"] == "November UAT is the gate."
 
 
@@ -452,7 +454,9 @@ def test_synthesis_retries_on_invalid_json_then_succeeds():
             return _make_ai_result("{bad json}")
         return _make_ai_result(json.dumps(VALID_SYNTHESIS))
     with patch("generate_structural_findings.ai_call", side_effect=fake_ai):
-        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+        result = generate_intelligence_synthesis(
+            delivery_context={}, near_term_releases=[], prev_kpi_by_label={}, previous_verdict=None
+        )
     assert result is not None
     assert call_count["n"] == 2
 
@@ -460,7 +464,9 @@ def test_synthesis_retries_on_invalid_json_then_succeeds():
 def test_synthesis_returns_none_on_two_failures():
     from generate_structural_findings import generate_intelligence_synthesis
     with patch("generate_structural_findings.ai_call", return_value=_make_ai_result("{bad json}")):
-        result = generate_intelligence_synthesis([], [], [], [], [], [], {}, None)
+        result = generate_intelligence_synthesis(
+            delivery_context={}, near_term_releases=[], prev_kpi_by_label={}, previous_verdict=None
+        )
     assert result is None
 
 
@@ -898,3 +904,75 @@ def test_validate_synthesis_requires_why_status_for_each_near_term_release():
     }
     errors = _validate_synthesis(data)
     assert any("why_status" in e for e in errors), errors
+
+
+def test_generate_intelligence_synthesis_accepts_delivery_context():
+    """Synthesis function must accept delivery_context dict as first positional arg."""
+    from generate_structural_findings import generate_intelligence_synthesis
+
+    delivery_context = {
+        "November 2026": {
+            "stage_distribution": {"uat": 10, "sit": 0, "in_progress": 0, "backlog": 0, "done": 40},
+            "active_stage": "uat",
+            "velocity": {"completion_delta_14d": 3.0, "trajectory": "flat"},
+            "workstreams": {
+                "PMX": {
+                    "features_by_stage": {
+                        "uat": [{"key": "BDEV-1", "summary": "Batch close", "assignee": "Alice", "status": "UAT Testing"}],
+                        "sit": [], "in_progress": [], "backlog": [], "done": []
+                    },
+                    "blocking_consequences": []
+                }
+            },
+            "defect_signals": {"open_p1_p2": 5, "trend_direction": "stable", "late_breaking_count": 2, "oldest_critical_days": 10},
+            "milestone_gates": [{"name": "UAT Exit", "planned_date": "2026-09-17", "days_until": 9, "status": "Not Started"}],
+            "open_crs": [],
+        }
+    }
+
+    calls = []
+    def fake_ai_call(task, messages, system=None, thinking=None, max_tokens=None):
+        calls.append({"task": task, "system": system})
+        return _make_ai_result(json.dumps({
+            "executive_brief": "Test brief paragraph one.\n\nTest brief paragraph two.",
+            "headline": "Test headline.",
+            "kpi_signals": [
+                {"label": "A", "value": "1", "signal": "green", "context": "c", "related_finding": None, "delta": None},
+                {"label": "B", "value": "2", "signal": "amber", "context": "c", "related_finding": None, "delta": None},
+                {"label": "C", "value": "3", "signal": "red", "context": "c", "related_finding": None, "delta": None},
+                {"label": "D", "value": "4", "signal": "green", "context": "c", "related_finding": None, "delta": None},
+            ],
+            "key_things_to_know": [
+                {"severity": "critical", "conclusion": "Test conclusion with exactly enough words here.",
+                 "causal_explanation": "Test causal explanation sentence.", "business_stakes": "Test stakes.",
+                 "resolution": "Test resolution.", "related_finding": None},
+                {"severity": "warning", "conclusion": "Second finding with enough words for validation.",
+                 "causal_explanation": "Second causal explanation sentence.", "business_stakes": "Second stakes.",
+                 "resolution": "Second resolution.", "related_finding": None},
+                {"severity": "info", "conclusion": "Third finding with enough words for validation here.",
+                 "causal_explanation": "Third causal explanation sentence.", "business_stakes": "Third stakes.",
+                 "resolution": "Third resolution.", "related_finding": None},
+            ],
+            "why_status": {"November 2026": {"verdict": "AT RISK", "explanation": "November is AT RISK because UAT throughput has stalled with nine days remaining to the exit gate and batch manufacturing features remain untested."}},
+            "momentum_by_release": {"November 2026": {"trajectory_verdict": "AT RISK", "one_line_summary": "Test summary."}},
+            "feature_highlights": [
+                {"domain": "PMX", "count": 3, "uat_count": 3, "sit_count": 0,
+                 "business_outcome": "Test outcome.", "release": "November 2026", "status_note": "3 of 3 in UAT"}
+            ],
+            "critical_item_context": [
+                {"key": "BDEV-1", "type": "RAID", "gate_at_risk": "UAT Exit",
+                 "root_cause": "Test root cause.", "consequence": "Test consequence.",
+                 "blocked_work": "Test blocked work.", "blocks_count": 1}
+            ],
+        }))
+
+    with patch("generate_structural_findings.ai_call", side_effect=fake_ai_call):
+        result = generate_intelligence_synthesis(
+            delivery_context=delivery_context,
+            near_term_releases=["November 2026"],
+            prev_kpi_by_label={},
+            previous_verdict=None,
+        )
+    assert result is not None
+    assert "executive_brief" in result
+    assert len(calls) >= 1

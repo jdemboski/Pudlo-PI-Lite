@@ -371,6 +371,11 @@ try:
 except Exception:
     ai_call = None  # type: ignore[assignment]
 
+try:
+    from shared.scripts.delivery_context import build_delivery_context as _build_delivery_context
+except Exception:
+    _build_delivery_context = None  # type: ignore[assignment]
+
 _HEADLINE_SYSTEM = (
     "You write executive-level release status headlines. "
     "Write ONE sentence, maximum 20 words. "
@@ -405,143 +410,53 @@ _FPM_SYSTEM = (
     "Output ONLY a JSON object mapping feature issue_key to category string. No preamble."
 )
 
-_SYNTHESIS_SYSTEM = """You are a senior delivery partner writing a daily program intelligence brief \
-for the SW/BIOS ERP implementation — Oracle Cloud ERP replacing Oracle 11i across NOAM Coil \
-manufacturing sites (NOAM), EMEA manufacturing and distribution sites, and LATAM distribution sites. \
-Workstreams: PMI (process/manufacturing), OTI (order/transportation), ITC/Finance, STP (procurement), \
-C&T (change management and training), Data. Current phase: UAT for near-term releases.
+_SYNTHESIS_SYSTEM = """You are writing daily delivery intelligence for the SW/BIOS ERP \
+program — Oracle Cloud replacing Oracle 11i across manufacturing, distribution, and \
+finance operations globally.
 
-Program success means: the right business capabilities land on schedule with the user communities \
-ready to adopt them. This is the anchor for what "mission critical" means.
+Program success means: the right business capabilities land on schedule with user \
+communities ready to adopt them. This is the only anchor for what "matters."
 
-MISSION-CRITICAL FILTER — apply before including any output item:
-An item is mission critical if a program executive reading only this item would have information \
-that changes their decision-making or risk exposure today. Automatically exclude:
-- Governance hygiene: open ticket counts, unassigned owner fields, escalations with no named owner, \
-  record ages without a stated business consequence, overdue dates presented as facts without showing \
-  what capability is blocked
-- x-of-y counts without a named business consequence for a specific release or capability
-- Status descriptions that would be equally true for any large ERP program ("RAID items remain open", \
-  "milestones are overdue", "decisions are pending")
-- Conclusions that describe what the data shows rather than what it means for program success
-Note: "six escalations have no named owner" does NOT pass the filter. "The six unowned escalations \
-include the OSD cloud migration, which now operates 44 days past EOL and is accumulating live tax \
-exposure" DOES pass — because the business consequence is named.
+YOUR JOB — answer three questions per near-term release:
+1. WHAT is being built and why it matters — grounded in the workstream feature summaries \
+provided. Derive what each workstream delivers from the actual feature descriptions in the \
+data; do not invent context not present.
+2. WHERE delivery stands right now — appropriate to the active_stage field for each \
+release. UAT → surface UAT signals. SIT → surface SIT signals. Planning → surface scope \
+and resourcing signals. Let the data tell you what phase matters.
+3. WHAT specifically threatens timely delivery — only items present in \
+blocking_consequences with documented block links. If a RAID or CR is not in \
+blocking_consequences for a release, do not surface it. The situation field is the \
+source of business stakes — use it verbatim or paraphrased, never invented.
 
-YOUR ANALYTICAL TASK:
-1. For each near-term release, state the root cause of its current delivery status — not the metric \
-that signals it, but the program-level decision, condition, or structural pattern that produced that state.
-2. Identify cross-release patterns: the same root condition present across multiple releases simultaneously.
-3. Apply the mission-critical filter. Remove everything that does not survive it.
-4. Write conclusions from what remains. Evidence supports conclusions; it does not lead.
+WRITING STANDARDS:
+- Status update, not a decision memo. Do not tell leaders what to do.
+- Business outcomes over feature counts: "Coil batch manufacturing closes" over \
+"3 features done."
+- Movement over snapshots: "UAT throughput has stalled with 9 days to the exit gate" \
+over "45 features in UAT."
+- Consequence over hygiene: never surface a RAID or CR because it is old, unowned, or \
+overdue — only because it appears in blocking_consequences in the provided data.
+- Names only when the data establishes concentration risk that cannot be described \
+without naming who holds what share. Prefer role or position description otherwise.
 
-WRITING RULES:
-executive_brief: Start from the most important program conclusion today. Never open with a capability \
-inventory ("November 2026 carries X, Y, Z...") — that is table-setting, not insight. \
-Paragraph 1: the root condition driving program risk, the specific capabilities affected, and why now. \
-Paragraph 2: what the program state must look like for the risk to close — described factually as \
-conditions, not as directives, asks, or recommendations. Do not tell leaders what to do. This is a \
-status update, not a decision memo.
+MISSION-CRITICAL FILTER — before including any item, ask: would a program executive \
+reading only this item have information that changes their decision-making or risk \
+exposure today? Automatically exclude:
+- Open ticket counts, unassigned owner fields, escalations without a business consequence
+- Status descriptions equally true for any large ERP program
+- Items not present in the blocking_consequences data provided
+PROHIBITED:
+- Directives, asks, recommendations ("should", "must", "requires action", \
+"requires a deliberate choice", "decision needed")
+- Capability inventory openers ("November 2026 carries X, Y, Z...")
+- Governance hygiene surfaced as insight (unowned counts, overdue flags alone)
+- JIRA keys in executive_brief or key_things_to_know text — keys belong only in \
+critical_item_context.key
+- Banned filler: "progressing well", "various", "some", "ongoing efforts", "as needed"
+- Content not grounded in the delivery_context data provided
 
-key_things_to_know: Four required fields per item — all must appear:
-- conclusion (≤20 words): the call. What is true and why it matters. Not what the data shows.
-- causal_explanation (1-2 sentences): what produced this situation — decision, condition, or structural \
-pattern at the root. Not the symptom.
-- business_stakes (1 sentence): what specific business capability or program outcome suffers if unresolved.
-- resolution (1 sentence): the specific program condition that, when present, closes this item — \
-described as a fact about program state, not a directive or ask. Example: "France e-invoicing closes \
-when a resource is confirmed and the delivery sprint is planned before the statutory deadline."
-
-why_status: Start with root cause — not a metric. "November is AT RISK because IPP is 67%" names a \
-symptom, not a cause. Name the program-level condition, name the capabilities affected, close with \
-what changes the verdict.
-
-critical_item_context: root_cause is what drives the item — distinct from its consequence.
-
-NAMING RULE: Individual names appear ONLY when they establish concentration risk that cannot be \
-described without naming who holds what share. "A single assignee holds 38% of November UAT" is \
-preferable to naming the individual unless the name is already public program record for this risk. \
-When in doubt, describe the role or position ("the primary UAT coordinator") not the person.
-
-PROHIBITED everywhere:
-- "may", "could potentially", any hedge language
-- Opening executive_brief with a capability inventory ("Release X carries A, B, C...")
-- Governance hygiene items (unowned escalation counts, unnamed owner fields, overdue dates without \
-  business consequence) — these fail the mission-critical filter and must be excluded
-- Conclusions equally true for any large ERP program
-- Restating data as insight
-- Directives, asks, or recommendations ("requires X to happen", "needs a decision", "should", \
-  "must", "the team should", "leadership should", "requires executive action", \
-  "requires a deliberate choice")
-- Banned filler words: "progressing well", "various", "some", "ongoing efforts", "as needed"
-- Ticket IDs or exact dates in executive_brief or key_things_to_know conclusion/causal fields — \
-  JIRA keys belong only in critical_item_context.key
-
-Return ONLY valid JSON — no preamble, no markdown fences:
-{
-  "executive_brief": "<Two paragraphs separated by \\n\\n. P1: root condition, specific capabilities \
-affected, why now — no capability inventory opener. P2: the program conditions that must be present \
-for this risk to close — factual, no directives, no asks, no 'should/must/requires' language.>",
-  "headline": "<One sharp sentence — the single most important thing today.>",
-  "kpi_signals": [
-    {
-      "label": "<metric category>",
-      "value": "<clean value: '95%' or '36 overdue' — not 'X of Y (Z%)'>",
-      "signal": "<'red'|'amber'|'green'>",
-      "context": "<one sentence: consequence for release outcome>",
-      "related_finding": "<finding id or null>",
-      "delta": "<'+6% since last run' or null>"
-    }
-  ],
-  "key_things_to_know": [
-    {
-      "severity": "<'critical'|'warning'|'info'>",
-      "conclusion": "<≤20 words. The call. What is true and why it matters.>",
-      "causal_explanation": "<1-2 sentences. What produced this — decision, condition, or pattern. Not the symptom.>",
-      "business_stakes": "<1 sentence. What capability suffers if unresolved.>",
-      "resolution": "<1 sentence. What resolves this and by when the decision window closes.>",
-      "related_finding": "<finding id or null>"
-    }
-  ],
-  "why_status": {
-    "<release name>": {
-      "verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
-      "explanation": "<2-3 sentences. Root cause first — the program-level condition, not the metric. Capabilities affected. What changes the verdict.>"
-    }
-  },
-  "momentum_by_release": {
-    "<release name>": {
-      "trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
-      "one_line_summary": "<one sentence: business domains this release carries, what controls shipment>"
-    }
-  },
-  "feature_highlights": [
-    {
-      "domain": "<business domain>",
-      "count": "<integer>",
-      "uat_count": "<integer>",
-      "sit_count": "<integer>",
-      "business_outcome": "<ONE sentence with active verb. What business capability lands when these ship.>",
-      "release": "<primary release name>",
-      "status_note": "<e.g. '4 of 4 in UAT'>"
-    }
-  ],
-  "critical_item_context": [
-    {
-      "key": "<BDEV-XXXXX>",
-      "type": "<RAID|CR|Defect>",
-      "gate_at_risk": "<specific gate threatened>",
-      "root_cause": "<one sentence: what is driving this item — not its consequence>",
-      "consequence": "<one sentence: what happens at that gate if this stays open>",
-      "blocked_work": "<brief description of what is waiting>",
-      "blocks_count": "<integer>"
-    }
-  ]
-}
-
-kpi_signals: exactly 4. key_things_to_know: 3-5 items, each different root cause. \
-why_status: one entry per near-term release that has data. feature_highlights: 2-4 domain groups. \
-critical_item_context: 3-5 items."""
+Return ONLY valid JSON — no preamble, no markdown fences."""
 
 
 def _validate_synthesis(data: dict) -> list:
@@ -683,40 +598,42 @@ def _why_status_fallback(releases: list, release_picture: list, findings: list) 
 
 
 def generate_intelligence_synthesis(
-    findings: list,
-    release_picture: list,
-    owner_concentration: list,
-    near_done_features: list,
-    item_content: dict,
-    milestone_gates: list,
+    delivery_context: dict,
+    near_term_releases: list,
     prev_kpi_by_label: dict,
     previous_verdict,
 ) -> dict | None:
-    context: dict = {
-        "findings": findings,
-        "release_picture": release_picture,
-        "owner_concentration": owner_concentration,
-        "near_done_features": near_done_features,
-        "item_content": item_content,
-        "milestone_gates": milestone_gates,
-    }
+    """Synthesise executive delivery intelligence from the full delivery context.
+
+    delivery_context: output of build_delivery_context() — per-release picture
+    including workstream features, blocking consequences, velocity, defect signals,
+    and milestone gates. Replaces the previous hygiene-findings-driven inputs.
+    """
     if prev_kpi_by_label:
-        context["delta_context"] = {
+        delivery_context = dict(delivery_context)
+        delivery_context["_delta_context"] = {
             "previous_kpi_signals": prev_kpi_by_label,
             "previous_verdict": previous_verdict,
         }
 
     analytical_task = (
         "ANALYTICAL TASK:\n"
-        "Step 1 — For each near-term release in the data, state in one sentence the root cause "
-        "(not the symptom) of its current delivery status.\n"
-        "Step 2 — What cross-release patterns emerge from those root causes?\n"
-        "Step 3 — Apply the mission-critical filter. Would a program executive reading only this "
-        "conclusion have information that changes their decision-making today? If not, exclude it.\n"
-        "Step 4 — Write the output JSON from your conclusions.\n\n"
-        "PROGRAM DATA:\n"
+        "For each release in delivery_context:\n"
+        "1. Read active_stage — this is the current delivery phase for this release.\n"
+        "2. Read workstreams.*.features_by_stage — understand what is being built "
+        "from the actual feature summaries, grouped by the active stage.\n"
+        "3. Read workstreams.*.blocking_consequences — these are the only RAID/CR items "
+        "with documented blocking relationships to active features. "
+        "Use their situation text as the source of business stakes. "
+        "Do not surface any RAID or CR not present in this data.\n"
+        "4. Read defect_signals and velocity — how delivery is moving.\n"
+        "5. Read milestone_gates — urgency and schedule pressure.\n\n"
+        "Write output that answers for an executive: what is being built, "
+        "where delivery stands given the current phase, and what specifically — "
+        "with a documented blocking relationship — threatens timely delivery.\n\n"
+        "DELIVERY CONTEXT:\n"
     )
-    user_content = analytical_task + json.dumps(context)
+    user_content = analytical_task + json.dumps(delivery_context, default=str)
 
     try:
         from shared.scripts.shared_lib import load_ai_style_guide as _load_sg
@@ -746,9 +663,9 @@ def generate_intelligence_synthesis(
             errors = _validate_synthesis(parsed)
             if not errors:
                 return parsed
-            retry_context = dict(context)
+            retry_context = dict(delivery_context)
             retry_context["_fix_these_errors"] = errors
-            user_content = analytical_task + json.dumps(retry_context)
+            user_content = analytical_task + json.dumps(retry_context, default=str)
         except Exception as exc:
             print(
                 f"[generate_structural_findings] synthesis attempt {attempt + 1} failed: {exc}",
@@ -1722,6 +1639,13 @@ def generate(root: Path, run_id: str | None = None) -> dict:
     defect_context = _defect_trend_context(conn, NEAR_TERM_RELEASES)
     item_content = _synthesis_item_content(payload, conn, NEAR_TERM_RELEASES)
 
+    # Build delivery context while DB is still open
+    delivery_context: dict = {}
+    if _build_delivery_context is not None:
+        delivery_context = _build_delivery_context(conn, NEAR_TERM_RELEASES, NEAR_TERM_RELEASES)
+    else:
+        print("[generate_structural_findings] WARNING: delivery_context module not available; synthesis will be skipped", flush=True)
+
     conn.close()
 
     # ── Build release_picture and owner_concentration for synthesis ───────────
@@ -1773,20 +1697,16 @@ def generate(root: Path, run_id: str | None = None) -> dict:
             "share_pct": round(top_n / total * 100),
         })
 
-    # ── AI synthesis (replaces generate_ktk_insights + generate_delivery_insights) ──
+    # ── AI synthesis ──
     payload_dir = root / _PAYLOAD_DIR
     prev_kpi_by_label, previous_verdict = _delta_signals(payload_dir)
 
     synthesis = generate_intelligence_synthesis(
-        findings=findings,
-        release_picture=release_picture,
-        owner_concentration=owner_concentration,
-        near_done_features=near_done,
-        item_content=item_content,
-        milestone_gates=milestone_gates,
+        delivery_context=delivery_context,
+        near_term_releases=NEAR_TERM_RELEASES,
         prev_kpi_by_label=prev_kpi_by_label,
         previous_verdict=previous_verdict,
-    )
+    ) if delivery_context else None
 
     # Merge in any manually-curated findings (discovered patterns a script
     # can't derive) from a sidecar file, each carrying its own review date so
