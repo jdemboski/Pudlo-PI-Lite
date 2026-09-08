@@ -1,6 +1,7 @@
 """Tests for POST /api/releases/intelligence and GET /api/data/release-narratives."""
 import json
 import shutil
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -112,7 +113,7 @@ def test_intelligence_endpoint_parses_fenced_json():
 
         mock_result = MagicMock()
         mock_result.ok = True
-        mock_result.content = "```json\n" + MOCK_AI_RESPONSE + "\n```"
+        mock_result.content = f"```json\n{MOCK_AI_RESPONSE}\n```"
 
         with patch("platform_server.ai_call", return_value=mock_result):
             client = _get_client(root)
@@ -123,12 +124,36 @@ def test_intelligence_endpoint_parses_fenced_json():
 
         assert resp.status_code == 200
         body = resp.json()
+        assert len(body["action_items"]) == 1
         assert body["action_items"][0]["text"] == "PMO decision on BDEV-64715 required before UAT opens"
+        assert body["action_items"][0]["owner"] == "PMO"
+        assert len(body["notable_changes"]) == 1
         assert body["notable_changes"][0]["text"] == "November training milestone shows no visible sub-task movement"
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_parse_ai_json_content_salvages_action_sections_when_visualizations_truncate():
+    raw = """```json
+{
+  "action_items": [
+    {"severity": "critical", "text": "Do the thing", "owner": "PMO", "deadline": "2026-08-29"}
+  ],
+  "notable_changes": [
+    {"text": "Something changed", "impact": "high"}
+  ],
+  "visualizations": {
+    "November 2026": {
+      "type": "dependency_flow",
+      "caption": "cut off
+```"""
+
+    parsed = ps._parse_ai_json_content(raw)
+
+    assert len(parsed["action_items"]) == 1
+    assert parsed["action_items"][0]["owner"] == "PMO"
+    assert len(parsed["notable_changes"]) == 1
+    assert parsed["visualizations"] == {}
 def test_intelligence_endpoint_empty_when_no_data():
     root = _make_root()
     try:
@@ -406,3 +431,221 @@ def test_read_velocity_history_aggregates_across_files(tmp_path):
 
     result = ps._read_velocity_history(tmp_path, "November 2026", n=5)
     assert result == [60.0, 62.0, 64.0, 66.0, 68.0], f"Expected aggregated points, got {result}"
+
+
+def _make_root_with_feature_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT PRIMARY KEY,
+            summary TEXT,
+            priority TEXT,
+            active_flag INTEGER DEFAULT 1,
+            extras_json TEXT DEFAULT '{}'
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, issue_type TEXT, status TEXT,
+            status_class TEXT, fix_version_name TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT,
+            client TEXT, account TEXT
+        );
+        INSERT INTO issue_current VALUES
+            ('BIOS-100','Lot Yield Foundation','P1',1,'{"Custom field (Product Line)":"Manufacturing"}'),
+            ('BIOS-101','AP Invoice Automation','P2',1,'{}');
+        INSERT INTO issue_fix_version VALUES
+            ('BIOS-100','Feature','Done','done','Nov2026','SW','BIOS'),
+            ('BIOS-101','Feature','In Progress','in_progress','Nov2026','SW','BIOS');
+        INSERT INTO release_mapping VALUES
+            ('November 2026','Nov2026','SW','BIOS');
+    """)
+    conn.close()
+    # Minimal hub_cache so create_app doesn't error
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel_dir = root / "exec_report" / "outputs" / "payloads"
+    intel_dir.mkdir(parents=True)
+    (intel_dir / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_release_features_returns_features_for_release():
+    root = _make_root_with_feature_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert isinstance(body, list)
+        assert len(body) == 2
+        keys = {r["issue_key"] for r in body}
+        assert keys == {"BIOS-100", "BIOS-101"}
+        bios100 = next(r for r in body if r["issue_key"] == "BIOS-100")
+        assert bios100["product_line"] == "Manufacturing"
+        assert body[0]["issue_key"] == "BIOS-100"   # done sorts first
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_release_features_empty_for_unknown_release():
+    root = _make_root_with_feature_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=Fake+Release")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_release_features_empty_when_no_db():
+    root = Path(tempfile.mkdtemp())
+    try:
+        pages = root / "exec_report" / "outputs" / "release_pages"
+        pages.mkdir(parents=True)
+        (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+        intel = root / "exec_report" / "outputs" / "payloads"
+        intel.mkdir(parents=True)
+        (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+        client = _get_client(root)
+        resp = client.get("/api/data/release-features?release=November+2026")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _make_root_with_milestone_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE ss_ipp_row_current (
+            row_id TEXT, client TEXT, account TEXT,
+            activity TEXT, release TEXT, team_responsible TEXT,
+            activity_owner TEXT, depth_level INTEGER, status TEXT,
+            start_date TEXT, end_date TEXT, project_milestone TEXT,
+            percent_complete REAL, flags TEXT, archive TEXT,
+            jira_issue_keys_json TEXT
+        );
+        INSERT INTO ss_ipp_row_current VALUES
+            ('R1','sw_bios','bios_ipp','SIT 2','November 2026','Dev Team',
+             'Alice',2,'At Risk','2026-10-01','2026-10-15','SIT 2',
+             40.0,'late',NULL,'[]'),
+            ('R2','sw_bios','bios_ipp','UAT','November 2026','QA Team',
+             'Bob',2,'Not Started','2026-10-16','2026-11-01','UAT',
+             0.0,NULL,NULL,'["BIOS-100"]'),
+            ('R3','sw_bios','bios_ipp','Task','November 2026','Dev Team',
+             'Alice',3,'In Progress','2026-10-01','2026-10-10','SIT 2',
+             50.0,NULL,NULL,'[]');
+    """)
+    conn.close()
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel = root / "exec_report" / "outputs" / "payloads"
+    intel.mkdir(parents=True)
+    (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_milestones_returns_depth2_only():
+    root = _make_root_with_milestone_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/milestones?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body) == 2                        # depth_level=3 row excluded
+        assert all(r["depth_level"] == 2 for r in body)
+        assert body[0]["row_id"] == "R1"             # sorted by end_date ascending
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_milestones_empty_for_unknown_release():
+    root = _make_root_with_milestone_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/milestones?release=Fake")
+        assert resp.status_code == 200
+        assert resp.json() == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _make_root_with_raid_db() -> Path:
+    root = Path(tempfile.mkdtemp())
+    db_dir = root / "shared" / "db"
+    db_dir.mkdir(parents=True)
+    conn = sqlite3.connect(str(db_dir / "reporting.db"))
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT PRIMARY KEY, issue_type TEXT, summary TEXT,
+            status TEXT, priority TEXT, route_bucket TEXT,
+            active_flag INTEGER DEFAULT 1, resolved_at TEXT
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, issue_type TEXT, fix_version_name TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT, jira_fix_version TEXT,
+            client TEXT, account TEXT
+        );
+        CREATE TABLE raid_hygiene_finding (
+            issue_key TEXT, client TEXT, account TEXT,
+            pov_text TEXT
+        );
+        INSERT INTO issue_current VALUES
+            ('BIOS-200','RAID - Risk','Training scope unclear','Open','P1','raid',1,NULL),
+            ('BIOS-201','RAID - Action','Escalate vendor contract','Closed','P2','raid',0,
+             date('now','-5 days')),
+            ('BIOS-202','Change Request','Add new payroll module','Open','P2','change',1,NULL),
+            ('BIOS-203','RAID - Risk','Old closed issue','Closed','P3','raid',0,
+             date('now','-60 days'));
+        INSERT INTO issue_fix_version VALUES
+            ('BIOS-200','RAID - Risk','Nov2026','SW','BIOS'),
+            ('BIOS-201','RAID - Action','Nov2026','SW','BIOS'),
+            ('BIOS-202','Change Request','Nov2026','SW','BIOS'),
+            ('BIOS-203','RAID - Risk','Nov2026','SW','BIOS');
+        INSERT INTO release_mapping VALUES
+            ('November 2026','Nov2026','SW','BIOS');
+        INSERT INTO raid_hygiene_finding VALUES
+            ('BIOS-200','SW','BIOS','Training scope gap creates delivery risk for Q4.');
+    """)
+    conn.close()
+    pages = root / "exec_report" / "outputs" / "release_pages"
+    pages.mkdir(parents=True)
+    (pages / ".hub_cache.json").write_text("{}", encoding="utf-8")
+    intel = root / "exec_report" / "outputs" / "payloads"
+    intel.mkdir(parents=True)
+    (intel / "intelligence_latest.json").write_text("{}", encoding="utf-8")
+    return root
+
+
+def test_release_raid_returns_active_and_recent_closed():
+    root = _make_root_with_raid_db()
+    try:
+        client = _get_client(root)
+        resp = client.get("/api/data/release-raid?release=November+2026")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert "raid" in body and "crs" in body
+        raid_keys = {r["issue_key"] for r in body["raid"]}
+        assert "BIOS-200" in raid_keys       # active
+        assert "BIOS-201" in raid_keys       # closed within 30 days
+        assert "BIOS-203" not in raid_keys   # too old (60 days)
+        bios200 = next(r for r in body["raid"] if r["issue_key"] == "BIOS-200")
+        assert bios200["pov_text"] == "Training scope gap creates delivery risk for Q4."
+        assert len(body["crs"]) == 1
+        assert body["crs"][0]["issue_key"] == "BIOS-202"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

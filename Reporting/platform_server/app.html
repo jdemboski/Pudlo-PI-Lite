@@ -200,7 +200,7 @@ a { color: var(--accent); }
 /* ── KPI tiles ────────────────────────────────────────────────────────────── */
 .kpi-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px 18px 14px; }
 .kpi-label { font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); margin-bottom: 8px; }
-.kpi-value { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+.kpi-value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
 .kpi-sub   { font-size: 11px; color: var(--text-m); margin-top: 5px; }
 .kpi-red   { color: var(--red); }
 .kpi-amber { color: var(--amber); }
@@ -349,11 +349,11 @@ a { color: var(--accent); }
 /* Program KPI tiles */
 .rel-kpi-row { display:flex; gap:1px; background:var(--border); border:1px solid var(--border);
   border-radius:var(--r); overflow:hidden; margin-bottom:14px; }
-.rel-kpi-tile { flex:1; background:var(--surface-2); padding:12px 10px; text-align:center; }
-.rel-kpi-val { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums;
-  line-height:1; color:var(--text); }
+.rel-kpi-tile { flex:1; background:var(--surface-2); padding:10px 8px; text-align:center; min-width:0; }
+.rel-kpi-val { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums;
+  line-height:1; color:var(--text); white-space:nowrap; }
 .rel-kpi-lbl { font-size:8px; font-weight:700; text-transform:uppercase;
-  letter-spacing:.08em; color:var(--text-m); margin-top:4px; }
+  letter-spacing:.06em; color:var(--text-m); margin-top:4px; white-space:nowrap; }
 
 .rel-blurb { font-size: 11.5px; color: var(--text-2); line-height: 1.5; margin-bottom: 10px; font-style: italic; }
 .rel-arc { flex-shrink: 0; }
@@ -393,6 +393,136 @@ a { color: var(--accent); }
 }
 .rel-projection { font-size: 10px; color: var(--text-m); font-style: italic; }
 .rel-projection.miss { color: var(--amber); font-weight: 600; }
+/* ── Releases page v2 ─────────────────────────────────────────────────── */
+.rel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+@media (max-width: 1100px) { .rel-grid { grid-template-columns: 1fr; } }
+
+.rel-card-v2 { min-height: 240px; display: flex; flex-direction: column; }
+.rel-card-v2 .rel-verdict { display: flex; align-items: center; justify-content: space-between; }
+.rel-risk-chip { font-size: 10px; font-weight: 600; color: oklch(1 0 0 / 0.85); }
+
+.rel-value-bullets { list-style: none; padding: 0; margin: 8px 0 10px; }
+.rel-value-bullets li { font-size: 12px; color: var(--text-m); padding: 3px 0 3px 14px; line-height: 1.45; position: relative; }
+.rel-value-bullets li::before { content: "·"; position: absolute; left: 2px; color: var(--accent); font-weight: 800; }
+
+/* AI-provenance badge — used on cards and in detail tabs */
+.ai-badge {
+  display: inline-block; font-size: 9px; font-weight: 700;
+  background: oklch(from var(--accent) l c h / 0.12);
+  color: var(--accent); border-radius: 3px; padding: 1px 4px;
+  margin-left: 4px; vertical-align: middle; cursor: default;
+  font-family: "DM Mono", monospace;
+}
+
+/* Detail page layout */
+.rel-detail-wrap { padding: 4px 0 32px; max-width: 1100px; }
+.rel-detail-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.rel-back-btn {
+  font-size: 12px; font-weight: 600; color: var(--text-m);
+  background: none; border: 1px solid var(--border); border-radius: var(--r);
+  padding: 4px 10px; cursor: pointer; transition: color 120ms, border-color 120ms;
+}
+.rel-back-btn:hover { color: var(--text); border-color: var(--text-m); }
+.rel-detail-name { font-size: 18px; font-weight: 700; color: var(--text); flex: 1; }
+.rel-full-report-link { font-size: 12px; color: var(--accent); text-decoration: none; margin-left: auto; }
+.rel-full-report-link:hover { text-decoration: underline; }
+
+/* Release Summary block */
+.rel-summary-block {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 16px; margin-bottom: 16px;
+}
+.rel-summary-title { font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); margin-bottom: 8px; }
+.rel-summary-bullets { list-style: none; padding: 0; margin: 0; }
+.rel-summary-bullets li { font-size: 13px; color: var(--text); padding: 4px 0 4px 18px; line-height: 1.5; position: relative; }
+.rel-summary-bullets li::before { content: "·"; position: absolute; left: 2px; color: var(--accent); font-weight: 800; font-size: 16px; line-height: 1.2; }
+
+/* Delivery Health compact row */
+.rel-health-row {
+  display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+}
+.rel-health-kpi {
+  flex: 1; min-width: 100px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r);
+  padding: 10px 14px; display: flex; flex-direction: column; gap: 3px;
+}
+.rel-health-val { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+.rel-health-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); }
+.rel-health-val.is-red { color: var(--red); }
+.rel-health-val.is-green { color: var(--green); }
+.rel-health-val.is-amber { color: var(--amber); }
+
+/* Detail tab panels */
+.rel-tab-panel { padding-top: 16px; }
+.rel-loading { font-size: 13px; color: var(--text-m); padding: 24px 0; }
+.defect-phase-badge {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 6px; border-radius: 4px; letter-spacing: 0.04em;
+    font-family: "DM Mono", monospace;
+}
+.phase-prod    { background: oklch(0.25 0.08 22 / 0.15); color: oklch(0.55 0.18 22); }
+.phase-uat     { background: oklch(0.25 0.08 280 / 0.15); color: oklch(0.52 0.16 280); }
+.phase-sit     { background: oklch(0.25 0.08 222 / 0.15); color: oklch(0.52 0.16 222); }
+.phase-unknown { background: oklch(0.5 0 0 / 0.1); color: oklch(0.5 0 0); }
+.defect-badge {
+    display: inline-block; font-size: 10px; padding: 1px 5px;
+    border-radius: 3px; margin-left: 4px; font-weight: 600;
+}
+.badge-carryover { background: oklch(0.68 0.12 68 / 0.15); color: oklch(0.55 0.15 68); }
+.badge-new       { background: oklch(0.45 0.18 22 / 0.15); color: oklch(0.52 0.20 22); }
+.defect-chart-wrap { height: 140px; margin-bottom: 16px; }
+
+/* Features tab */
+.rel-features-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+@media (max-width: 700px) { .rel-features-grid { grid-template-columns: 1fr; } }
+.rel-features-visual-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 14px 16px;
+}
+.rel-features-visual-title { font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--text-m); margin-bottom: 10px; }
+.rel-feature-row {
+  display: grid; grid-template-columns: 90px 1fr 80px 80px 70px;
+  gap: 8px; align-items: center; padding: 6px 0;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.rel-feature-row:last-child { border-bottom: none; }
+.rel-feature-key a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.rel-feature-key a:hover { text-decoration: underline; }
+.rel-product-label { font-size: 11px; color: var(--text-m); }
+
+/* RAID/CR items */
+.rel-raid-item {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 12px 14px; margin-bottom: 8px;
+}
+.rel-raid-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+.rel-raid-key a { font-size: 12px; font-weight: 700; color: var(--accent); text-decoration: none; }
+.rel-raid-key a:hover { text-decoration: underline; }
+.rel-raid-type { font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .06em; background: var(--surface-2); color: var(--text-m);
+  border-radius: 3px; padding: 1px 5px; }
+.rel-raid-pov { font-size: 12px; color: var(--text-m); margin-top: 4px; font-style: italic; }
+.rel-raid-summary { font-size: 13px; color: var(--text); }
+
+/* Milestones */
+.rel-milestone-strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.rel-milestone-chip { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 3px 8px; }
+.rel-milestone-chip.mc-complete { background: oklch(from var(--green) l c h / 0.12); color: var(--green); }
+.rel-milestone-chip.mc-at-risk  { background: oklch(from var(--red) l c h / 0.12);   color: var(--red); }
+.rel-milestone-chip.mc-in-progress { background: oklch(from var(--accent) l c h / 0.12); color: var(--accent); }
+.rel-milestone-chip.mc-not-started { background: var(--surface-2); color: var(--text-m); }
+.rel-milestone-row {
+  display: grid; grid-template-columns: 140px 1fr 100px 90px 90px 70px;
+  gap: 8px; align-items: start; padding: 8px 0;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.rel-milestone-row:last-child { border-bottom: none; }
+.rel-milestone-row.is-overdue { border-left: 3px solid var(--red); padding-left: 8px; }
+.rel-milestone-flag { font-size: 10px; font-weight: 700; background: oklch(from var(--amber) l c h / 0.15);
+  color: var(--amber); border-radius: 3px; padding: 1px 5px; }
 /* ── Release detail panel ─────────────────────────────────────────────── */
 .rd-header {
   display:flex; align-items:center; gap:12px; padding:16px 20px 14px;
@@ -429,8 +559,8 @@ a { color: var(--accent); }
 .rd-action-situation { margin-bottom:4px; }
 .rd-action-ask { color:var(--accent); font-weight:500; }
 /* Zone 3: delivery health */
-.rd-health-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:1px; background:var(--border); margin-bottom:14px; }
-.rd-health-stat { background:var(--surface); padding:12px 14px; }
+.rd-health-grid { display:flex; gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--r-sm); overflow:hidden; margin-bottom:14px; }
+.rd-health-stat { background:var(--surface); padding:12px 14px; min-width:120px; }
 .rd-health-stat-val { font-size:1.5rem; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text); }
 .rd-health-stat-lbl { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); margin-top:3px; }
 .rd-miss-warning { font-size:12px; font-weight:600; color:var(--amber); padding:8px 10px; background:var(--amber-bg); border-radius:var(--r-sm); border:1px solid var(--amber-border); }
@@ -823,11 +953,14 @@ a { color: var(--accent); }
 .ktk-arrow { color: var(--text-m); font-size: 13px; flex-shrink: 0; align-self: center; }
 
 /* ── Intelligence Zone 1 ─────────────────────────────────── */
-.exec-brief-block { background:var(--surface); border:1px solid var(--border); border-radius:var(--pi-r-md,10px); padding:var(--sp-5,20px); margin-bottom:18px; }
-.exec-brief-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
-.exec-brief-text { font-size:14px; line-height:1.7; color:var(--text); }
-.copy-brief-btn { font-size:11px; padding:3px 10px; border:1px solid var(--border); border-radius:var(--r-sm,6px); background:var(--surface); cursor:pointer; color:var(--text-m); font-weight:600; transition:background var(--pi-duration-fast,120ms); }
-.copy-brief-btn:hover { background:var(--accent-dim); color:var(--accent); }
+.exec-brief-block { background:var(--accent-dim); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:var(--pi-r-md,10px); margin-bottom:18px; overflow:hidden; }
+.exec-brief-header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px 8px; border-bottom:1px solid var(--border); }
+.exec-brief-text { font-size:14px; line-height:1.75; color:var(--text); padding:14px 16px; }
+.exec-brief-para { margin:0 0 10px; }
+.exec-brief-para:last-child { margin-bottom:0; }
+.exec-brief-para-lead { font-weight:500; color:var(--text); }
+.copy-brief-btn { font-size:11px; padding:3px 10px; border:1px solid var(--accent); border-radius:var(--r-sm,6px); background:transparent; cursor:pointer; color:var(--accent); font-weight:600; transition:background var(--pi-duration-fast,120ms); }
+.copy-brief-btn:hover { background:var(--accent); color:#fff; }
 .ktk-expand-link { font-size:12px; color:var(--accent); cursor:pointer; padding:8px 16px; display:block; }
 .ktk-expand-link:hover { text-decoration:underline; }
 .kpi-delta-chip { font-size:10px; font-weight:700; margin-left:4px; vertical-align:middle; }
@@ -837,33 +970,30 @@ a { color: var(--accent); }
 .intel-zone-divider { display:flex; align-items:center; gap:12px; margin:24px 0 16px; }
 .intel-zone-divider::before,.intel-zone-divider::after { content:''; flex:1; height:1px; background:var(--border); }
 .intel-zone-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-m); white-space:nowrap; }
-.release-status-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; margin-bottom:20px; }
+.release-status-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-bottom:20px; }
 .release-status-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--pi-r-md,10px); padding:12px 14px; }
 .release-status-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
 .release-status-name { font-size:12px; font-weight:700; color:var(--text); }
 .release-status-summary { font-size:12px; color:var(--text-m); line-height:1.5; }
 .feat-outcome { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
+.feat-domain-list { display:flex; flex-direction:column; gap:10px; }
+.feat-domain-row { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:var(--pi-r-md,10px); padding:12px 14px; }
+.feat-domain-header { display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+.feat-domain-label { font-size:12px; font-weight:700; color:var(--text); }
+.feat-domain-count { font-size:10px; font-weight:700; padding:1px 6px; border-radius:var(--r-sm,6px); background:var(--accent-dim); color:var(--accent); }
+.feat-domain-release { font-size:10px; color:var(--text-m); margin-left:auto; }
+.feat-domain-status { font-size:11px; color:var(--text-m); margin-top:4px; }
+.feat-domain-progress-wrap { display:flex; align-items:center; gap:8px; margin-top:4px; }
+.feat-domain-progress { flex:1; height:6px; background:var(--border); border-radius:3px; position:relative; overflow:hidden; }
+.feat-domain-bar { position:absolute; top:0; height:100%; border-radius:3px; }
+.feat-domain-bar-uat { left:0; background:var(--green,oklch(0.65 0.15 142)); }
+.feat-domain-bar-sit { background:var(--amber,oklch(0.7 0.15 68)); }
+.feat-domain-bar-label { font-size:10px; color:var(--text-m); white-space:nowrap; }
+.crit-gate-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--red); margin-bottom:4px; }
+.crit-blocked-work { font-size:11px; color:var(--amber); margin-top:5px; font-style:italic; }
 .feat-blocker-warning { font-size:11px; color:var(--amber); background:var(--amber-bg); padding:4px 8px; border-radius:var(--r-sm,6px); margin:4px 0; }
 .crit-exposure { font-size:13px; color:var(--text); line-height:1.6; margin-bottom:4px; font-weight:500; }
 .crit-blocks-chip { font-size:11px; font-weight:700; margin-bottom:4px; }
-.finding-ktk-chip { font-size:10px; font-weight:700; padding:2px 6px; border-radius:var(--r-sm,6px); background:var(--accent-dim); color:var(--accent); cursor:pointer; white-space:nowrap; margin-right:6px; flex-shrink:0; }
-
-/* ── Finding preview rows (Overview tab) ──────────────────────────────────── */
-.finding-preview-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.finding-preview-row {
-  display: flex; align-items: center; gap: 10px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
-  padding: 9px 12px; cursor: pointer; transition: border-color 120ms, box-shadow 120ms;
-}
-.finding-preview-row:hover { border-color: var(--border-strong); box-shadow: 0 1px 6px oklch(0 0 0 / 0.06); }
-.finding-preview-stripe { width: 3px; align-self: stretch; border-radius: 2px; flex-shrink: 0; }
-.finding-preview-row.sev-CRITICAL .finding-preview-stripe { background: var(--red); }
-.finding-preview-row.sev-WARNING  .finding-preview-stripe { background: var(--amber); }
-.finding-preview-row.sev-INFO     .finding-preview-stripe { background: var(--grey); }
-.finding-preview-body { flex: 1; min-width: 0; }
-.finding-preview-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finding-preview-metric { font-size: 11px; color: var(--text-m); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.finding-preview-arrow { color: var(--text-m); font-size: 13px; flex-shrink: 0; }
 .dq-deadline { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px; white-space: nowrap; align-self: flex-start; margin-top: 3px; flex-shrink: 0; }
 .key-chip { font-family: var(--mono); font-size: 11px; color: var(--accent); background: var(--accent-dim); padding: 0 5px; border-radius: 3px; white-space: nowrap; }
 
@@ -2308,6 +2438,7 @@ const state = {
   hrConfig: null, hrCycles: null, hrLatest: null, hrManifests: null, hrActiveManifest: null,
   raidHygieneSummary: null, raidHygieneFindings: null, raidHygieneTrends: null,
   raidHygienePackage: null, raidHygieneLoading: false, raidHygieneError: '',
+  defectTrend: null,
 };
 
 // ── Releases filter state ─────────────────────────────────────────────────────
@@ -2438,6 +2569,103 @@ function _renderKPISignals(intel) {
   }).join('') + '</div>';
 }
 
+function _renderDefectKPIBanner(pressure, defectTrend) {
+    // Sum open and critical_open across near-term releases from pressure data
+    const pressureMap = {};
+    (pressure || []).forEach(p => { pressureMap[p.ipp_release] = p; });
+    let totalOpen = 0, totalCrit = 0;
+    NEAR_TERM_RELEASES.forEach(rel => {
+        const p = pressureMap[rel] || {};
+        totalOpen += p.bugs_open || 0;
+        totalCrit += p.bugs_critical_open || 0;
+    });
+    if (totalOpen === 0) return '';  // No defects — no banner
+
+    const trend = (defectTrend && defectTrend.trend_direction) || 'stable';
+    const arrow = trend === 'improving' ? '↓' : trend === 'worsening' ? '↑' : '→';
+    const arrowColor = trend === 'improving'
+        ? 'oklch(0.55 0.15 142)'
+        : trend === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+    const critHtml = totalCrit > 0
+        ? ` <span style="color:oklch(0.52 0.20 22);font-weight:700">${totalCrit} critical</span>` : '';
+
+    return `<div style="display:flex;align-items:center;gap:12px;padding:8px 14px;
+        margin-bottom:16px;border-radius:8px;
+        background:oklch(0.97 0.01 222);border:1px solid oklch(0.9 0.02 222)">
+        <span style="font-size:14px">🐛</span>
+        <span style="font-size:13px;font-weight:600;color:oklch(0.25 0 0)">
+            ${totalOpen} open defects (near-term)${critHtml}
+        </span>
+        <span style="font-size:12px;color:${arrowColor};font-weight:700;margin-left:auto">
+            ${arrow} ${trend}
+        </span>
+    </div>`;
+}
+
+function _renderDefectTrendPanel(defectTrend) {
+    if (!defectTrend || !defectTrend.aggregate_weeks || !defectTrend.aggregate_weeks.length) {
+        return `<div class="kpi-tile" style="padding:16px">
+            <div class="kpi-label">Defect Trend</div>
+            <div style="color:oklch(0.65 0 0);font-size:12px;margin-top:8px">No data available</div>
+        </div>`;
+    }
+    const trend = defectTrend.trend_direction || 'stable';
+    const arrowColor = trend === 'improving' ? 'oklch(0.55 0.15 142)'
+        : trend === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+
+    const perReleaseHtml = (defectTrend.per_release || []).map(pr => {
+        const exitText = pr.criticals_total > 0
+            ? `${pr.criticals_resolved} of ${pr.criticals_total} criticals resolved` : '';
+        const trendSymbol = pr.trend_direction === 'improving' ? '↓'
+            : pr.trend_direction === 'worsening' ? '↑' : '→';
+        const trendCol = pr.trend_direction === 'improving' ? 'oklch(0.55 0.15 142)'
+            : pr.trend_direction === 'worsening' ? 'oklch(0.52 0.20 22)' : 'oklch(0.6 0 0)';
+        const parts = [
+            `${pr.bugs_open} open`,
+            pr.bugs_critical_open ? `${pr.bugs_critical_open} critical` : null,
+        ].filter(Boolean).join(' · ');
+        const details = [
+            exitText,
+            pr.multi_release ? `${pr.multi_release} carryover` : null,
+            pr.late_breaking ? `${pr.late_breaking} late-breaking` : null,
+            pr.oldest_critical_age_days ? `Oldest critical: ${pr.oldest_critical_age_days}d` : null,
+        ].filter(Boolean).join(' · ');
+
+        if (pr.bugs_open === 0) {
+            return `<div style="padding:8px 0;border-top:1px solid oklch(0.92 0 0)">
+                <div style="font-size:12px;font-weight:600;color:oklch(0.35 0 0)">${esc(pr.release)}</div>
+                <div style="font-size:11px;color:oklch(0.55 0.15 142);margin-top:2px">✓ No open defects</div>
+            </div>`;
+        }
+        return `<details style="padding:8px 0;border-top:1px solid oklch(0.92 0 0)">
+            <summary style="cursor:pointer;list-style:none;display:flex;
+                justify-content:space-between;align-items:baseline">
+                <span style="font-size:12px;font-weight:600;color:oklch(0.25 0 0)">${esc(pr.release)}</span>
+                <span style="font-size:12px;color:${trendCol};font-weight:600">${trendSymbol} ${esc(parts)}</span>
+            </summary>
+            <div style="padding-top:4px;font-size:11px;color:oklch(0.5 0 0)">${esc(details)}</div>
+        </details>`;
+    }).join('');
+
+    return `<div class="kpi-tile" style="padding:16px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+            <div class="kpi-label">Defect Trend — Near-Term</div>
+            <span style="font-size:11px;color:${arrowColor};font-weight:700">
+                ${trend === 'improving' ? '↓' : trend === 'worsening' ? '↑' : '→'} ${esc(trend)}
+            </span>
+        </div>
+        <div class="defect-chart-wrap" style="height:120px;margin-bottom:12px">
+            <canvas id="di-defect-trend-chart"></canvas>
+        </div>
+        <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:8px">
+            <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
+            <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
+            <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+        </div>
+        ${perReleaseHtml}
+    </div>`;
+}
+
 function _renderExecBrief(intel) {
   if (!intel.executive_brief) return '';
   const brief = intel.executive_brief;
@@ -2451,7 +2679,11 @@ function _renderExecBrief(intel) {
       </div>
       <button class="copy-brief-btn" onclick="copyBrief(this,${JSON.stringify(brief)})">Copy</button>
     </div>
-    <div class="exec-brief-text">${esc(brief)}</div>
+    <div class="exec-brief-text">${
+      brief.split('\n\n').map((para, i) =>
+        `<p class="exec-brief-para${i === 0 ? ' exec-brief-para-lead' : ''}">${esc(para.trim())}</p>`
+      ).join('')
+    }</div>
   </div>`;
 }
 
@@ -2521,28 +2753,56 @@ function _renderReleaseStatus(intel) {
 }
 
 function _renderFeatureHighlights(intel) {
-  // Feature highlights: prefer top-level intel.feature_highlights (new), fallback to delivery_insights
+  // Domain roll-up cards: prefer new schema (domain/count/business_outcome),
+  // fall back to old individual-item schema for backward compat.
   const highlights = intel.feature_highlights
     || (intel.delivery_insights && intel.delivery_insights.feature_highlights)
     || [];
   if (!highlights.length) return '';
+  // Detect new domain-rollup schema vs old per-ticket schema
+  const isDomainRollup = highlights.length > 0 && 'domain' in highlights[0];
+  if (isDomainRollup) {
+    let html = `<div class="delivery-sub-label">Near the finish line</div>
+      <div class="feat-domain-list">`;
+    highlights.forEach(f => {
+      const total = f.count || 1;
+      const uat = f.uat_count || 0;
+      const sit = f.sit_count || 0;
+      const uatPct = Math.round((uat / total) * 100);
+      const sitPct = Math.round((sit / total) * 100);
+      html += `<div class="feat-domain-row">
+        <div class="feat-domain-header">
+          <span class="feat-domain-label">${esc(f.domain || '')}</span>
+          ${f.count ? `<span class="feat-domain-count">${f.count}</span>` : ''}
+          ${f.release ? `<span class="feat-domain-release">${esc(f.release)}</span>` : ''}
+        </div>
+        <div class="feat-outcome" style="margin-bottom:8px">${esc(f.business_outcome || '')}</div>
+        <div class="feat-domain-progress-wrap">
+          <div class="feat-domain-progress">
+            <div class="feat-domain-bar feat-domain-bar-uat" style="width:${uatPct}%"></div>
+            <div class="feat-domain-bar feat-domain-bar-sit" style="left:${uatPct}%;width:${sitPct}%"></div>
+          </div>
+          <span class="feat-domain-bar-label">${esc(f.status_note || (uat + ' of ' + total + ' in UAT'))}</span>
+        </div>
+      </div>`;
+    });
+    html += '</div>';
+    return html;
+  }
+  // Fallback: old per-ticket layout
   let html = `<div class="delivery-sub-label">Near the finish line</div>
     <div class="feat-highlight-list">`;
   highlights.forEach(f => {
     const isUat = (f.status || '').toLowerCase().includes('uat');
     const chipClass = isUat ? 'feat-status-uat' : 'feat-status-sit';
-    const blockerHtml = f.blocker_warning
-      ? `<div class="feat-blocker-warning">⚠ ${esc(f.blocker_warning)}</div>` : '';
     const outcomeText = f.business_outcome || f.context || '';
     html += `<div class="feat-highlight-row">
       <span class="feat-highlight-stripe"></span>
       <div class="feat-highlight-body">
         ${outcomeText ? `<div class="feat-outcome">${esc(outcomeText)}</div>` : ''}
-        ${blockerHtml}
         <div class="feat-highlight-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <span class="key-chip">${esc(f.key || '')}</span>
           <span>${esc(f.release || '')}</span>
-          ${f.assignee ? `<span>· ${esc(f.assignee)}</span>` : ''}
         </div>
       </div>
       <span class="feat-status-chip ${chipClass}">${esc(f.status || '')}</span>
@@ -2557,24 +2817,25 @@ function _renderCriticalItems(intel) {
     || (intel.delivery_insights && intel.delivery_insights.critical_item_context)
     || [];
   if (!critItems.length) return '';
-  let html = `<div class="delivery-sub-label" style="margin-top:12px">Critical items — delivery impact</div>
+  let html = `<div class="delivery-sub-label">Critical items — delivery risk</div>
     <div class="critical-context-list">`;
   critItems.forEach(c => {
     const bc = c.blocks_count || 0;
+    const gateText = c.gate_at_risk || '';
+    const consequenceText = c.consequence || c.risk_statement || c.business_exposure || c.impact || '';
+    const blockedWork = c.blocked_work || '';
     const blocksHtml = bc > 0
-      ? `<div class="crit-blocks-chip" style="color:${bc > 2 ? 'var(--red)' : 'var(--amber)'}">Blocking ${bc} item${bc > 1 ? 's' : ''} downstream ↓</div>`
+      ? `<div class="crit-blocked-work">${blockedWork ? `Holding: ${esc(blockedWork)}` : `Blocking ${bc} item${bc > 1 ? 's' : ''} downstream`}</div>`
       : '';
-    const exposureText = c.business_exposure || c.impact || '';
-    const releaseText = c.release || c.ipp_release || '';
     html += `<div class="critical-impact-row">
       <span class="critical-impact-stripe"></span>
       <div class="critical-impact-body">
-        ${exposureText ? `<div class="crit-exposure">${esc(exposureText)}</div>` : ''}
+        ${gateText ? `<div class="crit-gate-label">Gate: ${esc(gateText)}</div>` : ''}
+        ${consequenceText ? `<div class="crit-exposure">${esc(consequenceText)}</div>` : ''}
         ${blocksHtml}
-        <div class="feat-highlight-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
           <span class="key-chip">${esc(c.key || '')}</span>
-          ${c.type ? `<span>${esc(c.type)}</span>` : ''}
-          ${releaseText ? `<span>· ${esc(releaseText)}</span>` : ''}
+          ${c.type ? `<span style="font-size:10px;color:var(--text-m)">${esc(c.type)}</span>` : ''}
         </div>
       </div>
     </div>`;
@@ -2602,20 +2863,20 @@ async function loadIntelligence() {
 
   if (!state.intel) {
     try {
-      const [intel, qual, pressure, status, funnel, ownerRisk] = await Promise.all([
+      const [intel, qual, pressure, status, funnel, defectTrend] = await Promise.all([
         get('/api/intelligence'),
         get('/api/data/releases'),
         get('/api/data/pressure'),
         get('/api/status'),
         get('/api/data/funnel?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
-        get('/api/data/owner-risk?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
+        get('/api/data/defect-trend-summary?releases=' + encodeURIComponent(NEAR_TERM_RELEASES.join(','))),
       ]);
       state.intel = intel;
       state.qual = qual;
       state.pressure = pressure;
       state.status = status;
       state.funnel = funnel;
-      state.ownerRisk = ownerRisk;
+      state.defectTrend = defectTrend;
       if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
       applyStatusBadges(status);
     } catch(e) {
@@ -2630,10 +2891,6 @@ async function loadIntelligence() {
   const s     = state.status || {};
   const kc    = intel.kpi_context || {};
 
-  const activeReleases = qual
-    .filter(r => r.ipp_completion_pct !== null || r.jira_done_pct !== null)
-    .sort((a,b) => (b.ipp_completion_pct||0) - (a.ipp_completion_pct||0));
-
   // Reveal tab bar + populate badges
   document.getElementById('intel-tab-bar').style.display = '';
   const fBadge = document.getElementById('intel-badge-findings');
@@ -2645,44 +2902,27 @@ async function loadIntelligence() {
   let ov = '';
 
   // Zone 1 — Executive Brief
+  ov += '<div class="section-label" style="margin-bottom:10px;padding-bottom:0;border:none">Executive Brief</div>';
   ov += _renderExecBrief(intel);
   ov += _renderKTK(intel);
   ov += _renderKPISignals(intel);
+  ov += _renderDefectKPIBanner(state.pressure, state.defectTrend);
 
   // Zone 2 — PMO Detail
   ov += _renderZoneDivider();
   ov += _renderReleaseStatus(intel);
 
-  // Delivery Insights: outcome-led feature highlights and critical items
+  // Delivery Insights: side-by-side domain roll-ups (Near finish) + critical risk items
   ov += '<div class="delivery-insights">';
   ov += '<div class="delivery-insights-hdr">';
   ov += '<div class="section-label" style="margin:0;padding:0;border:none">Delivery Insights</div>';
   ov += '<div class="ai-badge" style="margin:0"><span class="ai-badge-dot"></span>Generated by Claude</div>';
   ov += '</div>';
-  ov += _renderFeatureHighlights(intel);
-  ov += _renderCriticalItems(intel);
-  ov += '</div>';
-
-  // Delivery Overview — compact 2-column: pipeline funnel + test-load concentration
-  // sharing the row instead of one chart eating the full width.
-  ov += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-    <div class="section-label" style="margin-bottom:0;padding-bottom:0;border:none">Delivery Overview</div>
-    <button class="btn btn-secondary" id="delivery-toggle-btn" style="font-size:10px;padding:3px 10px;margin-left:auto" onclick="intelChartToggle('completion')">Completion % view</button>
-  </div>
-  <div id="delivery-grid" class="grid-2" style="margin-bottom:20px;align-items:start">
-    <div class="card" style="margin:0">
-      <div class="card-hdr"><span class="card-title">Pipeline Funnel</span></div>
-      <div id="funnel-wrap" class="funnel-wrap"></div>
-    </div>
-    <div class="card" style="margin:0">
-      <div class="card-hdr"><span class="card-title">Test Load Concentration</span><span class="card-meta">SIT + UAT, near-term</span></div>
-      <div class="card-body" id="owner-risk-wrap" style="padding:6px 16px"></div>
-    </div>
-  </div>
-  <div id="chart-completion-wrap" class="card" style="display:none;margin-bottom:20px">
-    <div class="card-hdr"><span class="card-title">Release Completion — IPP vs Delivery</span></div>
-    <div class="card-body"><div class="chart-wrap" style="height:240px"><canvas id="chart-completion"></canvas></div></div>
+  ov += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start">
+    <div>${_renderFeatureHighlights(intel)}</div>
+    <div>${_renderCriticalItems(intel)}</div>
   </div>`;
+  ov += '</div>';
 
   // Data integrity note (collapsible toggle)
   if (intel.data_integrity_note) {
@@ -2690,25 +2930,6 @@ async function loadIntelligence() {
       <summary style="cursor:pointer;font-weight:600">⚠ Data reliability note — click to expand</summary>
       <div style="margin-top:8px">${esc(intel.data_integrity_note)}</div>
     </details>`;
-  }
-
-  // Top findings — distinct from Key Things to Know above: these are named,
-  // severity-scored, sourced items with their own evidence trail, not a
-  // synthesized summary. Compact preview rows here; click jumps to the
-  // Findings tab with that card already expanded.
-  if (intel.key_findings?.length) {
-    ov += `<div class="findings-preview-hdr">
-      <div>
-        <div class="section-label" style="margin-bottom:2px;padding-bottom:0;border:none">Named Findings</div>
-        <div class="findings-preview-sub">Individually sourced, with an evidence trail — not a summary</div>
-      </div>
-      <button class="btn btn-secondary" style="font-size:11px;padding:4px 11px;margin-left:auto" onclick="intelTab('findings')">
-        All ${intel.key_findings.length} findings →
-      </button>
-    </div>
-    <div class="finding-preview-list">`;
-    intel.key_findings.slice(0,4).forEach((f,i) => { ov += renderFindingPreviewRow(f, i); });
-    ov += `</div>`;
   }
 
   overviewPanel.innerHTML = ov;
@@ -2746,54 +2967,9 @@ async function loadIntelligence() {
     ah += `</div></div>`;
   }
   document.getElementById('itab-actions').innerHTML = ah;
-
-  // Build charts
-  buildPipelineFunnel();
-  buildCompletionChart(activeReleases);
-  buildOwnerRiskChart();
-}
-
-function buildOwnerRiskChart() {
-  const container = document.getElementById('owner-risk-wrap');
-  if (!container) return;
-  const data = (state.ownerRisk || []).slice(0, 6);
-  if (!data.length) {
-    container.innerHTML = '<div class="empty" style="padding:20px 0"><div class="empty-text">No concentration data available.</div></div>';
-    return;
-  }
-  const max = Math.max(...data.map(d => d.n));
-  container.innerHTML = data.map(d => {
-    const pct = max ? (d.n / max * 100) : 0;
-    const isHot = d.n >= 20;
-    const initials = (d.assignee || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-    return `<div class="owner-row" style="padding:7px 0">
-      <div class="owner-avatar" style="${isHot ? 'background:var(--red-bg);color:var(--red)' : ''}">${esc(initials)}</div>
-      <div class="owner-name">${esc(d.assignee)}</div>
-      <div class="conc-bar-wrap"><div class="conc-bar" style="width:${pct}%;background:${isHot ? 'var(--red)' : 'var(--accent)'}"></div></div>
-      <div class="owner-count" style="font-size:16px">${d.n}</div>
-    </div>`;
-  }).join('');
 }
 
 // ── Intelligence helpers ───────────────────────────────────────────────────────
-function renderFindingPreviewRow(f, idx) {
-  const sev = f.severity || 'INFO';
-  const ktk = (state.intel && state.intel.key_things_to_know) || [];
-  const hasKtk = ktk.some(k => k.related_finding === f.id);
-  const ktkChip = hasKtk
-    ? `<span class="finding-ktk-chip" onclick="scrollToKTK('${esc(f.id)}', event)">◈ Pattern</span>`
-    : '';
-  return `<div class="finding-preview-row sev-${esc(sev)}" onclick="jumpToFinding(${idx})">
-    <span class="finding-preview-stripe"></span>
-    <div class="finding-preview-body">
-      <div class="finding-preview-title">${esc(f.title || '')}</div>
-      <div class="finding-preview-metric">${escKeys(f.metric || '')}</div>
-    </div>
-    ${ktkChip}
-    <span class="finding-preview-arrow">→</span>
-  </div>`;
-}
-
 function jumpToFinding(idx) {
   intelTab('findings');
   setTimeout(() => {
@@ -2899,24 +3075,6 @@ function intelTab(tab) {
   });
 }
 
-function intelChartToggle(view) {
-  const grid = document.getElementById('delivery-grid');
-  const cw   = document.getElementById('chart-completion-wrap');
-  const btn  = document.getElementById('delivery-toggle-btn');
-  const showCompletion = view === 'completion';
-  if (grid) grid.style.display = showCompletion ? 'none' : '';
-  if (cw)   cw.style.display   = showCompletion ? '' : 'none';
-  if (btn) {
-    btn.textContent = showCompletion ? '← Back to funnel view' : 'Completion % view';
-    btn.setAttribute('onclick', `intelChartToggle('${showCompletion ? 'funnel' : 'completion'}')`);
-  }
-  if (showCompletion && state.qual) {
-    const ar = state.qual.filter(r=>r.ipp_completion_pct!==null||r.jira_done_pct!==null)
-      .sort((a,b)=>(b.ipp_completion_pct||0)-(a.ipp_completion_pct||0));
-    setTimeout(()=>buildCompletionChart(ar), 10);
-  }
-}
-
 const NEAR_TERM_RELEASES = ['November 2026', 'Q4 Nov 2026', 'Q3 Aug 2026', 'August 2026'];
 
 async function buildPipelineFunnel() {
@@ -2982,47 +3140,13 @@ async function buildPipelineFunnel() {
   }).join('');
 }
 
-function buildCompletionChart(releases) {
-  const canvas = document.getElementById('chart-completion');
-  if (!canvas || !releases.length) return;
-  const SIGNAL_COLORS = {
-    'aligned':'#4ade80','ipp_ahead':'#60a5fa','significant_gap':'#f97316',
-    'no_ipp_data':'#94a3b8','no_match':'#94a3b8',
-  };
-  const filtered = releases.filter(r=>r.ipp_completion_pct!==null).slice(0,10);
-  if (!filtered.length) return;
-  const colors = filtered.map(r=>SIGNAL_COLORS[r.signal]||'#94a3b8');
-  if (state.charts.completion) state.charts.completion.destroy();
-  state.charts.completion = new Chart(canvas, {
-    type:'bar',
-    data:{
-      labels:filtered.map(r=>r.ipp_release),
-      datasets:[
-        { label:'IPP Milestone %', data:filtered.map(r=>r.ipp_completion_pct??0), backgroundColor:colors.map(c=>c+'CC'), borderColor:colors, borderWidth:1, borderRadius:3 },
-        { label:'Delivery (JIRA) %', data:filtered.map(r=>r.jira_done_pct??0), backgroundColor:'oklch(0.52 0.205 222 / 0.35)', borderColor:'oklch(0.52 0.205 222)', borderWidth:1, borderRadius:3 },
-      ],
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false, indexAxis:'y',
-      plugins:{
-        legend:{position:'bottom',labels:{boxWidth:12,font:{family:'DM Sans',size:11}}},
-        tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.raw.toFixed(1)}%`,afterBody:(items)=>{const rel=filtered[items[0].dataIndex];return rel.delta_pct?[`Gap: ${rel.delta_pct.toFixed(1)}pp`,`Signal: ${rel.signal}`]:[];}}}
-      },
-      scales:{
-        x:{min:0,max:100,ticks:{callback:v=>v+'%',font:{family:'DM Sans',size:11}},grid:{color:'oklch(0.5 0 0 / 0.1)'}},
-        y:{ticks:{font:{family:'DM Sans',size:11}},grid:{display:false}},
-      },
-    },
-  });
-}
-
 // ── Releases view ─────────────────────────────────────────────────────────────
 async function loadReleases() {
   // Reset filter state so chips and state are in sync on re-entry
   _relFilterState = {releases: {'__all__': true}, signals: {'__all__': true}};
 
   if (!state.qual) {
-    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk, decisions] = await Promise.all([
+    const [qual, pressure, status, watch, blurbs, yesterday, narratives, escalations, ktk, decisions, relFunnel] = await Promise.all([
       get('/api/data/releases'),
       get('/api/data/pressure'),
       get('/api/status'),
@@ -3033,6 +3157,7 @@ async function loadReleases() {
       get('/api/data/escalations'),
       get('/api/data/ktk'),
       get('/api/data/decisions'),
+      get('/api/data/funnel'),
     ]);
     state.qual = qual;
     state.pressure = pressure;
@@ -3044,8 +3169,15 @@ async function loadReleases() {
     state.escalations = escalations || [];
     state.ktk = ktk || [];
     if (!state.decisions) state.decisions = decisions || [];
+    state.relFunnel = relFunnel || [];
     if (status.hrefs) Object.assign(state.hrefs, status.hrefs);
     applyStatusBadges(status);
+  }
+
+  // narratives are only fetched inside the !state.qual block above, but loadIntelligence()
+  // also sets state.qual without fetching narratives — fill the gap here.
+  if (!state.narratives) {
+    state.narratives = (await get('/api/data/release-narratives')) || {};
   }
 
   const pressureMap = {};
@@ -3468,12 +3600,24 @@ function _renderNotableChanges(items) {
 }
 
 function _applyRelFilterDim() {
-  const allAll = _relFilterState.releases['__all__'];
+  const allRels = _relFilterState.releases['__all__'];
+  const allSigs = _relFilterState.signals['__all__'];
+
+  // Signal → health mapping
+  const sigHealthMap = {at_risk: 'red', overdue: 'red', scope_change: 'amber'};
+  const activeSignals = allSigs ? null : Object.keys(_relFilterState.signals);
+  const allowedHealths = activeSignals
+    ? new Set(activeSignals.map(s => sigHealthMap[s]).filter(Boolean))
+    : null;
+
   document.querySelectorAll('.release-card[data-release]').forEach(function(card) {
-    const rel   = card.dataset.release;
-    const match = allAll || !!_relFilterState.releases[rel];
-    card.style.display = match ? '' : 'none';
+    const rel    = card.dataset.release;
+    const health = card.dataset.health;
+    const relMatch = allRels || !!_relFilterState.releases[rel];
+    const sigMatch = !allowedHealths || allowedHealths.has(health);
+    card.style.display = (relMatch && sigMatch) ? '' : 'none';
   });
+
   const filterAllRels = _relFilterState.releases['__all__'];
   document.querySelectorAll('.risk-row[data-releases]').forEach(row => {
     const rels  = (row.dataset.releases || '').split('|').filter(Boolean);
@@ -3787,109 +3931,131 @@ function _injectCardVisualizations(vizMap) {
   }
 }
 
-function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
-  opts = opts || {};
-  const isFuture = opts.isFuture || false;
-
-  const apiRel  = (state.releaseHrefs || []).find(x => x.release === r.ipp_release);
-  const sig     = r.signal || 'no_match';
-  const health  = apiRel?.health ||
-    (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
-  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
-  const nav     = (state.narratives || {})[r.ipp_release] || {};
-  const href    = hrefMap[r.ipp_release] || apiRel?.href || '';
-  const isNear  = apiRel?.near_term || false;
-
-  // Element 1: Verdict strip badges (consolidated)
-  const daysHtml = (() => {
-    if (isFuture) return '';
-    const relDate = _parsedReleaseDate(r.ipp_release);
-    if (!relDate) return '';
-    const days = Math.ceil((relDate - new Date()) / 86400000);
-    return (days >= 0 && days <= 120)
-      ? `<span class="rel-days-badge">${days}d</span>` : '';
-  })();
-  const nearBadge = isNear ? '<span class="near-term-badge" style="margin-left:4px">Near-term</span>' : '';
-  const delta = apiRel?.completion_delta_str || '';
-  const trendBadge = _trendBadge(delta);
-
-  // Element 2: AI headline (plain sentence, no quotes)
-  const headline = (nav.headline || '').trim();
-  const headlineEl = headline
-    ? `<div style="font-size:12px;color:var(--text-2);line-height:1.45;margin:6px 0 4px">${esc(headline)}</div>`
-    : '';
-
-  // Element 3: Key ask CTA (from best-matched escalation)
-  function _relMatch(text) {
-    const MONTH_ABBR = {january:'jan',february:'feb',march:'mar',april:'apr',may:'may',june:'jun',
-      july:'jul',august:'aug',september:'sep',october:'oct',november:'nov',december:'dec'};
-    const relLower = (r.ipp_release || '').toLowerCase();
-    let relAbbr = relLower;
-    for (const [full, abbr] of Object.entries(MONTH_ABBR)) relAbbr = relAbbr.replace(full, abbr);
-    const t = (text || '').toLowerCase().replace(/\*\*/g, '');
-    return t.includes(relAbbr) || (relAbbr !== relLower && t.includes(relLower));
+function _renderMiniFunnel(f) {
+  const total = f.total || 1;
+  const STAGES = [
+    {key:'backlog',    label:'Backlog'},
+    {key:'in_progress',label:'In Progress'},
+    {key:'sit',        label:'SIT'},
+    {key:'uat',        label:'UAT'},
+    {key:'done',       label:'Done'},
+  ];
+  let bottleneckKey = null, bottleneckShare = 0;
+  for (const s of ['in_progress','sit','uat']) {
+    const share = total ? (f[s]||0) / total : 0;
+    if (share > bottleneckShare) { bottleneckShare = share; bottleneckKey = s; }
   }
-  const bestEsc = (state.escalations || []).find(e =>
-    _relMatch(e.brief_situation) || _relMatch(e.summary) || _relMatch(e.brief_action_required)
-  );
-  const escAsk = bestEsc
-    ? (bestEsc.brief_action_required || '').replace(/\*\*/g, '')
-        .match(/(?:1\.|(?:\(1\)))\s*(.*?)(?:\.\s*Owner:|$)/s)?.[1]?.replace(/\s+/g, ' ').trim() || ''
+  const isBottleneck = bottleneckShare >= 0.35;
+
+  const segs = STAGES.map(s => {
+    const n = f[s.key] || 0;
+    const pct = total ? (n / total * 100).toFixed(1) : 0;
+    if (pct <= 0) return '';
+    const warn = isBottleneck && s.key === bottleneckKey;
+    return `<div class="funnel-seg fseg-${s.key}${warn?' fseg-bottleneck':''}" style="width:${pct}%" title="${s.label}: ${n}"></div>`;
+  }).join('');
+
+  const legend = STAGES.filter(s => (f[s.key]||0) > 0).map(s =>
+    `<span class="funnel-legend-item"><span class="funnel-dot fseg-${s.key}"></span>${s.label} <b>${f[s.key]||0}</b></span>`
+  ).join('');
+
+  const bnTag = isBottleneck
+    ? `<span style="font-size:10px;color:var(--amber);margin-left:8px">⚠ ${STAGES.find(s=>s.key===bottleneckKey).label} bottleneck</span>`
     : '';
-  const ctaEl = escAsk
-    ? `<div class="rel-cta"><span class="rel-cta-arrow">→</span>${esc(escAsk.slice(0, 160))}</div>`
-    : '';
 
-  // Element 4: Two-segment completion bar
-  const pct = Math.round(apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0);
-  const doneColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
-  const deltaNum = delta ? (delta.match(/([+-]?\d+)/) || [])[1] : null;
-  const deltaInt = deltaNum !== null ? parseInt(deltaNum) : null;
-  const deltaBarStr = deltaInt === null ? '→ flat'
-    : deltaInt > 0 ? `↑ +${deltaInt}pp` : deltaInt < 0 ? `↓ ${deltaInt}pp` : '→ flat';
-
-  // Projected completion
-  let projEl = '';
-  if (!isFuture && deltaInt !== null && deltaInt !== 0) {
-    const relDate = _parsedReleaseDate(r.ipp_release);
-    if (relDate) {
-      const weeksLeft = Math.max(0, Math.ceil((relDate - new Date()) / (7 * 86400000)));
-      const projected = Math.min(100, Math.round(pct + (deltaInt * weeksLeft)));
-      const isMiss = projected < 95;
-      projEl = `<div class="rel-projection${isMiss?' miss':''}">
-        at this pace: ~${projected}% by go-live${isMiss?' — may fall short':''}
-      </div>`;
-    }
-  }
-
-  const twoSegBar = `<div class="rel-two-seg-wrap">
-    <div class="rel-two-seg-track">
-      <div class="rel-two-seg-done" style="width:${pct}%;background:${doneColor}"></div>
-      <div class="rel-two-seg-remaining"></div>
-    </div>
-    <div class="rel-two-seg-meta">
-      <span>${pct}% complete · ${deltaBarStr}</span>
-    </div>
-    ${projEl}
+  return `<div style="margin:8px 0 2px">
+    <div class="funnel-bar">${segs}</div>
+    <div class="funnel-legend" style="margin-top:5px">${legend}${bnTag}</div>
   </div>`;
+}
 
-  const cardClass = `release-card health-${health}${isFuture ? ' pi-rel-future-card' : ''}`;
+function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
+  const name = r.ipp_release;
+  const apiRel = (state.releaseHrefs||[]).find(x => x.release === name) || {};
+  const narrative = state.narratives?.[name] || {};
+  const pressure = pressureMap?.[name] || {};
+  const watch = watchMap?.[name] || {};
+  const funnel = (state.relFunnel||[]).find(f => f.release === name) || {};
 
-  return `<div class="${cardClass}" onclick="openRelease('${esc(r.ipp_release)}','${esc(href)}')"
-    data-release="${esc(r.ipp_release)}" data-health="${health}">
-    <div class="rel-verdict">
-      <div class="rel-card-top">
-        <div class="rel-card-hdr">
-          <span class="rel-verdict-label">${healthLabel}</span>
-          ${daysHtml}${trendBadge}${nearBadge}
+  const sig = r.signal || 'no_match';
+  const health = apiRel.health ||
+    (sig==='significant_gap'?'red': (sig==='aligned'||sig==='ipp_ahead')?'green':'amber');
+  const healthLabel = {red:'At Risk',amber:'Caution',green:'On Track',grey:'No Data'}[health]||'Caution';
+
+  const raidN = pressure.raid_open || 0;
+  const crN   = pressure.cr_open   || 0;
+  const riskParts = [raidN && `${raidN} RAID`, crN && `${crN} CRs`].filter(Boolean);
+  const riskChip = riskParts.length
+    ? `<span class="rel-risk-chip">${riskParts.join(' · ')}</span>` : '';
+
+  // Defect chip — reads from pressure data already in state, no new fetch
+  const bugsOpen   = (pressure && pressure.bugs_open)          || 0;
+  const bugsCrit   = (pressure && pressure.bugs_critical_open) || 0;
+  let defectChip   = '';
+  if (bugsOpen > 0) {
+    const bugLabel   = bugsCrit > 0
+      ? `${bugsOpen} open · ${bugsCrit} critical`
+      : `${bugsOpen} open`;
+    const bugColor   = bugsCrit > 0
+      ? 'var(--pi-amber, oklch(0.68 0.15 68))'
+      : 'oklch(0.55 0.08 222)';
+    defectChip = `<span class="rel-risk-chip"
+      style="border-color:${bugColor};color:${bugColor}">🐛 ${bugLabel}</span>`;
+  }
+
+  const bullets = narrative.business_value_bullets || [];
+  const bulletsHtml = bullets.length
+    ? `<ul class="rel-value-bullets">${bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
+    : '';
+
+  const _punchline = narrative.headline || (narrative.release_summary_bullets || [])[0] || null;
+  const headlineHtml = _punchline
+    ? `<div style="font-size:12px;font-weight:500;color:var(--text-m);margin-bottom:4px;line-height:1.4;font-style:italic">${esc(_punchline)}</div>`
+    : '';
+
+  const bvHeader = bullets.length
+    ? `<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-m);margin:8px 0 4px">Expected Business Value</div>`
+    : '';
+
+  const funnelHtml = (funnel.total||0) > 0 ? _renderMiniFunnel(funnel) : '';
+
+  const pct   = r.ipp_completion_pct || 0;
+  const delta = watch.trend_pts || '';
+  const trendNum = parseInt(String(delta).replace(/[^0-9\-+]/g, '')) || 0;
+  const trendHtml = delta && delta !== '—'
+    ? `<span style="font-size:11px;font-weight:700;color:${trendNum > 0 ? 'var(--green)' : trendNum < 0 ? 'var(--red)' : 'var(--text-m)'};margin-left:8px">${trendNum > 0 ? '↑' : trendNum < 0 ? '↓' : '→'} ${String(delta).startsWith('+') || String(delta).startsWith('-') ? delta : (trendNum > 0 ? '+' : '') + delta}pp <span style="font-size:10px;font-weight:400;opacity:0.8">vs last run</span></span>`
+    : '';
+
+  const HEALTH_BG = {
+    red:   'background:oklch(0.520 0.200 22 / 0.9)',
+    amber: 'background:oklch(0.570 0.150 68 / 0.9)',
+    green: 'background:oklch(0.440 0.160 142 / 0.9)',
+    grey:  'background:oklch(0.510 0.018 222 / 0.6)',
+  };
+  const HEALTH_BAR = {red:'var(--red)',amber:'var(--amber)',green:'var(--green)',grey:'var(--border)'};
+  const bgStyle = HEALTH_BG[health] || HEALTH_BG.amber;
+  const barColor = HEALTH_BAR[health] || HEALTH_BAR.amber;
+
+  return `
+    <div class="release-card rel-card-v2" data-release="${esc(name)}" data-health="${health}" onclick="openRelease('${esc(name)}')">
+      <div class="rel-verdict" style="${bgStyle};padding:8px 16px 10px;margin:-16px -16px 12px;border-radius:8px 8px 0 0">
+        <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:oklch(1 0 0 / 0.85)">${healthLabel}</span>
+        ${riskChip}${defectChip}
+      </div>
+      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px">${esc(name)}</div>
+      ${headlineHtml}
+      ${bvHeader}
+      ${bulletsHtml}
+      ${funnelHtml}
+      <div style="margin-top:8px">
+        <div class="rel-two-seg-track" title="IPP plan completion: ${pct}%">
+          <div class="rel-two-seg-done" style="width:${pct}%;background:${barColor}"></div>
+        </div>
+        <div style="font-size:11px;color:var(--text-m);margin-top:4px;display:flex;justify-content:space-between;align-items:center">
+          <span><b style="color:var(--text)">${pct}%</b> <span style="opacity:0.7">IPP complete</span>${trendHtml}</span>
         </div>
       </div>
-    </div>
-    <div class="release-name">${esc(r.ipp_release)}</div>
-    ${headlineEl}
-    ${ctaEl}
-    ${twoSegBar}
-  </div>`;
+    </div>`;
 }
 
 function _reRenderReleases() {
@@ -3938,13 +4104,13 @@ function _buildReleaseSectionsHtml(activeRels, futureRels, pressureMap, watchMap
   let out = _renderCollapsibleSection(
     'active',
     'Active Releases <span class="pi-badge">' + activeRels.length + '</span>',
-    '<div class="release-grid">' + activeHtml + '</div>'
+    '<div class="rel-grid">' + activeHtml + '</div>'
   );
   if (futureRels.length) {
     out += _renderCollapsibleSection(
       'future',
       'Future Releases <span class="pi-badge">' + futureRels.length + '</span>',
-      '<div class="release-grid pi-rel-future">' + futureHtml + '</div>'
+      '<div class="rel-grid pi-rel-future">' + futureHtml + '</div>'
     );
   }
   return out;
@@ -4088,10 +4254,28 @@ function renderRelKPIs(releases) {
     <div class="rel-kpi-lbl">At Risk</div>
   </div>`;
 
+  // Aggregate pressure data across active releases
+  const pressureMap = {};
+  for (const p of (state.pressure || [])) pressureMap[p.ipp_release] = p;
+  const activeNames = new Set(_splitActiveFuture(releases).activeRels.map(r => r.ipp_release));
+  let featTotal = 0, featDone = 0, critBugs = 0, openRaid = 0, openCr = 0;
+  for (const [rel, p] of Object.entries(pressureMap)) {
+    if (!activeNames.has(rel)) continue;
+    featTotal += p.features_total || 0;
+    featDone  += p.features_done  || 0;
+    critBugs  += p.bugs_critical_open || 0;
+    openRaid  += p.raid_open  || 0;
+    openCr    += p.cr_open    || 0;
+  }
+  const featPct = featTotal ? Math.round(featDone / featTotal * 100) : '--';
+
   el.innerHTML =
-    tile(releases.length, 'Active Releases') +
+    tile(_splitActiveFuture(releases).activeRels.length, 'Active Releases') +
     atRiskTile +
-    tile(avgIpp + '%', 'Avg Completion', null, deltaStr);
+    tile(avgIpp + '%', 'Avg IPP Complete', null, deltaStr) +
+    tile(featDone + ' / ' + featTotal, 'Features Done', null, featTotal ? ` <span style="font-size:11px;color:var(--text-m)">(${featPct}%)</span>` : '') +
+    tile(critBugs, 'Critical Bugs', critBugs > 0 ? 'var(--red)' : null) +
+    tile(openRaid, 'Open RAID', openRaid > 5 ? 'var(--amber)' : null);
 }
 
 function toggleRelFilter(key) {
@@ -4903,7 +5087,7 @@ function renderSidebarReleases() {
     return true;
   });
   el.innerHTML = visible.map(r =>
-    `<button class="nav-sub-item" data-release-target="${esc(r.release)}" onclick="navToRelease(this)" title="${esc(r.release)}">
+    `<button class="nav-sub-item" data-release-target="${esc(r.release)}" onclick="navToRelease('${esc(r.release)}')" title="${esc(r.release)}">
       <span class="nav-sub-dot ${r.health||'grey'}"></span>
       <span class="nav-sub-name">${esc(r.release)}</span>
       <span class="nav-sub-pct">${r.completion_pct != null ? r.completion_pct.toFixed(0)+'%' : ''}</span>
@@ -4927,7 +5111,6 @@ function showReleaseList() {
   const tabBar = `
     <div class="tab-bar" id="rel-tab-bar">
       <button class="tab-btn${_relTab==='status'?' active':''}" onclick="switchRelTab('status')">Status</button>
-      <button class="tab-btn${_relTab==='risks'?' active':''}" onclick="switchRelTab('risks')">Risks &amp; Actions</button>
       <button class="tab-btn${_relTab==='timeline'?' active':''}" onclick="switchRelTab('timeline')">Timeline</button>
     </div>`;
 
@@ -4945,51 +5128,51 @@ function showReleaseList() {
       </button>
     </div>
     <div id="release-grid">
-      <div id="scope-active" class="release-grid">
+      <div id="scope-active" class="rel-grid">
         ${activeRels.map(r => _renderReleaseCard(r, pressureMap, watchMap, hrefMap, {isFuture:false})).join('')}
       </div>
-      <div id="scope-future" class="release-grid" style="display:none">
+      <div id="scope-future" class="rel-grid" style="display:none">
         ${futureRels.map(r => _renderReleaseCard(r, pressureMap, watchMap, hrefMap, {isFuture:true})).join('')}
       </div>
     </div>`;
 
-  // ── Risks & Actions tab ──────────────────────────────────────────────
-  const risksContent = `
-    <div id="pi-action-body" style="margin-bottom:20px">
-      <div style="color:var(--text-m);font-size:13px">Loading actions…</div>
-    </div>
-    <div style="margin-bottom:20px">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Notable Changes</div>
-      <div id="pi-notable-body"><div style="color:var(--text-m);font-size:13px">Loading…</div></div>
-    </div>
-    <div style="margin-bottom:20px">
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Since Yesterday</div>
-      ${_renderYesterday(state.yesterday || [])}
-    </div>
-    <div>
-      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.10em;color:var(--text-m);margin-bottom:8px">Program Risks</div>
-      ${_renderRiskStrip(state.escalations || [])}
-    </div>`;
-
   // ── Timeline tab ─────────────────────────────────────────────────────
   const timelineContent = _renderTimeline(filtered, state.escalations || []);
+  const funnelSection = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+    <div>
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Release Delivery Progress</span></div>
+        <div id="funnel-wrap" class="funnel-wrap"></div>
+      </div>
+    </div>
+    <div id="defect-trend-panel-wrap">
+      <!-- populated by _renderDefectTrendPanel after loadIntelligence completes -->
+    </div>
+  </div>`;
 
   container.innerHTML = tabBar + `
     <div class="tab-panel${_relTab==='status'?' active':''}" id="rel-tab-status">${statusContent}</div>
-    <div class="tab-panel${_relTab==='risks'?' active':''}" id="rel-tab-risks">${risksContent}</div>
-    <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${timelineContent}</div>`;
+    <div class="tab-panel${_relTab==='timeline'?' active':''}" id="rel-tab-timeline">${funnelSection}${timelineContent}</div>`;
 
   // Post-render wiring
   renderRelKPIs(filtered);
   const filterWrap = document.getElementById('pi-filter-bar-wrap');
   if (filterWrap) { filterWrap.innerHTML = _renderFilterBar(filtered); _initFilterBar(); }
-  _fetchRelIntelligence();
+  buildPipelineFunnel();
+
+  // Populate defect trend panel if defectTrend data is available
+  const trendPanelWrap = document.getElementById('defect-trend-panel-wrap');
+  if (trendPanelWrap) {
+      trendPanelWrap.innerHTML = _renderDefectTrendPanel(state.defectTrend);
+      _renderDefectChart('di-defect-trend-chart',
+          (state.defectTrend && state.defectTrend.aggregate_weeks) || []);
+  }
 }
 
 function switchRelTab(tab) {
   _relTab = tab;
   document.querySelectorAll('#rel-tab-bar .tab-btn').forEach((btn, i) => {
-    const tabs = ['status', 'risks', 'timeline'];
+    const tabs = ['status', 'timeline'];
     btn.classList.toggle('active', tabs[i] === tab);
   });
   document.querySelectorAll('#releases-content .tab-panel').forEach(panel => {
@@ -5004,82 +5187,628 @@ function switchRelScope(scope) {
   document.getElementById('scope-btn-future').classList.toggle('active', scope === 'future');
 }
 
-function showReleaseDetail(name, href) {
-  const container = document.getElementById('releases-content');
-  if (!container) return;
+function showReleaseDetail(name) {
+  const narrative = state.narratives?.[name] || {};
+  const apiRel    = (state.releaseHrefs||[]).find(x => x.release === name) || {};
+  const qual      = (state.qual||[]).find(q => q.ipp_release === name) || {};
+  const watch     = (state.watch||{})[name] || {};
+  const pressure  = {};
+  for (const p of (state.pressure||[])) if (p.ipp_release === name) Object.assign(pressure, p);
 
-  // Resolve health and metadata
-  const apiRel   = (state.releaseHrefs || []).find(x => x.release === name) || {};
-  const hlMap    = _relHealthMap();
-  const sig      = ((state.qual || []).find(r => r.ipp_release === name) || {}).signal || 'no_match';
-  const health   = hlMap[name] || apiRel.health ||
-    (sig === 'significant_gap' ? 'red' : (sig === 'aligned' || sig === 'ipp_ahead') ? 'green' : 'amber');
-  const healthLabel = health === 'red' ? 'At Risk' : health === 'green' ? 'On Track' : 'Caution';
-  const navData  = (state.narratives || {})[name] || {};
-  const headline = (navData.headline || '').trim();
-  const resolvedHref = href || apiRel.href || '';
+  const health      = apiRel.health || 'amber';
+  const healthLabel = {red:'At Risk',amber:'Caution',green:'On Track',grey:'No Data'}[health]||'Caution';
+  const HEALTH_BG   = {red:'var(--red)',amber:'var(--amber)',green:'var(--green)',grey:'var(--text-m)'};
+  const completionPct   = Math.round(qual.ipp_completion_pct || 0);
+  const jiraDonePct     = Math.round(qual.jira_done_pct || 0);
+  const overdueCount    = qual.ipp_at_risk || 0;
+  const trendPts        = String(watch.trend_pts || '—');
+  const trendColor      = trendPts.startsWith('+') ? 'is-green' : trendPts.startsWith('-') ? 'is-red' : '';
 
-  // Days to go-live
-  const relDate  = _parsedReleaseDate(name);
-  const daysLeft = relDate ? Math.ceil((relDate - new Date()) / 86400000) : null;
-  const daysEl   = daysLeft !== null && daysLeft >= 0
-    ? `<span class="rd-days">${daysLeft}d to go-live</span>` : '';
+  const summaryBullets  = narrative.release_summary_bullets || [];
+  const summaryHtml     = summaryBullets.length
+    ? `<ul class="rel-summary-bullets">${summaryBullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
+    : `<p style="font-size:13px;color:var(--text-m);margin:0">Summary not yet generated — run the synthesis pipeline.</p>`;
 
-  const showGoNoGo = daysLeft !== null && daysLeft >= 0 && daysLeft <= 30;
+  const href = apiRel.href;
 
-  // Open report link (only if href exists)
-  const openLinkEl = resolvedHref && resolvedHref !== 'null' && resolvedHref !== 'undefined'
-    ? `<a class="rd-open-link" href="${esc(resolvedHref)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open full report ↗</a>`
-    : '';
+  document.getElementById('releases-content').innerHTML = `
+    <div class="rel-detail-wrap">
+      <div class="rel-detail-header">
+        <button class="rel-back-btn" onclick="showReleaseList()">← Releases</button>
+        <span class="health-badge" style="background:${HEALTH_BG[health]};color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase">${healthLabel}</span>
+        <span class="rel-detail-name">${esc(name)}</span>
+        ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener" class="rel-full-report-link">Open full report ↗</a>` : ''}
+      </div>
 
-  container.innerHTML = `
-    <div class="rd-header">
-      <button class="rd-back" onclick="showReleaseList()">← Releases</button>
-      <span class="rd-name">${esc(name)}</span>
-      <span class="rd-health-badge ${health}">${healthLabel}</span>
-      ${daysEl}
-      ${openLinkEl}
-    </div>
-    ${headline ? `<div class="rd-headline">${esc(headline)}</div>` : ''}
-    <div class="rd-body">
-      <div class="rd-zone" id="rd-zone-actions">
-        <div class="rd-zone-hdr">Actions I Need to Take</div>
-        <div class="rd-zone-body" id="rd-actions-body">
-          <div style="color:var(--text-m);font-size:13px">Loading…</div>
+      <div class="rel-summary-block">
+        <div class="rel-summary-title">Key things to know</div>
+        ${summaryHtml}
+      </div>
+
+      <div class="rel-health-row">
+        <div class="rel-health-kpi">
+          <span class="rel-health-val">${completionPct}%</span>
+          <span class="rel-health-lbl">IPP Complete</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val">${jiraDonePct}%</span>
+          <span class="rel-health-lbl">JIRA Done</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val ${overdueCount > 0 ? 'is-red' : ''}">${overdueCount}</span>
+          <span class="rel-health-lbl">Overdue Milestones</span>
+        </div>
+        <div class="rel-health-kpi">
+          <span class="rel-health-val ${trendColor}">${trendPts}${trendPts !== '—' ? 'pp' : ''}</span>
+          <span class="rel-health-lbl">Completion Trend</span>
         </div>
       </div>
-      <div class="rd-zone" id="rd-zone-health">
-        <div class="rd-zone-hdr">Delivery Health</div>
-        <div class="rd-zone-body" id="rd-health-body">
-          <div class="skeleton" style="height:60px"></div>
-        </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="_relDetailTab('trends',this)">Delivery Artifact Trends</button>
+        <button class="tab-btn" onclick="_relDetailTab('features',this)">Release Features</button>
+        <button class="tab-btn" onclick="_relDetailTab('risks',this)">Risks &amp; CRs</button>
+        <button class="tab-btn" onclick="_relDetailTab('milestones',this)">Milestones</button>
+        <button class="tab-btn" onclick="_relDetailTab('defects',this)">Defects (<span id="rel-defects-count">…</span>)</button>
       </div>
-      <div class="rd-zone" id="rd-zone-escalations">
-        <div class="rd-zone-hdr">Open Escalations</div>
-        <div class="rd-zone-body" id="rd-esc-body">
-          <div class="skeleton" style="height:60px"></div>
-        </div>
+
+      <div id="rel-tab-trends" class="tab-panel active rel-tab-panel">
+        <div class="rel-loading">Loading trends…</div>
       </div>
-      <div class="rd-zone" id="rd-zone-issues">
-        <div class="rd-zone-hdr">Issues</div>
-        <div class="rd-zone-body" id="rd-issues-body">
-          <div class="skeleton" style="height:40px"></div>
-        </div>
+      <div id="rel-tab-features" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading features…</div>
       </div>
-      ${showGoNoGo ? '<div id="rd-zone-gng-placeholder"></div>' : ''}
+      <div id="rel-tab-risks" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading risks &amp; CRs…</div>
+      </div>
+      <div id="rel-tab-milestones" class="tab-panel rel-tab-panel">
+        <div class="rel-loading">Loading milestones…</div>
+      </div>
+      <div id="rel-tab-defects" class="tab-panel rel-tab-panel">
+          <div class="rel-loading">Loading…</div>
+      </div>
     </div>`;
 
-  // Async: fetch intelligence for this release (Zone 2)
-  _fetchDetailActions(name);
+  // Store release name for tab loaders
+  document.getElementById('releases-content').dataset.release = name;
 
-  // Render remaining zones from cached state (Tasks 6-8)
-  _renderDetailHealth(name);
-  _renderDetailEscalations(name);
-  _renderDetailIssues(name);
-  if (showGoNoGo) {
-    const ph = document.getElementById('rd-zone-gng-placeholder');
-    if (ph) ph.outerHTML = _renderDetailGoNoGo(name);
+  // Kick off tab content in parallel (Tasks 8–11 fill these)
+  _loadTrendsTab(name);
+  _loadFeaturesTab(name);
+  _loadRisksTab(name);
+  _loadMilestonesTab(name);
+  _loadDefectsTab(name);
+}
+
+function _relDetailTab(tabId, btn) {
+  document.querySelectorAll('.rel-detail-wrap .tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.rel-tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  const panel = document.getElementById('rel-tab-' + tabId);
+  if (panel) panel.classList.add('active');
+}
+
+function _loadTrendsTab(name) {
+  const panel = document.getElementById('rel-tab-trends');
+  if (!panel) return;
+
+  const funnel = (state.relFunnel||[]).find(f => f.release === name) || {};
+  const watch  = (state.watch||{})[name] || {};
+  const qual   = (state.qual||[]).find(q => q.ipp_release === name) || {};
+
+  const funnelHtml = (funnel.total||0) > 0
+    ? `<div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Feature Pipeline</div>
+        <div class="funnel-wrap" style="padding:0">${_renderFullFunnelRow(funnel, name)}</div>
+       </div>`
+    : '';
+
+  const ippPct    = Math.round(qual.ipp_completion_pct || 0);
+  const jiraPct   = Math.round(qual.jira_done_pct || 0);
+  const trendPts  = watch.trend_pts || null;
+  const trendHtml = trendPts
+    ? `<div class="rel-features-visual-card">
+        <div class="rel-features-visual-title">Completion Trend</div>
+        <div style="font-size:13px;color:var(--text-m);padding:8px 0">
+          IPP: <b style="color:var(--text)">${esc(String(ippPct))}%</b> &nbsp;·&nbsp;
+          JIRA Done: <b style="color:var(--text)">${esc(String(jiraPct))}%</b> &nbsp;·&nbsp;
+          Since last run: <b style="color:${trendPts.startsWith('+')?'var(--green)':'var(--red)'}">${esc(String(trendPts))}pp</b>
+        </div>
+       </div>`
+    : '';
+
+  panel.innerHTML = `
+    <div class="rel-features-grid">
+      ${funnelHtml}
+      ${trendHtml}
+    </div>
+    <p style="font-size:11px;color:var(--text-m);margin-top:8px">
+      Full trend charts available when release watch history snapshots are populated.
+    </p>`;
+}
+
+function _renderFullFunnelRow(f, releaseName) {
+  // Reuses the same rendering logic as buildPipelineFunnel but for a single release
+  const total = f.total || 1;
+  const STAGES = [
+    {key:'backlog',    label:'Backlog'},
+    {key:'in_progress',label:'In Progress'},
+    {key:'sit',        label:'SIT'},
+    {key:'uat',        label:'UAT'},
+    {key:'done',       label:'Done'},
+  ];
+  let bottleneckKey = null, bottleneckShare = 0;
+  for (const s of ['in_progress','sit','uat']) {
+    const share = f.total ? (f[s]||0) / f.total : 0;
+    if (share > bottleneckShare) { bottleneckShare = share; bottleneckKey = s; }
   }
+  const isBottleneck = bottleneckShare >= 0.35;
+  const segs = STAGES.map(s => {
+    const n = f[s.key]||0; if (!n) return '';
+    const pct = f.total ? (n/f.total*100) : 0;
+    const warn = isBottleneck && s.key === bottleneckKey;
+    return `<div class="funnel-seg fseg-${s.key}${warn?' fseg-bottleneck':''}" style="width:${pct}%" title="${esc(s.label)}: ${n}"></div>`;
+  }).join('');
+  const legend = STAGES.filter(s=>(f[s.key]||0)>0).map(s =>
+    `<span class="funnel-legend-item"><span class="funnel-dot fseg-${s.key}"></span>${esc(s.label)} <b>${f[s.key]||0}</b></span>`
+  ).join('');
+  const bnTag = isBottleneck
+    ? `<span class="funnel-bottleneck-tag">&#9888; ${esc(STAGES.find(s=>s.key===bottleneckKey).label)} holds ${Math.round(bottleneckShare*100)}% of this release</span>`
+    : '';
+  return `<div class="funnel-release">
+    <div class="funnel-name-row">${bnTag}</div>
+    <div class="funnel-bar">${segs}</div>
+    <div class="funnel-legend">${legend}</div>
+  </div>`;
+}
+async function _loadFeaturesTab(name) {
+  const panel = document.getElementById('rel-tab-features');
+  if (!panel) return;
+
+  // Ensure issueMeta is loaded for JIRA base URL
+  if (!state.issueMeta) {
+    try { state.issueMeta = await get('/api/data/issue-meta'); } catch(e) { state.issueMeta = {}; }
+  }
+  const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+
+  let features = [];
+  try { features = await get(`/api/data/release-features?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  if (!features.length) {
+    panel.innerHTML = `<p class="rel-loading">No features found for this release.</p>`;
+    return;
+  }
+
+  // Merge AI-assigned product categories
+  const fpm = state.narratives?.[name]?.feature_product_map || {};
+  const featuresWithProduct = features.map(f => ({
+    ...f,
+    product_label: f.product || fpm[f.issue_key] || null,
+    product_ai: !f.product && !!fpm[f.issue_key],
+  }));
+
+  // Build "by product" breakdown
+  const byProduct = {};
+  for (const f of featuresWithProduct) {
+    const cat = f.product_label || '(Uncategorized)';
+    const entry = byProduct[cat] || (byProduct[cat] = {total:0, done:0, uat:0, sit:0, in_progress:0, backlog:0, ai: f.product_ai && !f.product_line});
+    entry.total++;
+    const sc = f.stage || f.status_class || 'backlog';
+    if (entry[sc] !== undefined) entry[sc]++;
+  }
+
+  const productRows = Object.entries(byProduct)
+    .sort((a,b) => b[1].total - a[1].total)
+    .map(([cat, d]) => {
+      const aiTag = d.ai ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+      const stages = ['done','uat','sit','in_progress','backlog'].map(s =>
+        d[s] ? `<span style="font-size:11px;color:var(--text-m)">${{done:'Done',uat:'UAT',sit:'SIT',in_progress:'In Progress',backlog:'Backlog'}[s]}: <b style="color:var(--text)">${d[s]}</b></span>` : ''
+      ).filter(Boolean).join(' · ');
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:13px">
+        <b>${esc(cat)}</b>${aiTag} — ${d.total} features &nbsp; ${stages}
+      </div>`;
+    }).join('');
+
+  // Feature list
+  const featureList = featuresWithProduct.map(f => {
+    const statusColors = {done:'var(--green)',uat:'var(--green)',sit:'var(--accent)',in_progress:'var(--accent)',backlog:'var(--text-m)'};
+    const sc = f.stage || f.status_class || 'backlog';
+    const aiTag = f.product_ai
+      ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+    return `<div class="rel-feature-row">
+      <span class="rel-feature-key"><a href="${jiraBase}/${esc(f.issue_key)}" target="_blank" rel="noopener">${esc(f.issue_key)}</a></span>
+      <span style="font-size:12px;color:var(--text)">${esc(f.summary||'')}</span>
+      <span style="font-size:11px;color:${statusColors[sc]||'var(--text-m)'}">${esc(f.status||'')}</span>
+      <span class="rel-product-label">${f.product_label ? esc(f.product_label) : '<span style="color:var(--text-m);font-style:italic">—</span>'}${aiTag}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(f.priority||'')}</span>
+    </div>`;
+  }).join('');
+
+  const featureHeader = `<div class="rel-feature-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);border-bottom:2px solid var(--border)">
+    <span>Issue</span><span>Summary</span><span>Status</span><span>Product</span><span>Priority</span>
+  </div>`;
+
+  // KPI mini row
+  const kpiRow = `<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    ${[
+      ['Total', features.length, 'var(--text)'],
+      ['Done', featuresWithProduct.filter(f=>(f.stage||f.status_class)==='done').length, 'var(--green)'],
+      ['Late Stage', featuresWithProduct.filter(f=>['uat','sit'].includes(f.stage||f.status_class||'')).length, 'var(--accent)'],
+      ['In Flight', featuresWithProduct.filter(f=>['in_progress','backlog'].includes(f.stage||f.status_class||'backlog')).length, 'var(--text-m)'],
+    ].map(([lbl, n, col]) =>
+      `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:8px 14px;flex:1;min-width:80px;text-align:center">
+        <div style="font-size:18px;font-weight:800;color:${col};font-variant-numeric:tabular-nums">${n}</div>
+        <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);margin-top:3px">${lbl}</div>
+      </div>`
+    ).join('')}
+  </div>`;
+
+  // Unified Product × Stage heat map — intensity per cell, stage hues for visual scanning
+  const HEAT_STAGES = ['done','uat','sit','in_progress','backlog'];
+  const HEAT_LABELS = {done:'Done',uat:'UAT',sit:'SIT',in_progress:'In Prog',backlog:'Backlog'};
+  // Each stage gets its own hue; intensity (lightness) scales with count within that stage
+  const STAGE_HUE = {done:142, uat:222, sit:222, in_progress:222, backlog:220};
+  const STAGE_CHROMA = {done:0.14, uat:0.18, sit:0.14, in_progress:0.08, backlog:0.03};
+
+  const productTable = {};
+  for (const f of featuresWithProduct) {
+    const cat = f.product_label || '(Uncategorized)';
+    if (!productTable[cat]) productTable[cat] = {done:0,uat:0,sit:0,in_progress:0,backlog:0,total:0,ai_assigned:false};
+    const sc = f.stage || f.status_class || 'backlog';
+    productTable[cat][sc] = (productTable[cat][sc]||0)+1;
+    productTable[cat].total++;
+    if (f.product_ai === true) productTable[cat].ai_assigned = true;
+  }
+
+  // Max per stage (for normalizing intensity within each column)
+  const stageMax = {};
+  for (const s of HEAT_STAGES) {
+    stageMax[s] = Math.max(1, ...Object.values(productTable).map(d => d[s]||0));
+  }
+
+  // cellBg: oklch lightness 0.96 (empty) → 0.40 (max), chroma scales with hue
+  const cellBg = (s, n) => {
+    if (!n) return 'transparent';
+    const t = n / stageMax[s];  // 0..1
+    const L = 0.92 - t * 0.48; // lighter when few, darker when many
+    return `oklch(${L.toFixed(2)} ${(STAGE_CHROMA[s] * (0.3 + t * 0.7)).toFixed(3)} ${STAGE_HUE[s]})`;
+  };
+  const cellColor = (s, n) => n ? (s === 'done' ? 'var(--green)' : s === 'backlog' ? 'var(--text-m)' : 'var(--accent)') : 'var(--text-m)';
+
+  // Mini bar: stacked by stage using the same hues at mid-intensity
+  const barColor = {done:'oklch(0.55 0.14 142)',uat:'oklch(0.52 0.20 222)',sit:'oklch(0.62 0.14 222)',in_progress:'oklch(0.75 0.08 222)',backlog:'var(--border)'};
+
+  const thStyle = `font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);padding:0 10px 8px;text-align:center`;
+  const productTableRows = Object.entries(productTable)
+    .sort((a,b) => b[1].total - a[1].total)
+    .map(([cat, d]) => {
+      const aiTag = d.ai_assigned ? `<span class="ai-badge" title="Product category inferred by AI — not sourced from JIRA">AI</span>` : '';
+      const barSegs = HEAT_STAGES.map(s => {
+        const pct = d.total ? (d[s]||0) / d.total * 100 : 0;
+        return pct > 0 ? `<div style="flex:0 0 ${pct.toFixed(1)}%;background:${barColor[s]};height:100%" title="${HEAT_LABELS[s]}: ${d[s]}"></div>` : '';
+      }).join('');
+      const miniBar = `<div style="display:flex;height:7px;border-radius:3px;overflow:hidden;background:var(--border);gap:1px;min-width:100px">${barSegs}</div>`;
+      return `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:7px 12px 7px 0;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap">${esc(cat)}${aiTag}</td>
+        <td style="padding:7px 8px;min-width:110px">${miniBar}</td>
+        ${HEAT_STAGES.map(s => {
+          const n = d[s]||0;
+          return `<td style="text-align:center;padding:6px 8px;font-size:12px;font-weight:${n>0?'700':'400'};color:${cellColor(s,n)};font-variant-numeric:tabular-nums;background:${cellBg(s,n)};border-radius:3px;transition:background 200ms">${n||'—'}</td>`;
+        }).join('')}
+        <td style="text-align:right;padding:7px 0 7px 10px;font-size:12px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums">${d.total}</td>
+      </tr>`;
+    }).join('');
+
+  const unifiedTable = `<div class="rel-features-visual-card" style="overflow-x:auto;margin-bottom:20px">
+    <div class="rel-features-visual-title">Delivery by Product</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr>
+        <th style="text-align:left;${thStyle};padding-left:0">Product</th>
+        <th style="${thStyle}">Progress</th>
+        ${HEAT_STAGES.map(s=>`<th style="${thStyle}">${HEAT_LABELS[s]}</th>`).join('')}
+        <th style="text-align:right;${thStyle}">Total</th>
+      </tr></thead>
+      <tbody>${productTableRows}</tbody>
+    </table>
+  </div>`;
+
+  panel.innerHTML = `
+    ${kpiRow}
+    ${unifiedTable}
+    <div style="margin-top:4px">
+      <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin-bottom:8px">All Features</div>
+      ${featureHeader}
+      ${featureList}
+    </div>`;
+}
+async function _loadRisksTab(name) {
+  const panel = document.getElementById('rel-tab-risks');
+  if (!panel) return;
+
+  if (!state.issueMeta) {
+    try { state.issueMeta = await get('/api/data/issue-meta'); } catch(e) { state.issueMeta = {}; }
+  }
+  const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+
+  let data = {raid:[], crs:[]};
+  try { data = await get(`/api/data/release-raid?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  const PRIORITY_COLOR = {'P0':'var(--red)','P1':'var(--red)','P2':'var(--amber)','P3':'var(--text-m)','P4':'var(--text-m)'};
+
+  function renderItems(items) {
+    if (!items.length) return `<p style="font-size:13px;color:var(--text-m);padding:12px 0">No items found.</p>`;
+    return items.map(it => {
+      const closedBadge = it.active_flag === 0
+        ? `<span style="font-size:10px;background:var(--surface-2);color:var(--text-m);border-radius:3px;padding:1px 5px">Closed</span>` : '';
+      const prioColor = PRIORITY_COLOR[it.priority] || 'var(--text-m)';
+      return `<div class="rel-raid-item">
+        <div class="rel-raid-header">
+          <span class="rel-raid-key"><a href="${jiraBase}/${esc(it.issue_key)}" target="_blank" rel="noopener">${esc(it.issue_key)}</a></span>
+          <span class="rel-raid-type">${esc(it.issue_type||'')}</span>
+          <span style="font-size:11px;color:${prioColor};font-weight:700">${esc(it.priority||'')}</span>
+          <span style="font-size:11px;color:var(--text-m)">${esc(it.status||'')}</span>
+          ${closedBadge}
+        </div>
+        <div class="rel-raid-summary">${esc(it.summary||'')}</div>
+        ${it.pov_text ? `<div class="rel-raid-pov">${esc(it.pov_text)}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  const sectionHeader = (title, count) =>
+    `<div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--text-m);margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid var(--border)">${title} <span style="font-weight:400">(${count})</span></div>`;
+
+  panel.innerHTML = `
+    <div style="margin-bottom:24px">
+      ${sectionHeader('RAID Items', data.raid.length)}
+      ${renderItems(data.raid)}
+    </div>
+    <div>
+      ${sectionHeader('Change Requests', data.crs.length)}
+      ${renderItems(data.crs)}
+    </div>`;
+}
+async function _loadDefectsTab(name) {
+    const panel = document.getElementById('rel-tab-defects');
+    if (!panel) return;
+    panel.innerHTML = '<div class="rel-loading">Loading defects…</div>';
+    try {
+        const [defectData, trendData] = await Promise.all([
+            get('/api/data/release-defects?release=' + encodeURIComponent(name)),
+            get('/api/data/release-defect-trend?release=' + encodeURIComponent(name)),
+        ]);
+        // Update tab badge count
+        const badge = document.getElementById('rel-defects-count');
+        if (badge) badge.textContent = (defectData.summary && defectData.summary.open != null)
+            ? defectData.summary.open : '…';
+
+        const s = defectData.summary || {};
+        const trendArrow = trendData.trend_direction === 'improving' ? '↓ improving'
+            : trendData.trend_direction === 'worsening' ? '↑ worsening' : '→ stable';
+        const trendColor = trendData.trend_direction === 'improving'
+            ? 'var(--green, oklch(0.55 0.15 142))'
+            : trendData.trend_direction === 'worsening'
+            ? 'var(--red, oklch(0.52 0.20 22))'
+            : 'oklch(0.5 0 0)';
+
+        const exitText = s.criticals_total > 0
+            ? `Exit: ${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved`
+            : '';
+        const statsBar = [
+            s.open != null ? `${s.open} open` : null,
+            s.critical_open ? `${s.critical_open} critical` : null,
+            s.multi_release ? `${s.multi_release} carryover` : null,
+            s.late_breaking ? `${s.late_breaking} late` : null,
+        ].filter(Boolean).join('  ·  ');
+
+        panel.innerHTML = `
+            <div style="margin-bottom:8px">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;
+                    letter-spacing:.08em;color:oklch(0.5 0 0);margin-bottom:6px">
+                    Defect Burn-Down
+                    <span style="float:right;color:${trendColor};font-weight:600;
+                        text-transform:none;letter-spacing:0">${esc(trendArrow)}</span>
+                </div>
+                <div class="defect-chart-wrap">
+                    <canvas id="defect-chart-${esc(name.replace(/\s+/g,'-'))}"></canvas>
+                </div>
+                <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
+                    <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
+                    <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
+                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod
+                </div>
+            </div>
+            <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
+            ${exitText ? `<div style="font-size:11px;color:oklch(0.45 0 0);margin-bottom:12px">${esc(exitText)}</div>` : ''}
+            ${_renderDefectList(defectData.defects || [])}
+        `;
+        _renderDefectChart(
+            `defect-chart-${name.replace(/\s+/g,'-')}`,
+            trendData.weeks || []
+        );
+    } catch (e) {
+        panel.innerHTML = `<div class="rel-empty">Could not load defect data.</div>`;
+    }
+}
+
+function _renderDefectList(defects) {
+    if (!defects.length) return '<div class="rel-empty">No defects linked to this release.</div>';
+
+    const phaseClass = { Prod: 'phase-prod', UAT: 'phase-uat', SIT: 'phase-sit', Unknown: 'phase-unknown' };
+    const priorityDot = p => {
+        const pl = (p || '').toLowerCase();
+        if (['critical','blocker','highest'].includes(pl))
+            return '<span style="color:oklch(0.52 0.20 22)">●</span>';
+        if (pl === 'high')
+            return '<span style="color:oklch(0.68 0.15 68)">●</span>';
+        return '<span style="color:oklch(0.65 0 0)">●</span>';
+    };
+
+    const open   = defects.filter(d => d.status_class !== 'done');
+    const closed = defects.filter(d => d.status_class === 'done');
+
+    const rowHtml = d => {
+        const phase = d.phase_label || 'Unknown';
+        const carryover = d.is_multi_release
+            ? '<span class="defect-badge badge-carryover">↩ carryover</span>' : '';
+        const newBadge = (d.age_days != null && d.age_days <= 7 && d.status_class !== 'done')
+            ? '<span class="defect-badge badge-new">new</span>' : '';
+        const jiraBase = state.issueMeta?.jira_base_url || 'https://shw-agile.atlassian.net/browse';
+        return `<tr>
+            <td style="white-space:nowrap">
+                <a href="${jiraBase}/${esc(d.issue_key)}" target="_blank"
+                   style="color:var(--pi-accent);text-decoration:none;font-family:'DM Mono',monospace;
+                   font-size:11px">${esc(d.issue_key)}</a>
+            </td>
+            <td><span class="defect-phase-badge ${phaseClass[phase] || 'phase-unknown'}">${esc(phase)}</span></td>
+            <td style="white-space:nowrap">${priorityDot(d.priority)} ${esc(d.priority || '—')}</td>
+            <td style="font-size:11px;color:oklch(0.5 0 0)">${esc(d.status || '—')}</td>
+            <td style="font-size:12px;max-width:280px;overflow:hidden;text-overflow:ellipsis;
+                white-space:nowrap" title="${esc(d.summary || '')}">${esc(d.summary || '—')}</td>
+            <td style="font-size:11px;color:oklch(0.5 0 0);white-space:nowrap">
+                ${esc(d.assignee || '—')}${carryover}${newBadge}
+            </td>
+        </tr>`;
+    };
+
+    const thead = `<thead><tr>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Key</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Phase</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Priority</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Status</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Summary</th>
+        <th style="text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;
+            letter-spacing:.06em;padding:4px 8px;color:oklch(0.5 0 0)">Assignee</th>
+    </tr></thead>`;
+
+    const openRows  = open.map(rowHtml).join('');
+    const closedSep = closed.length
+        ? `<tr><td colspan="6" style="padding:6px 8px;font-size:10px;
+            color:oklch(0.6 0 0);border-top:1px solid oklch(0.9 0 0)">
+            ── Resolved (${closed.length}) ──────────────────────</td></tr>`
+            + closed.map(rowHtml).join('')
+        : '';
+
+    return `<table style="width:100%;border-collapse:collapse;font-size:12px">
+        ${thead}<tbody style="font-family:'DM Sans',sans-serif">
+        ${openRows}${closedSep}
+        </tbody></table>`;
+}
+
+function _renderDefectChart(canvasId, weeks) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas || !weeks.length) return;
+    const chartKey = 'defect_' + canvasId;
+    if (state.charts[chartKey]) state.charts[chartKey].destroy();
+    const labels   = weeks.map(w => w.week_label);
+    const sitData  = weeks.map(w => (w.by_phase && w.by_phase.SIT)  || 0);
+    const uatData  = weeks.map(w => (w.by_phase && w.by_phase.UAT)  || 0);
+    const prodData = weeks.map(w => (w.by_phase && w.by_phase.Prod) || 0);
+    state.charts[chartKey] = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Prod',
+                    data: prodData,
+                    borderColor: 'oklch(0.52 0.20 22)',
+                    backgroundColor: 'oklch(0.52 0.20 22 / 0.12)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+                {
+                    label: 'UAT',
+                    data: uatData,
+                    borderColor: 'oklch(0.52 0.16 280)',
+                    backgroundColor: 'oklch(0.52 0.16 280 / 0.12)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+                {
+                    label: 'SIT',
+                    data: sitData,
+                    borderColor: 'oklch(0.52 0.16 222)',
+                    backgroundColor: 'oklch(0.52 0.16 222 / 0.10)',
+                    fill: true, tension: 0.3, pointRadius: 3,
+                },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    stacked: true,
+                    ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                    grid: { color: 'oklch(0.5 0 0 / 0.08)' },
+                },
+                y: {
+                    stacked: true,
+                    beginAtZero: true,
+                    ticks: { font: { family: 'DM Sans', size: 10 }, color: 'oklch(0.5 0 0)' },
+                    grid: { color: 'oklch(0.5 0 0 / 0.08)' },
+                },
+            },
+        },
+    });
+}
+async function _loadMilestonesTab(name) {
+  const panel = document.getElementById('rel-tab-milestones');
+  if (!panel) return;
+
+  let milestones = [];
+  try { milestones = await get(`/api/data/milestones?release=${encodeURIComponent(name)}`); }
+  catch(e) {}
+
+  if (!milestones.length) {
+    panel.innerHTML = `<p class="rel-loading">No milestone rows found for this release.</p>`;
+    return;
+  }
+
+  // Status breakdown
+  const counts = {Complete:0,'At Risk':0,'In Progress':0,'Not Started':0, Other:0};
+  for (const m of milestones) {
+    const s = m.status || 'Other';
+    if (s in counts) counts[s]++; else counts.Other++;
+  }
+  const stripChips = [
+    counts.Complete     && `<span class="rel-milestone-chip mc-complete">Complete: ${counts.Complete}</span>`,
+    counts['At Risk']   && `<span class="rel-milestone-chip mc-at-risk">At Risk: ${counts['At Risk']}</span>`,
+    counts['In Progress']&&`<span class="rel-milestone-chip mc-in-progress">In Progress: ${counts['In Progress']}</span>`,
+    counts['Not Started']&&`<span class="rel-milestone-chip mc-not-started">Not Started: ${counts['Not Started']}</span>`,
+    counts.Other        && `<span class="rel-milestone-chip mc-not-started">Other: ${counts.Other}</span>`,
+  ].filter(Boolean).join('');
+
+  const today = new Date().toISOString().slice(0,10);
+
+  const rows = milestones.map(m => {
+    const isOverdue = m.end_date && m.end_date < today && m.status !== 'Complete';
+    const flagHtml  = m.flags ? `<span class="rel-milestone-flag">${esc(m.flags)}</span>` : '';
+    const STATUS_COLOR = {'Complete':'var(--green)','At Risk':'var(--red)','In Progress':'var(--accent)','Not Started':'var(--text-m)'};
+    const statusColor = STATUS_COLOR[m.status] || 'var(--text-m)';
+    return `<div class="rel-milestone-row${isOverdue?' is-overdue':''}">
+      <span style="font-size:12px;font-weight:700;color:var(--text)">${esc(m.project_milestone||'')}</span>
+      <span style="font-size:12px;color:var(--text)">${esc(m.activity||'')}</span>
+      <span style="font-size:11px;color:${statusColor};font-weight:600">${esc(m.status||'')}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(m.end_date||'—')}</span>
+      <span style="font-size:11px;color:var(--text-m)">${esc(m.team_responsible||'—')}</span>
+      <span>${flagHtml}</span>
+    </div>`;
+  }).join('');
+
+  const header = `<div class="rel-milestone-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-m);border-bottom:2px solid var(--border)">
+    <span>Milestone</span><span>Activity</span><span>Status</span><span>End Date</span><span>Team</span><span>Flags</span>
+  </div>`;
+
+  panel.innerHTML = `
+    <div class="rel-milestone-strip">${stripChips}</div>
+    <div>${header}${rows}</div>`;
 }
 
 async function _fetchDetailActions(name) {
@@ -5227,13 +5956,14 @@ async function _renderDetailIssues(name) {
     }
 
     // Count by priority
-    const counts = {Critical:0, High:0, Medium:0, Other:0};
+    const counts = {Critical:0, High:0, Medium:0, Low:0, Other:0};
     for (const i of issues) {
-      const p = (i.priority || '').trim();
-      if (p === 'Critical') counts.Critical++;
-      else if (p === 'High')     counts.High++;
-      else if (p === 'Medium')   counts.Medium++;
-      else                        counts.Other++;
+      const p = (i.priority || '').trim().toLowerCase();
+      if (p === 'critical' || p === 'blocker') counts.Critical++;
+      else if (p === 'high' || p === 'major')  counts.High++;
+      else if (p === 'medium' || p === 'moderate') counts.Medium++;
+      else if (p === 'low' || p === 'minor')   counts.Low++;
+      else counts.Other++;
     }
 
     const chips = Object.entries(counts)
@@ -5244,7 +5974,7 @@ async function _renderDetailIssues(name) {
 
     // Top 2 critical issues inline
     const criticals = issues
-      .filter(i => (i.priority || '').trim() === 'Critical')
+      .filter(i => ['critical','blocker'].includes((i.priority||'').toLowerCase()))
       .slice(0, 2);
 
     const issueMeta = state.issueMeta || {};
@@ -5349,8 +6079,11 @@ function _renderDetailGoNoGo(name) {
   </div>`;
 }
 
-function navToRelease(btn) {
-  nav('releases', btn.dataset.releaseTarget);
+function navToRelease(name) {
+  nav('releases');
+  // showReleaseDetail is called inside loadReleases -> showReleaseList, but we want detail
+  // Use a short defer to let loadReleases finish before opening detail
+  setTimeout(() => openRelease(name), state.qual ? 0 : 600);
 }
 
 function scrollToRelease(name) {
@@ -5365,8 +6098,13 @@ function scrollToRelease(name) {
   }
 }
 
-function openRelease(name, href) {
-  showReleaseDetail(name, href);
+function openRelease(name) {
+  // Ensure release data is loaded, then open detail panel
+  if (!state.qual) {
+    loadReleases().then(() => showReleaseDetail(name));
+  } else {
+    showReleaseDetail(name);
+  }
 }
 
 function openReport(href, label) {
@@ -5780,7 +6518,11 @@ async function refreshHygieneBadge() {
 }
 
 // ── RAID Hygiene view ──────────────────────────────────────────────────────────
-const raidHygiene = { actionPriorityFilter: '', cohortFilter: '', queueFilter: '', statusFilter: '' };
+const raidHygiene = {
+  actionPriorityFilter: '', queueFilter: '', typeFilter: '', tab: 'findings',
+  searchQuery: '', sortBy: '', sortDir: 'asc', kpiCollapsed: false,
+  col: { issue_key: '', issue_type: '', product_line: '', assignee: '', reporter: '', queue: '', status: '' },
+};
 
 async function refreshRaidHygieneBadge() {
   try {
@@ -5807,10 +6549,13 @@ const minutesState = {
   statusFilter: 'open',
   expandThemes: false,
   seriesFilter: '',
+  seriesExpanded: false,
+  themesExpanded: false,
   timelineSort: 'date_desc',
   actionSort: 'last_seen_desc',
   patternSort: 'severity_desc',
-  recapRange: 'this_week'
+  recapRange: 'this_week',
+  showDismissed: false
 };
 
 async function refreshMinutesBadge() {
@@ -5830,7 +6575,7 @@ async function loadMinutes(force) {
       const [summary, sessions, actions, patterns] = await Promise.all([
         get('/api/minutes/summary'),
         get('/api/minutes/sessions'),
-        get('/api/minutes/actions?status=open'),
+        get('/api/minutes/actions'),
         get('/api/minutes/patterns'),
       ]);
       state.minutesSummary = summary && !summary.detail ? summary : {};
@@ -5886,10 +6631,78 @@ function mmRecurBadge(count) {
   return `<span class="mm-recur-badge ${cls}">${count}×</span>`;
 }
 
+function mmOwnerDisplay(owner) {
+  if (!owner) return '<span style="color:var(--text-m)">—</span>';
+  if (/^[\(\s]*unattributed/i.test(owner))
+    return '<span class="mm-chip" style="background:var(--pi-surface-raised,var(--pi-surface));color:var(--text-m);font-size:10px;font-weight:500">Pending</span>';
+  return esc(owner);
+}
+
+function mmCleanDesc(desc) {
+  if (!desc) return '';
+  // Strip trailing "| owner | timing" metadata embedded from pipe-delimited meeting notes
+  const first = desc.split('|')[0].trim();
+  return first || desc;
+}
+
 function mmPrioBadge(prio) {
   if (!prio) return '<span style="color:var(--text-m);font-size:10px">—</span>';
   const cls = prio === 'High' ? 'mm-prio-high' : prio === 'Medium' ? 'mm-prio-medium' : 'mm-prio-low';
   return `<span class="${cls}">${esc(prio)}</span>`;
+}
+
+function mmClosedByBadge(closedBy, closedSignal) {
+  if (!closedBy) return '';
+  const labels = { jira: 'JIRA', ai: 'AI', manual: 'Manual' };
+  const colors = {
+    jira: 'background:oklch(0.88 0.08 var(--pi-brand-hue));color:oklch(0.35 0.15 var(--pi-brand-hue))',
+    ai:   'background:oklch(0.88 0.08 280);color:oklch(0.35 0.15 280)',
+    manual: 'background:var(--pi-surface-raised);color:var(--text-m)',
+  };
+  const label = labels[closedBy] || closedBy;
+  const style = colors[closedBy] || colors.manual;
+  const title = closedSignal ? `title="${esc(closedSignal)}"` : '';
+  return `<span class="mm-chip" style="font-size:10px;${style}" ${title}>${label}</span>`;
+}
+
+function mmStatusToggle(actionId, currentStatus) {
+  if (currentStatus === 'closed') {
+    return `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+      onclick="mmToggleActionStatus(${actionId},'open')">Re-open</button>`;
+  }
+  return `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+    onclick="mmToggleActionStatus(${actionId},'closed')">Mark done</button>`;
+}
+
+async function mmValidityToggle(itemId, validity) {
+  try {
+    const res = await fetch(`/api/meeting-minutes/action-items/${itemId}/validity`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ validity }),
+    });
+    const data = await res.json();
+    if (!data.ok) { console.error('mmValidityToggle error:', data.error); return; }
+    await loadMinutes(true);
+    renderMinutes();
+  } catch (e) {
+    console.error('mmValidityToggle fetch error:', e);
+  }
+}
+
+async function mmToggleActionStatus(actionId, newStatus) {
+  try {
+    const res = await fetch(`/api/meeting-minutes/action-items/${actionId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    const data = await res.json();
+    if (!data.ok) { console.error('mmToggleActionStatus error:', data.error); return; }
+    await loadMinutes(true);
+  } catch (e) {
+    console.error('mmToggleActionStatus fetch error:', e);
+  }
 }
 
 function mmSevBadge(sev) {
@@ -5984,6 +6797,7 @@ function renderMinutes() {
   const sessions = state.minutesSessions || [];
   const actions = state.minutesActions || [];
   const patterns = state.minutesPatterns || [];
+  const jiraBase = (summary.jira_base_url || '').replace(/\/$/, '');
 
   const types = [...new Set(sessions.map(s => s.meeting_type).filter(Boolean))];
   const recurringSeries = [...new Set(sessions.filter(s => (s.series_count || 0) > 1).map(s => s.series_key).filter(Boolean))]
@@ -6013,10 +6827,19 @@ function renderMinutes() {
     </div>
   </div>`;
 
+  // Validity slices — computed once, used by main tracker and Review tab
+  const reviewCount = actions.filter(a => a.validity === 'uncertain').length;
+  const mainActions = actions.filter(a => !a.validity || a.validity === 'yes');
+  const reviewActions = actions.filter(a => a.validity === 'uncertain');
+  const dismissedActions = actions.filter(a => a.validity === 'no');
+
   // Tab bar
   html += `<div class="tab-bar" id="minutes-tabs">
     <button class="tab-btn ${minutesState.tab==='timeline'?'active':''}" data-tab="timeline" onclick="minutesTab('timeline')">Session Timeline</button>
     <button class="tab-btn ${minutesState.tab==='actions'?'active':''}" data-tab="actions" onclick="minutesTab('actions')">Action Item Tracker</button>
+    <button class="tab-btn ${minutesState.tab==='review'?'active':''}" data-tab="review" onclick="minutesTab('review')" style="position:relative">
+      Review${reviewCount > 0 ? ` <span style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:oklch(0.55 0.18 22);color:#fff;font-size:10px;font-weight:700;margin-left:4px">${reviewCount}</span>` : ''}
+    </button>
     <button class="tab-btn ${minutesState.tab==='patterns'?'active':''}" data-tab="patterns" onclick="minutesTab('patterns')">Patterns &amp; Intelligence</button>
     <button class="tab-btn ${minutesState.tab==='recaps'?'active':''}" data-tab="recaps" onclick="minutesTab('recaps')">Executive Recaps</button>
   </div>`;
@@ -6047,12 +6870,14 @@ function renderMinutes() {
     .sort((a,b) => _themeCounts[b] - _themeCounts[a]);
   const THEME_LIMIT = 10;
   let t1 = `<div class="tab-panel ${minutesState.tab==='timeline'?'active':''}" id="mm-tab-timeline">`;
-  t1 += `<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px">
+
+  // Row 1: search + sort inline — search has card-style lift so it reads as an input, not a label
+  t1 += `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
     <input type="text" id="mm-search-input" placeholder="Search sessions, themes, summaries…"
       value="${esc(minutesState.searchQuery)}"
       oninput="minutesState.searchQuery=this.value;renderMinutes()"
-      style="flex:1 1 380px;min-width:260px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
-    <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px;white-space:nowrap">Sort
+      style="flex:1 1 0;min-width:0;box-sizing:border-box;padding:9px 14px;border:1.5px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface-raised,var(--pi-surface));color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+    <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0">Sort
       <select onchange="minutesState.timelineSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
         <option value="date_desc" ${minutesState.timelineSort==='date_desc'?'selected':''}>Newest first</option>
         <option value="date_asc" ${minutesState.timelineSort==='date_asc'?'selected':''}>Oldest first</option>
@@ -6065,22 +6890,37 @@ function renderMinutes() {
     </label>
   </div>`;
 
-  // Type filter chips
-  t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+  // Row 2: type filters + series/theme toggles all inline — no separate rows, no spacer divs
+  t1 += `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px">
     <button class="btn ${!minutesState.typeFilter?'btn-primary':'btn-secondary'}" style="font-size:11px" onclick="mmFilterType('')">All (${sessions.length})</button>`;
   for (const type of types) {
     const cnt = sessions.filter(s => s.meeting_type === type).length;
     t1 += `<button class="btn ${minutesState.typeFilter===type?'btn-primary':'btn-secondary'}" style="font-size:11px"
       onclick="mmFilterType('${esc(type).replace(/'/g,"\\'")}')">${esc(type)} (${cnt})</button>`;
   }
+  if (recurringSeries.length) {
+    t1 += `<span style="display:inline-block;width:1px;height:16px;background:var(--pi-border);margin:0 2px;flex-shrink:0;align-self:center"></span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--text-m);text-transform:uppercase">Series</span>
+      <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+        onclick="minutesState.seriesExpanded=!minutesState.seriesExpanded;renderMinutes()">
+        ${minutesState.seriesExpanded ? '&#x25B4; hide' : '&#x25BE; ' + recurringSeries.length}
+      </button>
+      ${minutesState.seriesFilter ? `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4;color:var(--pi-accent)" onclick="mmFilterSeries('')">&#x2715; clear</button>` : ''}`;
+  }
+  if (allThemes.length) {
+    t1 += `<span style="display:inline-block;width:1px;height:16px;background:var(--pi-border);margin:0 2px;flex-shrink:0;align-self:center"></span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--text-m);text-transform:uppercase">Themes</span>
+      <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+        onclick="minutesState.themesExpanded=!minutesState.themesExpanded;renderMinutes()">
+        ${minutesState.themesExpanded ? '&#x25B4; hide' : '&#x25BE; ' + allThemes.length}
+      </button>
+      ${minutesState.themeFilter ? `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4;color:var(--pi-accent)" onclick="mmFilterTheme('')">&#x2715; clear</button>` : ''}`;
+  }
   t1 += `</div>`;
 
-  if (recurringSeries.length) {
-    t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center">
-      <span style="font-size:11px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.04em">Series</span>`;
-    if (minutesState.seriesFilter) {
-      t1 += `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px" onclick="minutesState.seriesFilter='';renderMinutes()">&#x2715; Clear</button>`;
-    }
+  // Expanded series pills — only rendered when open, no spacer when closed
+  if (recurringSeries.length && minutesState.seriesExpanded) {
+    t1 += `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center">`;
     for (const series of recurringSeries) {
       const count = sessions.filter(s => s.series_key === series).length;
       t1 += `<button class="btn ${minutesState.seriesFilter===series?'btn-primary':'btn-secondary'}" style="font-size:11px"
@@ -6089,28 +6929,13 @@ function renderMinutes() {
     t1 += `</div>`;
   }
 
-  // AI theme filter chips — top N by frequency, expandable
-  if (allThemes.length) {
-    const expanded = minutesState.expandThemes;
-    // Always show active filter theme even if outside top N
-    const visibleThemes = expanded ? allThemes : allThemes.slice(0, THEME_LIMIT).concat(
-      minutesState.themeFilter && !allThemes.slice(0, THEME_LIMIT).includes(minutesState.themeFilter)
-        ? [minutesState.themeFilter] : []
-    );
-    t1 += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;align-items:center">
-      <span style="font-size:11px;color:var(--pi-text-muted);font-weight:600;margin-right:4px">THEMES</span>`;
-    if (minutesState.themeFilter) {
-      t1 += `<button class="btn btn-secondary" style="font-size:10px;padding:2px 8px" data-mm-theme="">&#x2715; Clear</button>`;
-    }
-    for (const theme of visibleThemes) {
+  // Expanded theme chips — only rendered when open, no spacer when closed
+  if (allThemes.length && minutesState.themesExpanded) {
+    t1 += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center">`;
+    for (const theme of allThemes) {
       const active = minutesState.themeFilter === theme;
       const cnt = _themeCounts[theme];
       t1 += `<span class="mm-theme-chip${active?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(theme)}" title="${cnt} session(s)">${esc(theme)} <span style="opacity:0.55;font-size:0.9em">×${cnt}</span></span>`;
-    }
-    if (!expanded && allThemes.length > THEME_LIMIT) {
-      t1 += `<span class="mm-theme-chip" style="cursor:pointer;opacity:0.7" onclick="minutesState.expandThemes=true;renderMinutes()">Show all (${allThemes.length})</span>`;
-    } else if (expanded && allThemes.length > THEME_LIMIT) {
-      t1 += `<span class="mm-theme-chip" style="cursor:pointer;opacity:0.7" onclick="minutesState.expandThemes=false;renderMinutes()">Show less</span>`;
     }
     t1 += `</div>`;
   }
@@ -6144,24 +6969,34 @@ function renderMinutes() {
   // ── Tab 2: Action Item Tracker ──
   let t2 = `<div class="tab-panel ${minutesState.tab==='actions'?'active':''}" id="mm-tab-actions">`;
 
-  t2 += `<div style="margin-bottom:14px">
+  // Search + status filters + sort — all one row
+  t2 += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
     <input type="text" id="mm-actions-search-input" placeholder="Search owners, descriptions, Jira keys, or session titles…"
       value="${esc(minutesState.actionSearchQuery)}"
       oninput="minutesState.actionSearchQuery=this.value;renderMinutes()"
-      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
-  </div>`;
-
-  // Status filter chips
-  t2 += `<div style="display:flex;gap:8px;margin-bottom:16px">`;
+      style="flex:1 1 0;min-width:0;box-sizing:border-box;padding:9px 14px;border:1.5px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface-raised,var(--pi-surface));color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">`;
   for (const s of ['open','carried','closed','']) {
-    const label = s || 'All';
+    const label = s ? s.charAt(0).toUpperCase()+s.slice(1) : 'All';
     const active = minutesState.statusFilter === s;
     t2 += `<button class="btn ${active?'btn-primary':'btn-secondary'}" style="font-size:11px"
-      onclick="mmFilterStatus('${s}')">${esc(label.charAt(0).toUpperCase()+label.slice(1)||'All')}</button>`;
+      onclick="mmFilterStatus('${s}')">${esc(label)}</button>`;
   }
-  t2 += `</div>`;
+  t2 += `<span style="display:inline-block;width:1px;height:16px;background:var(--pi-border);margin:0 2px;align-self:center"></span>
+      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:6px;white-space:nowrap">Sort
+        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
+          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
+          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
+          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
+          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
+          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
+          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
+        </select>
+      </label>
+    </div>
+  </div>`;
 
-  const filteredActions = actions
+  const filteredActions = mainActions
     .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
     .filter(a => {
       if (!minutesState.actionSearchQuery) return true;
@@ -6184,33 +7019,86 @@ function renderMinutes() {
         <thead><tr>
           <th>Owner</th><th>Description</th><th>Priority</th>
           <th>First Seen</th><th>Last Seen</th><th>Recurrence</th><th>JIRA</th>
+          <th>Closed by</th><th>Action</th>
         </tr></thead><tbody>`;
-    t2 += `<div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 14px 0;flex-wrap:wrap">
-      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
-        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
-          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
-          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
-          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
-          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
-          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
-          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
-        </select>
-      </label>
-    </div>`;
     for (const a of sortedActions) {
       t2 += `<tr>
-        <td style="font-size:11px;white-space:nowrap">${esc(a.owner||'—')}</td>
-        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(a.description||'')}</span></td>
+        <td style="font-size:11px;white-space:nowrap">${mmOwnerDisplay(a.owner)}</td>
+        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(mmCleanDesc(a.description))}</span></td>
         <td>${mmPrioBadge(a.inferred_priority)}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
         <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
         <td>${mmRecurBadge(a.recurrence_count)}</td>
-        <td>${a.linked_jira_key ? `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>` : ''}</td>
+        <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
+        <td>${mmClosedByBadge(a.closed_by, a.closed_signal)}</td>
+        <td>${mmStatusToggle(a.id, a.status)}</td>
       </tr>`;
     }
     t2 += `</tbody></table></div></div>`;
   }
   t2 += `</div>`;
+
+  // ── Tab Review: Needs Review ──
+  let t_review = `<div class="tab-panel ${minutesState.tab==='review'?'active':''}" id="mm-tab-review">`;
+
+  if (!reviewActions.length && !dismissedActions.length) {
+    t_review += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">
+      All action items have been reviewed. Nothing pending.
+    </div></div>`;
+  } else {
+    if (reviewActions.length) {
+      t_review += `<div class="card" style="margin-bottom:16px"><div class="card-body" style="padding:0">
+        <table class="issue-table">
+          <thead><tr>
+            <th>Owner</th><th>Description</th><th>Priority</th>
+            <th>First Seen</th><th>Last Seen</th><th>JIRA</th>
+            <th style="width:80px">Accept</th><th style="width:80px">Reject</th>
+          </tr></thead><tbody>`;
+      for (const a of reviewActions) {
+        t_review += `<tr>
+          <td style="font-size:11px;white-space:nowrap">${mmOwnerDisplay(a.owner)}</td>
+          <td style="max-width:360px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(mmCleanDesc(a.description))}</span></td>
+          <td>${mmPrioBadge(a.inferred_priority)}</td>
+          <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
+          <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
+          <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
+          <td><button class="btn btn-primary" style="font-size:10px;padding:2px 10px;line-height:1.4;background:oklch(0.45 0.15 142)" onclick="mmValidityToggle('${esc(a.id)}','yes')">Accept</button></td>
+          <td><button class="btn btn-secondary" style="font-size:10px;padding:2px 10px;line-height:1.4;color:oklch(0.45 0.18 22);border-color:oklch(0.45 0.18 22)" onclick="mmValidityToggle('${esc(a.id)}','no')">Reject</button></td>
+        </tr>`;
+      }
+      t_review += `</tbody></table></div></div>`;
+    } else {
+      t_review += `<div style="padding:12px 0;color:var(--text-m);font-size:13px">No items awaiting review.</div>`;
+    }
+
+    // Collapsed "Show dismissed" section
+    if (dismissedActions.length) {
+      t_review += `<div style="margin-top:8px">
+        <button class="btn btn-secondary" style="font-size:11px"
+          onclick="minutesState.showDismissed=!minutesState.showDismissed;renderMinutes()">
+          ${minutesState.showDismissed ? '&#x25B4; hide dismissed' : '&#x25BE; Show dismissed (' + dismissedActions.length + ')'}
+        </button>`;
+      if (minutesState.showDismissed) {
+        t_review += `<div class="card" style="margin-top:10px"><div class="card-body" style="padding:0">
+          <table class="issue-table">
+            <thead><tr>
+              <th>Owner</th><th>Description</th><th>First Seen</th><th style="width:80px">Restore</th>
+            </tr></thead><tbody>`;
+        for (const a of dismissedActions) {
+          t_review += `<tr style="opacity:0.6">
+            <td style="font-size:11px">${mmOwnerDisplay(a.owner)}</td>
+            <td style="max-width:400px;white-space:normal;overflow-wrap:anywhere;font-size:12px">${esc(mmCleanDesc(a.description))}</td>
+            <td style="font-size:11px;color:var(--text-m)">${esc(a.first_seen_date||'—')}</td>
+            <td><button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;line-height:1.4"
+              onclick="mmValidityToggle('${esc(a.id)}','uncertain')">Restore</button></td>
+          </tr>`;
+        }
+        t_review += `</tbody></table></div></div>`;
+      }
+      t_review += `</div>`;
+    }
+  }
+  t_review += `</div>`;
 
   // ── Tab 3: Patterns & Intelligence ──
   let t3 = `<div class="tab-panel ${minutesState.tab==='patterns'?'active':''}" id="mm-tab-patterns">`;
@@ -6311,7 +7199,7 @@ function renderMinutes() {
   </div></div>`;
   t4 += `</div>`;
 
-  html += t1 + t2 + t3 + t4 + `</div>`; // close minutes-tab-panels
+  html += t1 + t2 + t_review + t3 + t4 + `</div>`; // close minutes-tab-panels
 
   container.innerHTML = html;
 
@@ -6365,6 +7253,7 @@ async function openSessionDetail(sessionId) {
       panel.innerHTML = `<div style="padding:32px;color:var(--text-m)">Session not found.</div>`;
       return;
     }
+    const jiraBase = ((state.minutesSummary || {}).jira_base_url || '').replace(/\/$/, '');
     const themes = (session.ai_themes||[]).map(t => `<span class="mm-chip">${esc(t)}</span>`).join('');
     const attendees = (session.attendees_normalized||[]).map(a => `<span class="mm-chip">${esc(a)}</span>`).join('');
     const takeaways = (session.takeaways||[]).map(t => `<li style="font-size:12.5px;line-height:1.6">${esc(t)}</li>`).join('');
@@ -6375,7 +7264,7 @@ async function openSessionDetail(sessionId) {
         <div>
           ${a.owner ? `<span style="font-weight:700;color:var(--text-m)">${esc(a.owner)}: </span>` : ''}
           <span>${esc(a.description||'')}</span>
-          ${a.linked_jira_key ? ` <span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>` : ''}
+          ${a.linked_jira_key ? (jiraBase ? ` <a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : ` <span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;margin-left:8px">
           ${mmPrioBadge(a.inferred_priority)}
@@ -6606,12 +7495,15 @@ async function loadRaidHygiene(force) {
     state.raidHygieneError = '';
     renderRaidHygiene();
     try {
-      const [summary, findings, trends, pkg] = await Promise.all([
+      const fetches = [
         get('/api/raid-hygiene/summary'),
         get('/api/raid-hygiene/findings'),
         get('/api/raid-hygiene/trends?days=30'),
         get('/api/raid-hygiene/package'),
-      ]);
+      ];
+      if (!state.issueMeta) fetches.push(get('/api/data/issue-meta'));
+      const [summary, findings, trends, pkg, meta] = await Promise.all(fetches);
+      if (meta) state.issueMeta = meta;
       state.raidHygieneSummary = summary || {};
       state.raidHygieneFindings = Array.isArray(findings) ? findings : [];
       state.raidHygieneTrends = (trends && Array.isArray(trends.days)) ? trends : { as_of: null, days: [] };
@@ -6661,17 +7553,40 @@ function raidPackageTextForGroups(groups) {
   return lines.join('\n').trim();
 }
 
+function raidQueueLabel(q) {
+  return q === 'pmo_remediation'   ? 'PMO Action'
+       : q === 'owner_action'      ? 'Owner Action'
+       : q === 'decision_required' ? 'Decision Required'
+       : (q || '—');
+}
+
+function raidWhyFlagged(f) {
+  const parts = [];
+  if (f.age_business_days != null) {
+    parts.push(`Open ${f.age_business_days} business day${f.age_business_days === 1 ? '' : 's'}`);
+  }
+  if (f.staleness_business_days != null) {
+    parts.push(`No update in ${f.staleness_business_days} day${f.staleness_business_days === 1 ? '' : 's'}`);
+  } else if (f.last_meaningful_update_date == null && f.age_business_days != null) {
+    parts.push('No meaningful update recorded');
+  }
+  if (f.overdue_flag) {
+    const od = f.overdue_business_days ? ` by ${f.overdue_business_days} day${f.overdue_business_days === 1 ? '' : 's'}` : '';
+    parts.push(`Overdue${od}`);
+  } else if (f.response_due_date) {
+    parts.push(`Response due ${f.response_due_date}`);
+  }
+  return parts.join(' · ') || '—';
+}
+
 function renderRaidHygiene() {
   const container = document.getElementById('raid-hygiene-content');
   if (!container) return;
 
   // ── Loading state ──
   if (state.raidHygieneLoading) {
-    container.innerHTML = `<div class="grid-4" style="margin-bottom:20px">
-      <div class="skeleton" style="height:80px"></div>
-      <div class="skeleton" style="height:80px"></div>
-      <div class="skeleton" style="height:80px"></div>
-      <div class="skeleton" style="height:80px"></div>
+    container.innerHTML = `<div class="grid-3" style="margin-bottom:20px">
+      ${Array(6).fill('<div class="skeleton" style="height:80px"></div>').join('')}
     </div>
     <div class="skeleton" style="height:280px"></div>`;
     return;
@@ -6687,11 +7602,11 @@ function renderRaidHygiene() {
     return;
   }
 
-  const summary = state.raidHygieneSummary || {};
-  const all     = state.raidHygieneFindings || [];
-  const trends  = state.raidHygieneTrends || { as_of: null, days: [] };
-  const pkg     = state.raidHygienePackage || { item_count: 0, queue_count: 0, groups: [] };
-  const apc     = summary.action_priority_counts || {};
+  const summary   = state.raidHygieneSummary || {};
+  const all       = state.raidHygieneFindings || [];
+  const trends    = state.raidHygieneTrends || { as_of: null, days: [] };
+  const pkg       = state.raidHygienePackage || { item_count: 0, queue_count: 0, groups: [] };
+  const apc       = summary.action_priority_counts || {};
   const freshness = summary.data_freshness || { status: 'unavailable' };
 
   // ── Empty state (pipeline never run) ──
@@ -6707,225 +7622,337 @@ function renderRaidHygiene() {
   const complianceRate = summary.clean_eligible_count > 0
     ? Math.round((summary.clean_compliant_count / summary.clean_eligible_count) * 100)
     : null;
-  const freshLabel = {
-    current: 'Current', data_freshness_exception: 'Stale source', unavailable: 'Unavailable',
-  }[freshness.status] || (freshness.status || 'Unavailable');
+
+  // ── Data freshness chip ──
+  const freshChipText = freshness.status === 'current'
+    ? `Data current as of ${freshness.last_ingest_at_utc ? esc(String(freshness.last_ingest_at_utc).substring(0,10)) : esc(summary.latest_snapshot_date || '—')}`
+    : freshness.status === 'data_freshness_exception'
+      ? `Source data stale${freshness.limitation ? ' — ' + esc(freshness.limitation) : ''}`
+      : 'Data freshness unavailable';
   const freshColor = freshness.status === 'current' ? 'var(--green)'
-                    : freshness.status === 'data_freshness_exception' ? 'var(--red)' : 'var(--text-m)';
+                   : freshness.status === 'data_freshness_exception' ? 'var(--red)' : 'var(--text-m)';
+  const freshBg   = freshness.status === 'current' ? 'oklch(0.96 0.04 142)'
+                  : freshness.status === 'data_freshness_exception' ? 'oklch(0.96 0.04 22)' : 'var(--surface-2)';
 
-  // KPI strip
-  let html = `<div class="grid-4" style="margin-bottom:20px">
-    <div class="kpi-tile" style="border-left:3px solid var(--accent)">
-      <div class="kpi-label">Active Population</div>
-      <div class="kpi-value">${summary.active_population ?? '—'}</div>
-      <div class="kpi-sub">${summary.latest_snapshot_date ? 'As of ' + esc(summary.latest_snapshot_date) : 'Active RAID/action items in scope'}</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid ${complianceRate === null ? 'var(--text-m)' : complianceRate >= 90 ? 'var(--green)' : 'var(--amber)'}">
-      <div class="kpi-label">Clean Compliance</div>
-      <div class="kpi-value ${complianceRate === null ? '' : complianceRate >= 90 ? 'kpi-green' : 'kpi-amber'}">${complianceRate === null ? '—' : complianceRate + '%'}</div>
-      <div class="kpi-sub">${summary.clean_compliant_count ?? 0} of ${summary.clean_eligible_count ?? 0} eligible items clean</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--red)">
-      <div class="kpi-label">Critical / High</div>
-      <div class="kpi-value ${(apc.CRITICAL||0)+(apc.HIGH||0) > 0 ? 'kpi-red' : 'kpi-green'}">${(apc.CRITICAL||0)+(apc.HIGH||0)}</div>
-      <div class="kpi-sub">${apc.CRITICAL||0} critical · ${apc.HIGH||0} high</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Overdue</div>
-      <div class="kpi-value ${summary.overdue_count>0?'kpi-red':'kpi-green'}">${summary.overdue_count ?? '—'}</div>
-      <div class="kpi-sub">Action Queue items past due</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Stale (&gt;14 bd)</div>
-      <div class="kpi-value ${summary.stale_count>0?'kpi-amber':'kpi-green'}">${summary.stale_count ?? '—'}</div>
-      <div class="kpi-sub">No meaningful update in 14+ business days</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
-      <div class="kpi-label">Missing Data</div>
-      <div class="kpi-value ${summary.missing_data_count>0?'kpi-amber':'kpi-green'}">${summary.missing_data_count ?? '—'}</div>
-      <div class="kpi-sub">Items missing required fields</div>
-    </div>
-    <div class="kpi-tile" style="border-left:3px solid ${freshColor}">
-      <div class="kpi-label">Data Freshness</div>
-      <div class="kpi-value" style="font-size:18px;color:${freshColor}">${esc(freshLabel)}</div>
-      <div class="kpi-sub">${freshness.last_ingest_at_utc ? 'Last ingest ' + esc(String(freshness.last_ingest_at_utc).substring(0,10)) : (freshness.limitation ? esc(freshness.limitation) : 'Ingest recency signal')}</div>
-    </div>
+  let html = `<div style="margin-bottom:16px">
+    <span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;background:${freshBg};border:1px solid color-mix(in oklch,${freshColor} 30%,transparent);font-size:11px;font-weight:600;color:${freshColor}">
+      <span style="width:6px;height:6px;border-radius:50%;background:${freshColor};flex-shrink:0;display:inline-block"></span>
+      ${freshChipText}
+    </span>
   </div>`;
 
-  // Filters: Action Priority / Cohort / Queue / Decision status
-  const cohorts = [...new Set(all.map(f => f.cohort).filter(Boolean))].sort();
-  const queues  = [...new Set(all.map(f => f.queue).filter(Boolean))].sort();
+  // ── KPI strip — collapsible, deferred until after filtered is computed ──
+  // (rendered below after filtered is known so values can be dynamic)
+
+  // ── Compact filter bar (single row of selects) ──
+  const queues        = [...new Set(all.map(f => f.queue).filter(Boolean))].sort();
+  const types         = [...new Set(all.map(f => f.issue_type).filter(Boolean))].sort();
   const priorityOrder = ['CRITICAL', 'HIGH', 'MEDIUM', 'ROUTINE'];
-  const statusOrder   = ['pending', 'acknowledged', 'exception_reserved', 'routed', 'resolved'];
-  const anyFilterActive = raidHygiene.actionPriorityFilter || raidHygiene.cohortFilter
-                        || raidHygiene.queueFilter || raidHygiene.statusFilter;
 
-  html += `<div class="card" style="margin-bottom:16px">
-    <div class="card-hdr"><span class="card-title">Filters</span>
-      <span class="card-meta">${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;">Clear all</a>` : ''}</span></div>
-    <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
-      <div>
-        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Action Priority</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          <button class="btn ${!raidHygiene.actionPriorityFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterActionPriority('')">All (${all.length})</button>
-          ${priorityOrder.map(ap => `<button class="btn ${raidHygiene.actionPriorityFilter===ap?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterActionPriority('${ap}')">${esc(ap)} (${apc[ap] ?? 0})</button>`).join('')}
-        </div>
-      </div>
-      <div>
-        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Cohort</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          <button class="btn ${!raidHygiene.cohortFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterCohort('')">All</button>
-          ${cohorts.map(c => `<button class="btn ${raidHygiene.cohortFilter===c?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterCohort('${esc(c).replace(/'/g,"\\'")}')">${esc(c)}</button>`).join('')}
-        </div>
-      </div>
-      <div>
-        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Queue</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          <button class="btn ${!raidHygiene.queueFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterQueue('')">All</button>
-          ${queues.map(q => `<button class="btn ${raidHygiene.queueFilter===q?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterQueue('${esc(q).replace(/'/g,"\\'")}')">${esc(q)}</button>`).join('')}
-        </div>
-      </div>
-      <div>
-        <div style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-m);margin-bottom:6px">Decision Queue</div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          <button class="btn ${!raidHygiene.statusFilter?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterStatus('')">All</button>
-          ${statusOrder.map(s => `<button class="btn ${raidHygiene.statusFilter===s?'btn-primary':'btn-secondary'}" style="font-size:11px"
-            onclick="raidHygieneFilterStatus('${s}')">${esc(s)}</button>`).join('')}
-        </div>
-      </div>
-    </div>
+  const selStyle = `style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);cursor:pointer"`;
+  const colActive = Object.values(raidHygiene.col).some(v => v);
+  const anyFilterActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
+                        || raidHygiene.typeFilter || raidHygiene.searchQuery || colActive;
+  html += `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+    <input type="search" placeholder="Search item, summary, owner, reporter, product…"
+      value="${esc(raidHygiene.searchQuery)}"
+      oninput="raidHygiene.searchQuery=this.value;renderRaidHygiene()"
+      style="font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);min-width:260px;flex:1">
+    <select ${selStyle} onchange="raidHygieneFilterActionPriority(this.value)">
+      <option value="">All Urgency</option>
+      ${priorityOrder.map(ap => `<option value="${ap}" ${raidHygiene.actionPriorityFilter===ap?'selected':''}>${ap.charAt(0)+ap.slice(1).toLowerCase()} (${apc[ap]??0})</option>`).join('')}
+    </select>
+    <select ${selStyle} onchange="raidHygieneFilterQueue(this.value)">
+      <option value="">All Action Owners</option>
+      ${queues.map(q => `<option value="${esc(q)}" ${raidHygiene.queueFilter===q?'selected':''}>${esc(raidQueueLabel(q))}</option>`).join('')}
+    </select>
+    ${types.length ? `<select ${selStyle} onchange="raidHygieneFilterType(this.value)">
+      <option value="">All Types</option>
+      ${types.map(t => `<option value="${esc(t)}" ${raidHygiene.typeFilter===t?'selected':''}>${esc(t)}</option>`).join('')}
+    </select>` : ''}
+    ${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;" style="font-size:11px;color:var(--text-m)">Clear</a>` : ''}
   </div>`;
 
-  // Bounded daily rolling trend
-  html += `<div class="card" style="margin-bottom:16px">
-    <div class="card-hdr"><span class="card-title">Daily Rolling Trend</span>
-      <span class="card-meta">${trends.days.length} day(s)${trends.as_of ? ' · as of ' + esc(trends.as_of) : ''}</span></div>
-    <div class="card-body" style="padding:0;overflow-x:auto">`;
-  if (!trends.days.length) {
-    html += `<div class="empty" style="padding:20px 0"><div class="empty-text">No daily snapshot history yet — the trend needs at least two days of snapshot data.</div></div>`;
-  } else {
-    html += `<table class="issue-table"><thead><tr>
-      <th>Date</th><th>Active Backlog</th><th>Inflow</th><th>Closures</th><th>Reopened</th>
-      <th>Net</th><th>Newly Stale</th><th>Newly Overdue</th><th>Cohort Moves</th>
-    </tr></thead><tbody>`;
-    const rows = [...trends.days].reverse();  // most-recent day first
-    for (const d of rows) {
-      const netColor = d.net_backlog_change > 0 ? 'var(--red)' : d.net_backlog_change < 0 ? 'var(--green)' : 'var(--text-m)';
-      const netSign  = d.net_backlog_change > 0 ? '+' : '';
-      html += `<tr>
-        <td style="font-family:var(--mono);font-size:11px">${esc(d.date)}</td>
-        <td>${d.active_count}</td>
-        <td>${d.inflow}</td>
-        <td>${d.closures}</td>
-        <td>${d.reopened}</td>
-        <td style="color:${netColor};font-weight:700">${netSign}${d.net_backlog_change}</td>
-        <td>${d.newly_stale}</td>
-        <td>${d.newly_overdue}</td>
-        <td>${d.cohort_movement}</td>
-      </tr>`;
-    }
-    html += `</tbody></table>`;
-  }
-  html += `</div></div>`;
-
-  // Findings table
-  const filtered = all.filter(f =>
+  // ── Filtered + searched + sorted findings ──
+  const q   = (raidHygiene.searchQuery || '').toLowerCase().trim();
+  const col = raidHygiene.col;
+  let filtered = all.filter(f =>
     (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
-    (!raidHygiene.cohortFilter || f.cohort === raidHygiene.cohortFilter) &&
     (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
-    (!raidHygiene.statusFilter || f.routing_status === raidHygiene.statusFilter)
+    (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
+    (!q || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
+              .some(v => (v||'').toLowerCase().includes(q))) &&
+    (!col.issue_key    || (f.issue_key    ||'').toLowerCase().includes(col.issue_key.toLowerCase())) &&
+    (!col.issue_type   || (f.issue_type   ||'').toLowerCase().includes(col.issue_type.toLowerCase())) &&
+    (!col.product_line || (f.product_line ||'').toLowerCase().includes(col.product_line.toLowerCase())) &&
+    (!col.assignee     || (f.assignee     ||'').toLowerCase().includes(col.assignee.toLowerCase())) &&
+    (!col.reporter     || (f.reporter     ||'').toLowerCase().includes(col.reporter.toLowerCase())) &&
+    (!col.queue        || f.queue === col.queue) &&
+    (!col.status       || (f.status       ||'').toLowerCase().includes(col.status.toLowerCase()))
   );
 
-  html += `<div class="card" style="margin-bottom:16px">
-    <div class="card-hdr"><span class="card-title">Findings</span>
-      <span class="card-meta">${filtered.length} of ${all.length} shown</span></div>
-    <div class="card-body" style="padding:0">
-    <table class="issue-table">
-      <thead><tr>
-        <th>Issue</th><th>Status</th><th>Cohort</th><th>Queue</th><th>Priority</th>
-        <th>Deterministic Reason</th><th>AI Insight</th><th>Decision</th><th></th>
-      </tr></thead>
-      <tbody>`;
-  for (const f of filtered) {
-    const sc = statusClass(f.status || '');
-    const aiInsight = f.pov_text
-      ? `<div>${esc(f.pov_text)}</div><div style="margin-top:3px;font-style:italic;font-size:10.5px;color:var(--text-m)">AI-drafted — verify before use</div>`
-      : `<span style="color:var(--text-m)">(no AI insight yet)</span>`;
-    const holdInfo = f.routing_status === 'exception_reserved'
-      ? `<div style="margin-top:3px;font-size:10.5px;color:var(--text-m)" title="${esc(f.exception_reason||'')}">${esc((f.exception_reason||'').substring(0,40))}${f.exception_reserved_by ? ' — ' + esc(f.exception_reserved_by) : ''}</div>`
-      : '';
-    html += `<tr>
-      <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
-      <td><span class="status-pill ${sc}">${esc(f.status || '—')}</span></td>
-      <td>${esc(f.cohort || '—')}</td>
-      <td>${esc(f.queue || '—')}</td>
-      <td>${raidActionPriorityBadge(f.action_priority)}</td>
-      <td style="max-width:260px;font-size:11.5px;color:var(--text-m)">${esc(f.description || '—')}</td>
-      <td style="max-width:260px;font-size:11.5px;color:var(--text-2)">${aiInsight}</td>
-      <td>${raidRoutingStatusPill(f.routing_status)}${holdInfo}</td>
-      <td style="white-space:nowrap">
-        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px"
-          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','routed')">Approve</button>
-        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px"
-          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','acknowledged')">Acknowledge</button>
-        <button class="btn btn-secondary" style="font-size:10px;padding:2px 8px;color:var(--red)"
-          onclick="raidHygieneDecide('${esc(f.issue_key)}','${esc(f.check_type)}','exception_reserved')">Reject / Hold</button>
-      </td>
-    </tr>`;
-  }
-  if (!filtered.length) {
-    html += `<tr><td colspan="9"><div class="empty" style="padding:24px 0"><div class="empty-text">No findings for this filter.</div></div></td></tr>`;
-  }
-  html += `</tbody></table></div></div>`;
+  // ── Dynamic KPI strip (collapsible, reflects current filtered set) ──
+  {
+    const anyActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
+                    || raidHygiene.typeFilter || q
+                    || Object.values(col).some(v => v);
+    const issueKeys = [...new Set(filtered.map(f => f.issue_key))];
+    const byKey = {};
+    for (const f of filtered) { (byKey[f.issue_key] = byKey[f.issue_key] || []).push(f); }
 
-  // Consolidated packages — grouped by queue then assignee, copy only
-  html += `<div class="card">
-    <div class="card-hdr"><span class="card-title">Consolidated Packages</span>
-      <span class="card-meta">${pkg.item_count||0} actionable item(s) across ${pkg.queue_count||0} queue(s) — copy and send yourself, nothing is auto-sent or routed to Jira</span></div>
-    <div class="card-body">`;
-  if (!pkg.groups || !pkg.groups.length) {
-    html += `<div class="empty" style="padding:16px 0"><div class="empty-text">No pending or acknowledged items to package yet.</div></div>`;
-  } else {
-    html += `<div style="margin-bottom:12px">
-      <button class="btn btn-primary" style="font-size:11px" onclick="raidHygieneCopyAll(this)">Copy full package</button>
-    </div>`;
-    for (const g of pkg.groups) {
-      html += `<div style="margin-bottom:14px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden">
-        <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--border)">
-          <span style="font-weight:700;font-size:12px;flex:1">${esc(g.queue)}</span>
-          <span style="font-size:11px;color:var(--text-m)">${g.item_count} item(s) · ${g.assignee_count} assignee(s)</span>
-          <button class="btn btn-secondary" style="font-size:11px" onclick="raidHygieneCopyQueue('${esc(g.queue).replace(/'/g,"\\'")}', this)">Copy queue</button>
-        </div>`;
-      for (const a of g.assignees) {
-        html += `<div class="owner-row" style="padding:8px 12px">
-          <div style="flex:1;min-width:0"><div class="owner-name">${esc(a.assignee)}</div>
-            <div style="font-size:11px;color:var(--text-m)">${a.item_count} item(s)</div></div>
-          <button class="btn btn-primary" style="font-size:11px"
-            onclick="raidHygieneCopyAssignee('${esc(g.queue).replace(/'/g,"\\'")}','${esc(a.assignee).replace(/'/g,"\\'")}', this)">Copy package</button>
-        </div>`;
-      }
-      html += `</div>`;
+    const dynOpen    = issueKeys.length;
+    const dynAttn    = issueKeys.filter(k => byKey[k].some(f => f.action_priority==='CRITICAL'||f.action_priority==='HIGH')).length;
+    const dynPastDue = issueKeys.filter(k => byKey[k].some(f => f.overdue_flag)).length;
+    const dynStale   = issueKeys.filter(k => byKey[k].some(f => f.staleness_business_days > 14)).length;
+    const dynMissing = issueKeys.filter(k => byKey[k].some(f => f.check_type==='missing_required_fields')).length;
+    const dynCR      = complianceRate;
+
+    const badge    = anyActive ? `<span style="font-size:10px;padding:2px 7px;border-radius:99px;background:var(--accent-dim);color:var(--accent);font-weight:600;margin-left:6px">Filtered view</span>` : '';
+    const chevron  = raidHygiene.kpiCollapsed ? '▶' : '▼';
+    const toggleFn = `raidHygiene.kpiCollapsed=!raidHygiene.kpiCollapsed;renderRaidHygiene()`;
+
+    if (raidHygiene.kpiCollapsed) {
+      html += `<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:8px 12px;background:var(--surface-2);border-radius:var(--r);border:1px solid var(--border)">
+        <span style="font-size:12px;color:var(--text-m)">
+          <b style="color:var(--text)">${dynOpen}</b> open &nbsp;·&nbsp;
+          <b style="color:var(--red)">${dynAttn}</b> need attention &nbsp;·&nbsp;
+          <b style="color:var(--amber)">${dynPastDue}</b> past due
+          ${badge}
+        </span>
+        <button onclick="${toggleFn}" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:11px;color:var(--text-m)">${chevron} Expand</button>
+      </div>`;
+    } else {
+      html += `<div style="margin-bottom:4px;display:flex;justify-content:flex-end;align-items:center;gap:8px">
+        ${badge}
+        <button onclick="${toggleFn}" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--text-m)">${chevron} Collapse</button>
+      </div>
+      <div class="grid-3" style="margin-bottom:16px">
+        <div class="kpi-tile" style="border-left:3px solid var(--accent)">
+          <div class="kpi-label">Open Items</div>
+          <div class="kpi-value">${dynOpen}</div>
+          <div class="kpi-sub">${anyActive ? 'Matching current filters' : (summary.latest_snapshot_date ? 'As of ' + esc(summary.latest_snapshot_date) : 'Active RAID items in scope')}</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid ${dynCR===null?'var(--text-m)':dynCR>=90?'var(--green)':'var(--amber)'}">
+          <div class="kpi-label">Log Quality</div>
+          <div class="kpi-value ${dynCR===null?'':dynCR>=90?'kpi-green':'kpi-amber'}">${anyActive ? '—' : (dynCR===null?'—':dynCR+'%')}</div>
+          <div class="kpi-sub">${anyActive ? 'Overall: ' + (dynCR===null?'—':dynCR+'%') : (summary.clean_compliant_count??0) + ' of ' + (summary.clean_eligible_count??0) + ' items fully complete'}</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--red)">
+          <div class="kpi-label">Needs Attention</div>
+          <div class="kpi-value ${dynAttn>0?'kpi-red':'kpi-green'}">${dynAttn}</div>
+          <div class="kpi-sub">${issueKeys.filter(k=>byKey[k].some(f=>f.action_priority==='CRITICAL')).length} critical · ${issueKeys.filter(k=>byKey[k].some(f=>f.action_priority==='HIGH')).length} high urgency</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">Past Due</div>
+          <div class="kpi-value ${dynPastDue>0?'kpi-red':'kpi-green'}">${dynPastDue}</div>
+          <div class="kpi-sub">Action items past their due date</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">No Recent Update</div>
+          <div class="kpi-value ${dynStale>0?'kpi-amber':'kpi-green'}">${dynStale}</div>
+          <div class="kpi-sub">No meaningful change in 14+ business days</div>
+        </div>
+        <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+          <div class="kpi-label">Incomplete Records</div>
+          <div class="kpi-value ${dynMissing>0?'kpi-amber':'kpi-green'}">${dynMissing}</div>
+          <div class="kpi-sub">Items missing required fields</div>
+        </div>
+      </div>`;
     }
   }
-  html += `</div></div>`;
+
+  // ── Tab bar ──
+  const tabs = [
+    { id: 'findings', label: 'Findings' },
+    { id: 'packages', label: 'Owner Outreach' },
+    { id: 'trend',    label: 'Log Activity Trend' },
+  ];
+  html += `<div class="tab-bar" style="margin-bottom:16px">
+    ${tabs.map(t => `<button class="tab-btn${raidHygiene.tab===t.id?' active':''}" onclick="raidHygieneTab('${t.id}')">${t.label}</button>`).join('')}
+  </div>`;
+
+  // Apply column sort
+  if (raidHygiene.sortBy) {
+    const apRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, ROUTINE: 3 };
+    const dir = raidHygiene.sortDir === 'asc' ? 1 : -1;
+    filtered = [...filtered].sort((a, b) => {
+      let av, bv;
+      switch (raidHygiene.sortBy) {
+        case 'issue_key':     av = a.issue_key || '';        bv = b.issue_key || '';        break;
+        case 'issue_type':    av = a.issue_type || '';       bv = b.issue_type || '';       break;
+        case 'product_line':  av = a.product_line || '';     bv = b.product_line || '';     break;
+        case 'assignee':      av = a.assignee || '';         bv = b.assignee || '';         break;
+        case 'reporter':      av = a.reporter || '';         bv = b.reporter || '';         break;
+        case 'queue':         av = raidQueueLabel(a.queue);  bv = raidQueueLabel(b.queue);  break;
+        case 'action_priority': return dir * ((apRank[a.action_priority]??9) - (apRank[b.action_priority]??9));
+        case 'age':           return dir * ((a.age_business_days??999) - (b.age_business_days??999));
+        default:              av = ''; bv = '';
+      }
+      return dir * av.localeCompare(bv, undefined, { sensitivity: 'base' });
+    });
+  }
+
+  // ── Tab: Findings ──
+  if (raidHygiene.tab === 'findings') {
+    const colInputStyle = `style="width:100%;box-sizing:border-box;font-size:10px;padding:2px 5px;border:1px solid var(--border);border-radius:3px;background:var(--surface);color:var(--text)"`;
+    const sHdr = (colKey, label, tip) => {
+      const active = raidHygiene.sortBy === colKey;
+      const arrow  = active ? (raidHygiene.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+      const t      = tip ? ` title="${tip}"` : '';
+      return `<th style="cursor:pointer;user-select:none;white-space:nowrap${active?';color:var(--accent)':''}"
+        onclick="raidHygieneSort('${colKey}')"${t}>${label}${arrow}</th>`;
+    };
+    // Distinct values for select-based column filters
+    const queueOpts  = [...new Set(all.map(f=>f.queue).filter(Boolean))].sort();
+    const statusOpts = [...new Set(all.map(f=>f.status).filter(Boolean))].sort();
+
+    html += `<div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Findings</span>
+        <span class="card-meta" style="display:flex;align-items:center;gap:10px">
+          <span>${filtered.length} of ${all.length} shown</span>
+          <button class="btn btn-secondary" style="font-size:11px" onclick="raidHygieneExportCSV()">Export CSV</button>
+        </span>
+      </div>
+      <div class="card-body" style="padding:0;overflow-x:auto">
+      <table class="issue-table">
+        <thead>
+        <tr>
+          ${sHdr('issue_key',      'Item')}
+          ${sHdr('issue_type',     'Type')}
+          ${sHdr('product_line',   'Product')}
+          ${sHdr('assignee',       'Owner')}
+          ${sHdr('reporter',       'Reporter')}
+          ${sHdr('status',         'Status')}
+          ${sHdr('queue',          'Action Owner', 'PMO Action = missing PMO-managed fields · Owner Action = owner must update/respond · Decision Required = pending a formal decision')}
+          ${sHdr('action_priority','Urgency')}
+          ${sHdr('age',            'Why Flagged')}
+          <th>AI Guidance</th>
+        </tr>
+        <tr style="background:var(--surface-2)">
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.issue_key||'')}" oninput="raidHygieneColFilter('issue_key',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.issue_type||'')}" oninput="raidHygieneColFilter('issue_type',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.product_line||'')}" oninput="raidHygieneColFilter('product_line',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.assignee||'')}" oninput="raidHygieneColFilter('assignee',this.value)"></td>
+          <td style="padding:3px 6px"><input ${colInputStyle} placeholder="Filter…" value="${esc(col.reporter||'')}" oninput="raidHygieneColFilter('reporter',this.value)"></td>
+          <td style="padding:3px 6px"><select ${colInputStyle} onchange="raidHygieneColFilter('status',this.value)">
+            <option value="">All</option>
+            ${statusOpts.map(s=>`<option value="${esc(s)}" ${col.status===s?'selected':''}>${esc(s)}</option>`).join('')}
+          </select></td>
+          <td style="padding:3px 6px"><select ${colInputStyle} onchange="raidHygieneColFilter('queue',this.value)">
+            <option value="">All</option>
+            ${queueOpts.map(q=>`<option value="${esc(q)}" ${col.queue===q?'selected':''}>${esc(raidQueueLabel(q))}</option>`).join('')}
+          </select></td>
+          <td style="padding:3px 6px"></td>
+          <td style="padding:3px 6px"></td>
+          <td style="padding:3px 6px"></td>
+        </tr>
+        </thead>
+        <tbody>`;
+    for (const f of filtered) {
+      const sc = statusClass(f.status || '');
+      const aiGuidance = f.pov_text
+        ? `<div style="font-size:11px">${esc(f.pov_text)}</div><div style="margin-top:3px;font-style:italic;font-size:10px;color:var(--text-m)">AI-drafted — verify before use</div>`
+        : `<span style="color:var(--text-m);font-size:11px">—</span>`;
+      html += `<tr>
+        <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
+        <td style="white-space:nowrap;font-size:12px">${esc(f.issue_type || '—')}</td>
+        <td style="font-size:12px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.product_line||'')}">${esc(f.product_line || '—')}</td>
+        <td style="white-space:nowrap;font-size:12px">${esc(f.assignee || '—')}</td>
+        <td style="white-space:nowrap;font-size:12px">${esc(f.reporter || '—')}</td>
+        <td><span class="status-pill ${sc}">${esc(f.status || '—')}</span></td>
+        <td style="white-space:nowrap;font-size:12px">${esc(raidQueueLabel(f.queue))}</td>
+        <td>${raidActionPriorityBadge(f.action_priority)}</td>
+        <td style="max-width:190px;font-size:11.5px;color:var(--text-m)">${esc(raidWhyFlagged(f))}</td>
+        <td style="max-width:190px;font-size:11.5px;color:var(--text-2)">${aiGuidance}</td>
+      </tr>`;
+    }
+    if (!filtered.length) {
+      html += `<tr><td colspan="10"><div class="empty" style="padding:24px 0"><div class="empty-text">No findings match this search or filter.</div></div></td></tr>`;
+    }
+    html += `</tbody></table></div></div>`;
+  }
+
+  // ── Tab: Owner Outreach ──
+  if (raidHygiene.tab === 'packages') {
+    html += `<div class="card">
+      <div class="card-hdr"><span class="card-title">Owner Outreach</span>
+        <span class="card-meta">${pkg.item_count||0} item(s) · ${pkg.queue_count||0} group(s)</span></div>
+      <div class="card-body">
+      <div style="padding:10px 0 14px;font-size:12px;color:var(--text-m);border-bottom:1px solid var(--border);margin-bottom:14px">
+        Pre-formatted outreach messages grouped by action owner, then by assignee. Use this to quickly draft follow-up emails or chat messages after a hygiene review — each "Copy package" button copies a ready-to-send summary for that person's outstanding items.
+      </div>`;
+    if (!pkg.groups || !pkg.groups.length) {
+      html += `<div class="empty" style="padding:16px 0"><div class="empty-text">No pending or acknowledged items to package yet.</div></div>`;
+    } else {
+      html += `<div style="margin-bottom:12px">
+        <button class="btn btn-primary" style="font-size:11px" onclick="raidHygieneCopyAll(this)">Copy full package</button>
+      </div>`;
+      for (const g of pkg.groups) {
+        html += `<div style="margin-bottom:14px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden">
+          <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--border)">
+            <span style="font-weight:700;font-size:12px;flex:1">${esc(raidQueueLabel(g.queue))}</span>
+            <span style="font-size:11px;color:var(--text-m)">${g.item_count} item(s) · ${g.assignee_count} assignee(s)</span>
+            <button class="btn btn-secondary" style="font-size:11px" onclick="raidHygieneCopyQueue('${esc(g.queue).replace(/'/g,"\\'")}', this)">Copy queue</button>
+          </div>`;
+        for (const a of g.assignees) {
+          html += `<div class="owner-row" style="padding:8px 12px">
+            <div style="flex:1;min-width:0"><div class="owner-name">${esc(a.assignee)}</div>
+              <div style="font-size:11px;color:var(--text-m)">${a.item_count} item(s)</div></div>
+            <button class="btn btn-primary" style="font-size:11px"
+              onclick="raidHygieneCopyAssignee('${esc(g.queue).replace(/'/g,"\\'")}','${esc(a.assignee).replace(/'/g,"\\'")}', this)">Copy package</button>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+    }
+    html += `</div></div>`;
+  }
+
+  // ── Tab: Log Activity Trend ──
+  if (raidHygiene.tab === 'trend') {
+    html += `<div class="card">
+      <div class="card-hdr"><span class="card-title">Log Activity Trend</span>
+        <span class="card-meta">${trends.days.length} day(s)${trends.as_of ? ' · as of ' + esc(trends.as_of) : ''}</span></div>
+      <div class="card-body" style="padding:0;overflow-x:auto">`;
+    if (!trends.days.length) {
+      html += `<div class="empty" style="padding:20px 0"><div class="empty-text">No daily snapshot history yet — the trend needs at least two days of snapshot data.</div></div>`;
+    } else {
+      html += `<table class="issue-table"><thead><tr>
+        <th>Date</th><th>Open Items</th><th>New Items</th><th>Closed</th><th>Reopened</th>
+        <th>Net Change</th><th>Went Stale</th><th>Became Past Due</th><th>Stage Changes</th>
+      </tr></thead><tbody>`;
+      const rows = [...trends.days].reverse();
+      for (const d of rows) {
+        const netColor = d.net_backlog_change > 0 ? 'var(--red)' : d.net_backlog_change < 0 ? 'var(--green)' : 'var(--text-m)';
+        const netSign  = d.net_backlog_change > 0 ? '+' : '';
+        html += `<tr>
+          <td style="font-family:var(--mono);font-size:11px">${esc(d.date)}</td>
+          <td>${d.active_count}</td>
+          <td>${d.inflow}</td>
+          <td>${d.closures}</td>
+          <td>${d.reopened}</td>
+          <td style="color:${netColor};font-weight:700">${netSign}${d.net_backlog_change}</td>
+          <td>${d.newly_stale}</td>
+          <td>${d.newly_overdue}</td>
+          <td>${d.cohort_movement}</td>
+        </tr>`;
+      }
+      html += `</tbody></table>`;
+    }
+    html += `</div></div>`;
+  }
 
   container.innerHTML = html;
 }
 
-function raidHygieneFilterActionPriority(ap) {
-  raidHygiene.actionPriorityFilter = raidHygiene.actionPriorityFilter === ap ? '' : ap;
+function raidHygieneTab(tab) {
+  raidHygiene.tab = tab;
   renderRaidHygiene();
 }
 
-function raidHygieneFilterCohort(cohort) {
-  raidHygiene.cohortFilter = raidHygiene.cohortFilter === cohort ? '' : cohort;
+function raidHygieneFilterActionPriority(ap) {
+  raidHygiene.actionPriorityFilter = raidHygiene.actionPriorityFilter === ap ? '' : ap;
   renderRaidHygiene();
 }
 
@@ -6934,17 +7961,96 @@ function raidHygieneFilterQueue(queue) {
   renderRaidHygiene();
 }
 
-function raidHygieneFilterStatus(status) {
-  raidHygiene.statusFilter = raidHygiene.statusFilter === status ? '' : status;
+function raidHygieneFilterType(type) {
+  raidHygiene.typeFilter = raidHygiene.typeFilter === type ? '' : type;
   renderRaidHygiene();
 }
 
 function raidHygieneClearFilters() {
   raidHygiene.actionPriorityFilter = '';
-  raidHygiene.cohortFilter = '';
   raidHygiene.queueFilter = '';
-  raidHygiene.statusFilter = '';
+  raidHygiene.typeFilter = '';
+  raidHygiene.searchQuery = '';
+  raidHygiene.sortBy = '';
+  raidHygiene.sortDir = 'asc';
+  Object.keys(raidHygiene.col).forEach(k => raidHygiene.col[k] = '');
   renderRaidHygiene();
+}
+
+function raidHygieneColFilter(col, val) {
+  raidHygiene.col[col] = val;
+  renderRaidHygiene();
+}
+
+function raidHygieneSort(col) {
+  if (raidHygiene.sortBy === col) {
+    raidHygiene.sortDir = raidHygiene.sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    raidHygiene.sortBy = col;
+    raidHygiene.sortDir = 'asc';
+  }
+  renderRaidHygiene();
+}
+
+function raidHygieneExportCSV() {
+  const all    = state.raidHygieneFindings || [];
+  const sq     = (raidHygiene.searchQuery || '').toLowerCase().trim();
+  const apRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, ROUTINE: 3 };
+  const exportCol = raidHygiene.col;
+  let filtered = all.filter(f =>
+    (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
+    (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
+    (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
+    (!sq || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
+              .some(v => (v||'').toLowerCase().includes(sq))) &&
+    (!(exportCol.issue_key||'')    || (f.issue_key    ||'').toLowerCase().includes((exportCol.issue_key||'').toLowerCase())) &&
+    (!(exportCol.issue_type||'')   || (f.issue_type   ||'').toLowerCase().includes((exportCol.issue_type||'').toLowerCase())) &&
+    (!(exportCol.product_line||'') || (f.product_line ||'').toLowerCase().includes((exportCol.product_line||'').toLowerCase())) &&
+    (!(exportCol.assignee||'')     || (f.assignee     ||'').toLowerCase().includes((exportCol.assignee||'').toLowerCase())) &&
+    (!(exportCol.reporter||'')     || (f.reporter     ||'').toLowerCase().includes((exportCol.reporter||'').toLowerCase())) &&
+    (!(exportCol.queue||'')        || f.queue === exportCol.queue) &&
+    (!(exportCol.status||'')       || (f.status       ||'').toLowerCase().includes((exportCol.status||'').toLowerCase()))
+  );
+  if (raidHygiene.sortBy) {
+    const dir = raidHygiene.sortDir === 'asc' ? 1 : -1;
+    filtered = [...filtered].sort((a, b) => {
+      switch (raidHygiene.sortBy) {
+        case 'action_priority': return dir * ((apRank[a.action_priority]??9) - (apRank[b.action_priority]??9));
+        case 'age': return dir * ((a.age_business_days??999) - (b.age_business_days??999));
+        case 'queue': return dir * raidQueueLabel(a.queue).localeCompare(raidQueueLabel(b.queue), undefined, {sensitivity:'base'});
+        default: return dir * (a[raidHygiene.sortBy]||'').localeCompare(b[raidHygiene.sortBy]||'', undefined, {sensitivity:'base'});
+      }
+    });
+  }
+  const headers = ['Item', 'Summary', 'Type', 'Product', 'Owner', 'Reporter',
+                   'Status', 'Action Owner', 'Urgency', 'Why Flagged',
+                   'Age (Business Days)', 'Days Since Update', 'Past Due', 'Due Date'];
+  const rows = filtered.map(f => [
+    f.issue_key || '',
+    f.summary || '',
+    f.issue_type || '',
+    f.product_line || '',
+    f.assignee || '',
+    f.reporter || '',
+    f.status || '',
+    raidQueueLabel(f.queue),
+    f.action_priority || '',
+    raidWhyFlagged(f),
+    f.age_business_days ?? '',
+    f.staleness_business_days ?? '',
+    f.overdue_flag ? 'Yes' : 'No',
+    f.response_due_date || '',
+  ]);
+  const csv = [headers, ...rows].map(r =>
+    r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')
+  ).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `raid-hygiene-findings-${new Date().toISOString().substring(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 async function raidHygieneDecide(issueKey, checkType, status) {

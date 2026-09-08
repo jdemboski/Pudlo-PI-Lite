@@ -34,12 +34,19 @@ _DATE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SHORT_TITLE_DATE_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?![/-]\d)\b")
+
 
 def _extract_date_from_title(title: str) -> "str | None":
     """Extract an ISO date string from a title or heading. Returns None if not found."""
     m = _DATE_RE.search(title or "")
     if m:
         return shared_lib.parse_date_str(m.group(0))
+    short = _SHORT_TITLE_DATE_RE.search(title or "")
+    if short:
+        month, day = short.group(1), short.group(2)
+        candidate = f"{month}/{day}/{datetime.now(timezone.utc).year}"
+        return shared_lib.parse_date_str(candidate)
     return None
 
 
@@ -169,14 +176,31 @@ _ACTION_ITEM_RE = re.compile(
     r"^(?P<owner>[^:]+):\s*(?P<desc>.+?)(?:\s*[\(\[]\s*(?:due|by|target)?:?\s*(?P<due>[^\)\]]+)[\)\]])?$",
     re.IGNORECASE,
 )
+
+# First-segment keywords that indicate non-action content (Q&A, headers, roles).
+_NON_ACTION_PREFIXES: frozenset[str] = frozenset({
+    "question", "q", "answer", "answered by", "answered",
+    "decision", "risk", "note", "discussion", "topic",
+    "agenda", "attendee", "presenter", "facilitator",
+})
+
 _BULLET_PREFIX_RE = re.compile(r"^(?:[\u2022\u25cf\u25e6\u00b7\-\*\u2013\u2014]+|\(?\d+[.)])\s*")
 _FONT_SIZE_RE = re.compile(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)pt", re.IGNORECASE)
 
 # Owner validation — reject role names, slash-separated entries, and empty/placeholder values
 _BLOCKED_OWNERS = frozenset({
     'presenter', 'facilitator', 'unknown', 'team', 'tbd', 'tbc', 'all', 'n/a',
-    'na', 'none', 'everyone', 'group', 'attendees', 'participants'
+    'na', 'none', 'everyone', 'group', 'attendees', 'participants',
+    'asap', 'immediately', 'urgent', 'ongoing', 'eod', 'eow', 'today', 'tomorrow',
 })
+
+# Matches date-range owners like "Aug 14-15", "September 2", "Oct 1"
+_DATE_OWNER_RE = re.compile(
+    r'^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|'
+    r'jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+    r'\s+\d',
+    re.IGNORECASE,
+)
 
 
 def _is_valid_owner(name: str) -> bool:
@@ -193,12 +217,41 @@ def _is_valid_owner(name: str) -> bool:
     # Block entries that are purely role-like (no space in a short string)
     if len(name.split()) == 1 and len(name) > 12:
         return False  # Long single-word entries are likely roles/emails
+    # Block date-range entries like "Aug 14-15" or "September 2"
+    if _DATE_OWNER_RE.match(name.strip()):
+        return False
     return True
 
 
 def _parse_action_item_line(line: str) -> "dict | None":
     """Parse 'Owner: description (due Date)' bullet line. Returns None if no description."""
-    m = _ACTION_ITEM_RE.match(line.strip())
+    stripped = line.strip()
+    if not stripped:
+        return None
+    # Reject Q&A format: "Question | ..." or "Answer | ..." — pipe/colon-delimited non-action rows.
+    first_segment = re.split(r"[|]", stripped)[0].strip().lower()
+    if first_segment in _NON_ACTION_PREFIXES:
+        return None
+    # Reject "No action items identified..." — allow optional qualifiers like "formal", "additional".
+    if re.match(r'^no\s+(?:\w+\s+)*action\s+items?\b', stripped, re.IGNORECASE) or \
+       re.match(r'^none\s+identified\b', stripped, re.IGNORECASE) or \
+       re.match(r'^no\s+(?:\w+\s+)*actions?\s*[.—\-:]', stripped, re.IGNORECASE) or \
+       re.match(r'^no\s+formal\b', stripped, re.IGNORECASE):
+        return None
+    # Reject Q&A prose — any line containing a question mark is a question/answer exchange.
+    if '?' in stripped:
+        return None
+    # Handle pipe-delimited format: "Description | Owner | Due date"
+    if '|' in stripped:
+        parts = [p.strip() for p in stripped.split('|')]
+        desc = parts[0].strip()
+        if desc and len(desc) > 5:
+            owner_candidate = parts[1].strip() if len(parts) > 1 else None
+            due_candidate = parts[2].strip() if len(parts) > 2 else None
+            owner = owner_candidate if (owner_candidate and _is_valid_owner(owner_candidate)) else None
+            due = shared_lib.parse_date_str(due_candidate) if due_candidate else None
+            return {"owner": owner, "description": desc, "due_date": due}
+    m = _ACTION_ITEM_RE.match(stripped)
     if m and m.group("desc"):
         due = shared_lib.parse_date_str(m.group("due")) if m.group("due") else None
         owner = m.group("owner").strip() if m.group("owner") else None
@@ -210,9 +263,8 @@ def _parse_action_item_line(line: str) -> "dict | None":
             "due_date": due,
         }
     # Fallback: treat whole line as description, no owner/due
-    line = line.strip()
-    if line:
-        return {"owner": None, "description": line, "due_date": None}
+    if stripped:
+        return {"owner": None, "description": stripped, "due_date": None}
     return None
 
 
@@ -259,9 +311,11 @@ class _OneNoteParser(HTMLParser):
         super().__init__()
         self._title_text = []
         self._in_title = False
+        self._in_paragraph = False
         self._in_heading = False
         self._heading_level = 0
         self._current_heading = []
+        self._current_paragraph = []
         self._current_section = None
         self._current_li = []
         self._in_li = False
@@ -316,6 +370,9 @@ class _OneNoteParser(HTMLParser):
         attrs_dict = dict(attrs)
         if tag == "title":
             self._in_title = True
+        elif tag == "p":
+            self._in_paragraph = True
+            self._current_paragraph = []
         elif tag in ("h1", "h2", "h3", "h4"):
             self._in_heading = True
             self._heading_level = int(tag[1])
@@ -352,6 +409,12 @@ class _OneNoteParser(HTMLParser):
         if tag == "title":
             self._in_title = False
             self._sections["title"].append("".join(self._title_text).strip())
+        elif tag == "p":
+            paragraph_text = " ".join("".join(self._current_paragraph).split()).strip()
+            section_key = self._SECTION_MAP.get(paragraph_text.lower())
+            if section_key is not None:
+                self._current_section = section_key
+            self._in_paragraph = False
         elif tag in ("h1", "h2", "h3", "h4"):
             heading_text = "".join(self._current_heading).strip()
             if self._heading_level == 1:
@@ -417,6 +480,8 @@ class _OneNoteParser(HTMLParser):
         inline_text = data.replace("\r", " ").replace("\n", " ").replace("\t", " ")
         if self._in_title:
             self._title_text.append(inline_text)
+        if self._in_paragraph:
+            self._current_paragraph.append(text)
         if self._in_heading:
             self._current_heading.append(inline_text)
         if self._in_li:
@@ -458,6 +523,10 @@ class _OneNoteParser(HTMLParser):
                     owner = row[owner_idx].strip() if owner_idx is not None and owner_idx < len(row) else ""
                     desc = row[desc_idx].strip() if desc_idx is not None and desc_idx < len(row) else " | ".join(row)
                     due = row[due_idx].strip() if due_idx is not None and due_idx < len(row) else None
+                    # Reject Q&A format and non-action prefixes in table rows
+                    first_segment = re.split(r"[|]", desc)[0].strip().lower()
+                    if first_segment in _NON_ACTION_PREFIXES or '?' in desc:
+                        continue
                     due_parsed = shared_lib.parse_date_str(due) if due else None
                     if desc:
                         action_items.append({"owner": owner or None, "description": desc, "due_date": due_parsed})
@@ -491,11 +560,6 @@ def _parse_session(sr: SessionRaw) -> dict:
     data = parser.result()
 
     session_id = shared_lib.sha256_str(sr.raw_html)
-    session_date = (
-        data.get("session_date")
-        or _extract_date_from_title(data.get("session_title", ""))
-        or _extract_date_from_filename(sr.source_ref)
-    )
 
     # Infer meeting_type, recurring_cadence, and series_key from title
     session_title = data.get("session_title", "")
@@ -506,6 +570,11 @@ def _parse_session(sr: SessionRaw) -> dict:
         # Strip common timestamp suffixes like _20260824, _v2, etc.
         stem = re.sub(r'[_\s-]+\d{4,}.*$', '', stem).strip()
         session_title = stem if stem else "Unknown Meeting"
+    session_date = (
+        data.get("session_date")
+        or _extract_date_from_title(session_title)
+        or _extract_date_from_filename(sr.source_ref)
+    )
     meeting_type = _infer_meeting_type(session_title)
     recurring_cadence = _infer_cadence(session_title)
     series_key = _derive_series_key(session_title) if session_title else None

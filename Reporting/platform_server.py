@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 import webbrowser
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -322,6 +322,14 @@ def _db_conn(root: Path) -> Optional[sqlite3.Connection]:
     return conn
 
 
+def _meeting_action_session_join() -> str:
+    return (
+        " FROM meeting_action_item ai "
+        "JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id "
+        "JOIN meeting_session ms ON ms.id = mais.session_id "
+    )
+
+
 def _load_intelligence(root: Path) -> dict:
     p = root / _INTELLIGENCE_REL
     if not p.exists():
@@ -478,6 +486,517 @@ def _load_pressure_data(root: Path) -> list:
         return [dict(r) for r in rows]
     except Exception:
         return []
+    finally:
+        conn.close()
+
+
+def _extract_jira_option(extras: dict, *fields: str) -> str | None:
+    """Extract the .value from a double-encoded JIRA option object in extras_json."""
+    import json as _json
+    for field in fields:
+        raw = extras.get(field)
+        if not raw:
+            continue
+        try:
+            obj = _json.loads(raw) if isinstance(raw, str) else raw
+            val = obj.get("value", "") if isinstance(obj, dict) else ""
+            if val:
+                return val.strip()
+        except Exception:
+            continue
+    return None
+
+
+def _load_release_features(root: Path, release: str) -> list:
+    import json as _json
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT
+                ifv.issue_key,
+                ic.summary,
+                ifv.status,
+                ifv.status_class,
+                ic.priority,
+                ic.extras_json
+            FROM issue_fix_version ifv
+            JOIN issue_current ic ON ic.issue_key = ifv.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE ifv.issue_type = 'Feature'
+              AND rm.ipp_release = ?
+              AND ic.active_flag = 1
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1
+              AND ifv.client = 'SW'
+              AND ifv.account = 'BIOS'
+            ORDER BY ic.priority
+        """, [release]).fetchall()
+
+        _stage_order = {"done": 5, "uat": 4, "sit": 3, "in_progress": 2, "backlog": 1}
+        result = []
+        for r in rows:
+            row = dict(r)
+            extras = _json.loads(row.pop("extras_json", None) or "{}")
+            # Prefer jira_field::Product, fall back to Product Group, then Product Line
+            row["product"] = _extract_jira_option(
+                extras,
+                "jira_field::Product",
+                "jira_field::Product Group",
+                "jira_field::Product Line",
+            )
+            row["stage"] = _FUNNEL_STAGE_MAP.get(row["status"], "backlog")
+            result.append(row)
+
+        result.sort(key=lambda x: -_stage_order.get(x["stage"], 0))
+        return result
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+def _load_release_milestones(root: Path, release: str) -> list:
+    conn = _db_conn(root)
+    if not conn:
+        return []
+    try:
+        rows = conn.execute("""
+            SELECT
+                row_id, project_milestone, activity, depth_level,
+                status, start_date, end_date,
+                team_responsible, activity_owner, flags,
+                percent_complete, jira_issue_keys_json
+            FROM ss_ipp_row_current
+            WHERE depth_level = 2
+              AND release = ?
+              AND (archive IS NULL OR archive != 'Yes')
+              AND client = 'sw_bios'
+              AND account = 'bios_ipp'
+            ORDER BY end_date ASC
+        """, [release]).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+_PHASE_PROD = {"production", "prod"}
+_PHASE_UAT  = {"uat", "user acceptance testing"}
+_PHASE_SIT  = {"sit", "system integration testing"}
+
+_DEFECT_CRITICAL_PRIORITIES = {"critical", "blocker", "highest"}
+_DEFECT_OPEN_CLASSES = {"active", "backlog"}
+
+
+def _week_ends(n: int = 8) -> "list[str]":
+    """Return n past ISO week-end timestamps (Sunday 23:59:59 UTC), ascending."""
+    today = datetime.now(timezone.utc).replace(tzinfo=None)
+    days_since_sunday = (today.weekday() + 1) % 7
+    last_sunday = today - timedelta(days=days_since_sunday)
+    result = []
+    for i in range(n - 1, -1, -1):
+        w = last_sunday - timedelta(weeks=i)
+        result.append(w.strftime("%Y-%m-%dT23:59:59"))
+    return result
+
+
+def _compute_trend_direction(totals: "list[int]") -> "tuple[str, int]":
+    """Compare last week's open count to three weeks prior.
+    Returns (direction, delta). Requires >= 4 data points to compute a meaningful trend.
+    """
+    if len(totals) < 4:
+        return "stable", 0
+    delta = totals[-1] - totals[-4]
+    if delta <= -1:
+        return "improving", delta
+    if delta > 1:
+        return "worsening", delta
+    return "stable", delta
+
+
+def _normalize_phase(env: "str | None") -> str:
+    if not env:
+        return "Unknown"
+    v = env.strip().lower()
+    if v in _PHASE_PROD:
+        return "Prod"
+    if v in _PHASE_UAT:
+        return "UAT"
+    if v in _PHASE_SIT:
+        return "SIT"
+    return "Unknown"
+
+
+def _load_release_defects(root: Path, release: str) -> dict:
+    _empty_summary = {
+        "total": 0, "open": 0, "critical_open": 0,
+        "by_phase": {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0},
+        "multi_release": 0, "late_breaking": 0,
+        "oldest_critical_key": None, "oldest_critical_age_days": None,
+        "criticals_resolved": 0, "criticals_total": 0,
+    }
+    conn = _db_conn(root)
+    if not conn:
+        return {"defects": [], "summary": _empty_summary}
+    try:
+        rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.priority, ic.status, ifv.status_class,
+                ic.summary, ic.assignee, ic.resolved_at, ifv.is_multi_release,
+                json_extract(ic.extras_json, '$."jira_field::Environments"') AS environment,
+                MIN(ih.valid_from_utc) AS first_seen_utc
+            FROM issue_current ic
+            JOIN issue_fix_version ifv
+                ON ifv.issue_key = ic.issue_key
+                AND ifv.client = ic.client AND ifv.account = ic.account
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            LEFT JOIN issue_history ih
+                ON ih.issue_key = ic.issue_key
+                AND ih.client = ic.client AND ih.account = ic.account
+                AND ih.client = 'SW' AND ih.account = 'BIOS'
+            WHERE rm.ipp_release = ?
+              AND ifv.route_bucket = 'defect'
+              AND ic.client = 'SW' AND ic.account = 'BIOS'
+            GROUP BY ic.issue_key
+            ORDER BY
+                CASE UPPER(COALESCE(json_extract(ic.extras_json,
+                        '$."jira_field::Environments"'), ''))
+                    WHEN 'PRODUCTION' THEN 1 WHEN 'PROD' THEN 1
+                    WHEN 'UAT'        THEN 2
+                    WHEN 'SIT'        THEN 3
+                    ELSE 4
+                END,
+                CASE UPPER(COALESCE(ic.priority, ''))
+                    WHEN 'CRITICAL' THEN 1 WHEN 'BLOCKER' THEN 1 WHEN 'HIGHEST' THEN 1
+                    WHEN 'HIGH'     THEN 2
+                    WHEN 'MEDIUM'   THEN 3
+                    ELSE 4
+                END,
+                ic.status
+        """, [release]).fetchall()
+    except Exception:
+        return {"defects": [], "summary": _empty_summary}
+    finally:
+        conn.close()
+
+    today = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    defects = []
+    for r in rows:
+        d = dict(r)
+        phase_label = _normalize_phase(d.get("environment"))
+        first_seen = d.get("first_seen_utc")
+        age_days = None
+        if first_seen:
+            try:
+                fs = datetime.fromisoformat(first_seen[:19])
+                age_days = (today - fs).days
+            except ValueError:
+                pass
+        d["phase_label"] = phase_label
+        d["age_days"] = age_days
+        defects.append(d)
+
+    # Summary computation in Python (no second query)
+    open_defects = [d for d in defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+    criticals = [d for d in defects if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+    critical_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+
+    by_phase: dict[str, int] = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+    for d in open_defects:
+        by_phase[d["phase_label"]] = by_phase.get(d["phase_label"], 0) + 1
+
+    late_breaking = sum(
+        1 for d in open_defects if d.get("age_days") is not None and d["age_days"] <= 7
+    )
+    oldest_crit = sorted(critical_open, key=lambda d: d.get("first_seen_utc") or "")
+    oldest = oldest_crit[0] if oldest_crit else None
+
+    summary = {
+        "total": len(defects),
+        "open": len(open_defects),
+        "critical_open": len(critical_open),
+        "by_phase": by_phase,
+        "multi_release": sum(1 for d in defects if d.get("is_multi_release")),
+        "late_breaking": late_breaking,
+        "oldest_critical_key": oldest["issue_key"] if oldest else None,
+        "oldest_critical_age_days": oldest.get("age_days") if oldest else None,
+        "criticals_resolved": len(criticals) - len(critical_open),
+        "criticals_total": len(criticals),
+    }
+    return {"defects": defects, "summary": summary}
+
+
+def _load_release_defect_trend(root: Path, release: str) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"weeks": [], "trend_direction": "stable", "trend_delta": 0}
+    try:
+        weeks_data = []
+        week_totals = []
+        for week_end in _week_ends(8):
+            try:
+                rows = conn.execute("""
+                    SELECT
+                        json_extract(ic.extras_json,
+                            '$."jira_field::Environments"') AS environment,
+                        COUNT(*) AS open_count
+                    FROM issue_history ih
+                    JOIN issue_current ic
+                        ON ic.issue_key = ih.issue_key
+                        AND ic.client = ih.client AND ic.account = ih.account
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ih.issue_key
+                        AND ifv.client = ih.client AND ifv.account = ih.account
+                    JOIN release_mapping rm
+                        ON rm.jira_fix_version = ifv.fix_version_name
+                    WHERE rm.ipp_release = ?
+                      AND ifv.route_bucket = 'defect'
+                      AND ih.valid_from_utc <= ?
+                      AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                      AND ih.active_flag = 1
+                      AND ih.client = 'SW'
+                      AND ih.account = 'BIOS'
+                    GROUP BY environment
+                """, [release, week_end, week_end]).fetchall()
+            except Exception:
+                rows = []
+            by_phase: "dict[str, int]" = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+            for r in rows:
+                label = _normalize_phase(r["environment"])
+                by_phase[label] = by_phase.get(label, 0) + r["open_count"]
+            open_total = sum(by_phase.values())
+            week_totals.append(open_total)
+            try:
+                dt = datetime.fromisoformat(week_end[:10])
+                week_label = dt.strftime("%b %d").replace(" 0", " ").strip()
+            except Exception:
+                week_label = week_end[:10]
+            weeks_data.append({
+                "week_label": week_label,
+                "week_end_utc": week_end,
+                "open_total": open_total,
+                "by_phase": by_phase,
+            })
+        direction, delta = _compute_trend_direction(week_totals)
+        return {"weeks": weeks_data, "trend_direction": direction, "trend_delta": delta}
+    except Exception:
+        return {"weeks": [], "trend_direction": "stable", "trend_delta": 0}
+    finally:
+        conn.close()
+
+
+def _load_defect_trend_summary(root: Path, releases_csv: str) -> dict:
+    releases = [r.strip() for r in releases_csv.split(",") if r.strip()]
+    if not releases:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    conn = _db_conn(root)
+    if not conn:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    try:
+        placeholders = ",".join("?" for _ in releases)
+
+        # ── Weekly aggregate series ───────────────────────────────────────────
+        aggregate_weeks = []
+        aggregate_totals = []
+        for week_end in _week_ends(8):
+            try:
+                rows = conn.execute(f"""
+                    SELECT
+                        json_extract(ic.extras_json,
+                            '$."jira_field::Environments"') AS environment,
+                        COUNT(*) AS open_count
+                    FROM issue_history ih
+                    JOIN issue_current ic
+                        ON ic.issue_key = ih.issue_key
+                        AND ic.client = ih.client AND ic.account = ih.account
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ih.issue_key
+                        AND ifv.client = ih.client AND ifv.account = ih.account
+                    JOIN release_mapping rm
+                        ON rm.jira_fix_version = ifv.fix_version_name
+                    WHERE rm.ipp_release IN ({placeholders})
+                      AND ifv.route_bucket = 'defect'
+                      AND ih.valid_from_utc <= ?
+                      AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                      AND ih.active_flag = 1
+                      AND ih.client = 'SW'
+                      AND ih.account = 'BIOS'
+                    GROUP BY environment
+                """, releases + [week_end, week_end]).fetchall()
+            except Exception:
+                rows = []
+            by_phase: "dict[str, int]" = {"Prod": 0, "UAT": 0, "SIT": 0, "Unknown": 0}
+            for r in rows:
+                label = _normalize_phase(r["environment"])
+                by_phase[label] = by_phase.get(label, 0) + r["open_count"]
+            open_total = sum(by_phase.values())
+            aggregate_totals.append(open_total)
+            try:
+                dt = datetime.fromisoformat(week_end[:10])
+                week_label = dt.strftime("%b %d").replace(" 0", " ").strip()
+            except Exception:
+                week_label = week_end[:10]
+            aggregate_weeks.append({
+                "week_label": week_label,
+                "open_total": open_total,
+                "by_phase": by_phase,
+            })
+
+        # ── Per-release summary rows ──────────────────────────────────────────
+        per_release = []
+        today = datetime.now(timezone.utc).replace(tzinfo=None)
+        for rel in releases:
+            try:
+                rows = conn.execute("""
+                    SELECT
+                        ic.issue_key, ic.priority, ifv.status_class,
+                        ifv.is_multi_release,
+                        MIN(ih.valid_from_utc) AS first_seen_utc
+                    FROM issue_current ic
+                    JOIN issue_fix_version ifv
+                        ON ifv.issue_key = ic.issue_key
+                        AND ifv.client = ic.client AND ifv.account = ic.account
+                    JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                    LEFT JOIN issue_history ih
+                        ON ih.issue_key = ic.issue_key
+                        AND ih.client = ic.client AND ih.account = ic.account
+                    WHERE rm.ipp_release = ?
+                      AND ifv.route_bucket = 'defect'
+                      AND ic.client = 'SW'
+                      AND ic.account = 'BIOS'
+                    GROUP BY ic.issue_key
+                """, [rel]).fetchall()
+            except Exception:
+                rows = []
+
+            all_defects = [dict(r) for r in rows]
+            open_d = [d for d in all_defects if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+            criticals = [d for d in all_defects
+                         if (d.get("priority") or "").lower() in _DEFECT_CRITICAL_PRIORITIES]
+            crit_open = [d for d in criticals if d.get("status_class") in _DEFECT_OPEN_CLASSES]
+            late_b = 0
+            oldest_age = None
+            oldest_key = None
+            for d in crit_open:
+                fs = d.get("first_seen_utc")
+                if fs:
+                    try:
+                        age = (today - datetime.fromisoformat(fs[:19])).days
+                        if oldest_age is None or age > oldest_age:
+                            oldest_age = age
+                            oldest_key = d["issue_key"]
+                    except ValueError:
+                        pass
+            for d in open_d:
+                fs = d.get("first_seen_utc")
+                if fs:
+                    try:
+                        if (today - datetime.fromisoformat(fs[:19])).days <= 7:
+                            late_b += 1
+                    except ValueError:
+                        pass
+
+            # Trend: run single-release trend query using last 4 snapshots
+            rel_totals = []
+            for week_end in _week_ends(4):
+                try:
+                    cnt = conn.execute("""
+                        SELECT COUNT(*) FROM issue_history ih
+                        JOIN issue_fix_version ifv
+                            ON ifv.issue_key = ih.issue_key
+                            AND ifv.client = ih.client AND ifv.account = ih.account
+                        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+                        WHERE rm.ipp_release = ?
+                          AND ifv.route_bucket = 'defect'
+                          AND ih.valid_from_utc <= ?
+                          AND (ih.valid_to_utc IS NULL OR ih.valid_to_utc > ?)
+                          AND ih.active_flag = 1
+                          AND ifv.status_class IN ('active', 'backlog')
+                          AND ih.client = 'SW'
+                          AND ih.account = 'BIOS'
+                    """, [rel, week_end, week_end]).fetchone()[0]
+                    rel_totals.append(cnt)
+                except Exception:
+                    rel_totals.append(0)
+            trend_dir, _ = _compute_trend_direction(rel_totals)
+
+            per_release.append({
+                "release": rel,
+                "bugs_open": len(open_d),
+                "bugs_critical_open": len(crit_open),
+                "trend_direction": trend_dir,
+                "multi_release": sum(1 for d in all_defects if d.get("is_multi_release")),
+                "late_breaking": late_b,
+                "oldest_critical_age_days": oldest_age,
+                "oldest_critical_key": oldest_key,
+                "criticals_resolved": len(criticals) - len(crit_open),
+                "criticals_total": len(criticals),
+            })
+
+        direction, delta = _compute_trend_direction(aggregate_totals)
+        return {
+            "aggregate_weeks": aggregate_weeks,
+            "trend_direction": direction,
+            "per_release": per_release,
+        }
+    except Exception:
+        return {"aggregate_weeks": [], "trend_direction": "stable", "per_release": []}
+    finally:
+        conn.close()
+
+
+def _load_release_raid(root: Path, release: str) -> dict:
+    conn = _db_conn(root)
+    if not conn:
+        return {"raid": [], "crs": []}
+    try:
+        raid_rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.issue_type, ic.summary, ic.status,
+                ic.priority, ic.active_flag, ic.resolved_at,
+                hf.pov_text
+            FROM issue_current ic
+            JOIN issue_fix_version ifv ON ifv.issue_key = ic.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            LEFT JOIN raid_hygiene_finding hf
+              ON hf.issue_key = ic.issue_key
+              AND hf.client = 'SW' AND hf.account = 'BIOS'
+            WHERE ic.issue_type LIKE 'RAID - %'
+              AND rm.ipp_release = ?
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND (
+                ic.active_flag = 1
+                OR (ic.active_flag = 0 AND ic.resolved_at >= date('now', '-30 days'))
+              )
+            ORDER BY ic.active_flag DESC, ic.priority
+        """, [release]).fetchall()
+
+        cr_rows = conn.execute("""
+            SELECT
+                ic.issue_key, ic.issue_type, ic.summary, ic.status,
+                ic.priority, ic.active_flag, ic.resolved_at
+            FROM issue_current ic
+            JOIN issue_fix_version ifv ON ifv.issue_key = ic.issue_key
+            JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+            WHERE ic.route_bucket = 'change'
+              AND rm.ipp_release = ?
+              AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND (
+                ic.active_flag = 1
+                OR (ic.active_flag = 0 AND ic.resolved_at >= date('now', '-30 days'))
+              )
+            ORDER BY ic.active_flag DESC, ic.priority
+        """, [release]).fetchall()
+
+        return {
+            "raid": [dict(r) for r in raid_rows],
+            "crs": [dict(r) for r in cr_rows],
+        }
+    except Exception:
+        return {"raid": [], "crs": []}
     finally:
         conn.close()
 
@@ -1588,7 +2107,8 @@ def _load_raid_hygiene_findings(root: Path, queue: str = "", assignee: str = "",
         sql = f"""
             SELECT f.issue_key, f.check_type, f.theme, f.severity, f.queue, f.cohort,
                    f.action_priority, f.issue_type, f.route_bucket, f.status, f.priority,
-                   f.assignee, f.summary, f.created_at, f.due_date, f.age_business_days,
+                   f.assignee, f.reporter, f.product_line,
+                   f.summary, f.created_at, f.due_date, f.age_business_days,
                    f.staleness_business_days, f.last_meaningful_update_date,
                    f.overdue_flag, f.overdue_business_days, f.sla_breach,
                    f.response_sla_business_days, f.response_due_date,
@@ -1899,13 +2419,20 @@ def _build_raid_hygiene_package(root: Path, queue: str = "") -> dict:
 
 
 def _load_minutes_summary(root: Path) -> dict:
+    mm_config_path = root / "meeting_minutes" / "config" / "meeting_minutes_config.json"
+    mm_cfg = json.loads(mm_config_path.read_text(encoding="utf-8")) if mm_config_path.exists() else {}
+    jira_base_url = mm_cfg.get("jira_base_url", "")
+
     conn = _db_conn(root)
     if not conn:
-        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None,
+                "jira_base_url": jira_base_url}
     try:
         session_count = (conn.execute("SELECT COUNT(*) FROM meeting_session").fetchone() or [0])[0]
         open_actions = (conn.execute(
-            "SELECT COUNT(*) FROM meeting_action_item WHERE status = 'open'"
+            """SELECT COUNT(*) FROM meeting_action_item
+               WHERE status = 'open'
+                 AND (validity IS NULL OR validity = 'yes')"""
         ).fetchone() or [0])[0]
         high_patterns = (conn.execute(
             "SELECT COUNT(*) FROM meeting_pattern WHERE severity IN ('HIGH', 'MEDIUM')"
@@ -1924,9 +2451,11 @@ def _load_minutes_summary(root: Path) -> dict:
             "high_patterns": high_patterns,
             "top_theme": _sanitize_minutes_text(top_theme or ""),
             "top_theme_count": top_theme_count,
+            "jira_base_url": jira_base_url,
         }
     except sqlite3.OperationalError:
-        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None}
+        return {"session_count": 0, "open_actions": 0, "high_patterns": 0, "top_theme": None,
+                "jira_base_url": jira_base_url}
     finally:
         conn.close()
 
@@ -2194,6 +2723,7 @@ def _load_minutes_recap_context(root: Path, range_key: str, now: Optional[dateti
                 FROM meeting_action_item ai
                 JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                 WHERE mais.session_id IN ({placeholders})
+                  AND (ai.validity IS NULL OR ai.validity = 'yes')
                 ORDER BY
                     CASE ai.inferred_priority WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 WHEN 'Low' THEN 2 ELSE 3 END,
                     ai.recurrence_count DESC,
@@ -2394,6 +2924,7 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
                     FROM meeting_action_item ai
                     JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                     WHERE mais.session_id IN ({ph})
+                      AND (ai.validity IS NULL OR ai.validity = 'yes')
                     ORDER BY ai.recurrence_count DESC, ai.inferred_priority, ai.description""",
                 session_ids,
             ).fetchall()
@@ -2482,7 +3013,8 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
                FROM meeting_action_item ai
                JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
                WHERE mais.session_id = ?
-               ORDER BY recurrence_count DESC, inferred_priority""",
+                 AND (ai.validity IS NULL OR ai.validity = 'yes')
+               ORDER BY ai.recurrence_count DESC, ai.inferred_priority""",
             (session_id,)
         ).fetchall()
         session_date = _coerce_minutes_date(
@@ -2539,11 +3071,17 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.inferred_priority, ai.recurrence_count,
                    ai.first_seen_date, ai.last_seen_date,
                    ai.linked_jira_key, ai.linked_ss_row_id,
-                   ms.session_title, ms.session_date, ms.source_ref, ms.ingested_at, ms.extracted_at
+                   ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
+                   ai.validity,
+                   MIN(ms.session_title) AS session_title,
+                   MIN(ms.session_date) AS session_date,
+                   MIN(ms.source_ref) AS source_ref,
+                   MIN(ms.ingested_at) AS ingested_at,
+                   MIN(ms.extracted_at) AS extracted_at
             FROM meeting_action_item ai
             JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
-            JOIN meeting_session ms ON mais.session_id = ms.id
-            WHERE 1=1
+            JOIN meeting_session ms ON ms.id = mais.session_id
+            WHERE (ai.validity IS NULL OR ai.validity = 'yes')
         """
         params = []
         if owner:
@@ -2552,7 +3090,14 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
         if status:
             sql += " AND ai.status = ?"
             params.append(status)
-        sql += " ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC"
+        sql += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status,
+                     ai.inferred_priority, ai.recurrence_count, ai.first_seen_date,
+                     ai.last_seen_date, ai.linked_jira_key, ai.linked_ss_row_id,
+                     ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
+                     ai.validity
+            ORDER BY ai.recurrence_count DESC, ai.first_seen_date ASC
+        """
         rows = conn.execute(sql, params).fetchall()
         result = []
         for r in rows:
@@ -2931,10 +3476,10 @@ def _po_summary(root: Path) -> dict:
                     ).fetchone()
                     kpi["raid_open"] = int(r[0] or 0)
                 r = conn.execute(
-                    "SELECT COUNT(*) FROM meeting_action_item mai "
-                    "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
-                    "JOIN meeting_session ms ON mais.session_id=ms.id "
-                    "WHERE ms.meeting_type='Program Operations' AND mai.status!='done'"
+                    "SELECT COUNT(DISTINCT ai.id) "
+                    + _meeting_action_session_join()
+                    + "WHERE ms.meeting_type='Program Operations' AND ai.status!='done' "
+                    "AND (ai.validity IS NULL OR ai.validity = 'yes')"
                 ).fetchone()
                 kpi["open_actions"] = int(r[0] or 0)
                 # overdue milestones — count milestone_overdue signals from payload
@@ -3041,23 +3586,26 @@ def _po_actions(root: Path, owner: str = "", status: str = "", overdue_only: boo
         return []
     try:
         query = (
-            "SELECT mai.id, mai.owner, mai.description, mai.due_date, mai.status, "
-            "mai.recurrence_count, ms.session_date, ms.session_title "
-            "FROM meeting_action_item mai "
-            "JOIN meeting_action_item_session mais ON mais.action_item_id = mai.id "
-            "JOIN meeting_session ms ON mais.session_id = ms.id "
-            "WHERE ms.meeting_type='Program Operations'"
+            "SELECT ai.id, ai.owner, ai.description, ai.due_date, ai.status, "
+            "ai.recurrence_count, MAX(ms.session_date) AS session_date, "
+            "MIN(ms.session_title) AS session_title "
+            + _meeting_action_session_join()
+            + "WHERE ms.meeting_type='Program Operations' "
+            "AND (ai.validity IS NULL OR ai.validity = 'yes')"
         )
         params = []
         if owner:
-            query += " AND mai.owner=?"
+            query += " AND ai.owner=?"
             params.append(owner)
         if status:
-            query += " AND mai.status=?"
+            query += " AND ai.status=?"
             params.append(status)
         if overdue_only:
-            query += " AND mai.due_date < date('now') AND mai.status!='done'"
-        query += " ORDER BY mai.due_date ASC NULLS LAST, mai.owner"
+            query += " AND ai.due_date < date('now') AND ai.status!='done'"
+        query += """
+            GROUP BY ai.id, ai.owner, ai.description, ai.due_date, ai.status, ai.recurrence_count
+            ORDER BY ai.due_date ASC NULLS LAST, ai.owner
+        """
         rows = conn.execute(query, params).fetchall()
         return [dict(r) for r in rows]
     except Exception:
@@ -3362,8 +3910,10 @@ _ACTION_SYSTEM = (
     "do not invent urgency.\n\n"
     "Rules for notable_changes (max 4): plain business language only — no tool names, "
     "signal codes, or batch numbers; each answers what changed and why it matters.\n\n"
-    "Rules for visualizations — for EACH release in the context, choose ONE type "
-    "(infer health from presence of 'Risks:' lines — many risks = AT RISK, none = ON TRACK):\n"
+    "Rules for visualizations — choose up to THREE releases total, prioritizing the "
+    "highest-risk or most time-sensitive releases in the context. It is acceptable to "
+    "omit visualizations for lower-priority releases. Infer health from presence of "
+    "'Risks:' lines — many risks = AT RISK, none = ON TRACK:\n"
     "- 'milestone_strip': AT RISK or many risk signals with near-term deadline. "
     "data: {days_to_go:int, milestones:[{label:str(max 10 chars), days_remaining:int, status:'red'|'amber'|'green'|'grey'}]} max 4 milestones.\n"
     "- 'risk_heat_bar': CAUTION release with multiple signal categories. "
@@ -3493,6 +4043,23 @@ def _read_velocity_history(root, release_name: str, n: int = 5) -> list[float]:
         return [float(r["ipp_completion_pct"]) for r in rows[-n:]]
     except Exception:
         return []
+
+
+def _parse_ai_json_content(raw: str) -> dict:
+    cleaned = (raw or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```json?\s*", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```\s*$", "", cleaned, flags=re.MULTILINE)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        viz_idx = cleaned.find('"visualizations"')
+        if viz_idx == -1:
+            raise
+        salvage = cleaned[:viz_idx].rstrip().rstrip(",") + "\n}"
+        parsed = json.loads(salvage)
+        parsed.setdefault("visualizations", {})
+        return parsed
 
 
 def _build_intel_context(root: Path, focus: list, signals: list) -> str:
@@ -4209,6 +4776,42 @@ def create_app(root: Path) -> FastAPI:
     async def api_data_release_narratives():
         return _load_release_narratives(root)
 
+    # ── /api/data/release-features ───────────────────────────────────────────
+
+    @app.get("/api/data/release-features")
+    async def api_data_release_features(release: str):
+        return _load_release_features(root, release)
+
+    # ── /api/data/milestones ─────────────────────────────────────────────────
+
+    @app.get("/api/data/milestones")
+    async def api_data_milestones(release: str):
+        return _load_release_milestones(root, release)
+
+    # ── /api/data/release-raid ───────────────────────────────────────────────
+
+    @app.get("/api/data/release-raid")
+    async def api_data_release_raid(release: str):
+        return _load_release_raid(root, release)
+
+    # ── /api/data/release-defects ────────────────────────────────────────────
+
+    @app.get("/api/data/release-defects")
+    async def api_data_release_defects(release: str):
+        return _load_release_defects(root, release)
+
+    # ── /api/data/release-defect-trend ───────────────────────────────────────────
+
+    @app.get("/api/data/release-defect-trend")
+    async def api_data_release_defect_trend(release: str):
+        return _load_release_defect_trend(root, release)
+
+    # ── /api/data/defect-trend-summary ───────────────────────────────────────────
+
+    @app.get("/api/data/defect-trend-summary")
+    async def api_data_defect_trend_summary(releases: str):
+        return _load_defect_trend_summary(root, releases)
+
     # ── /api/releases/intelligence ────────────────────────────────────────────
 
     @app.post("/api/releases/intelligence")
@@ -4233,13 +4836,15 @@ def create_app(root: Path) -> FastAPI:
         try:
             result = ai_call("release_intelligence", messages, system=_ACTION_SYSTEM)
             if getattr(result, "ok", True):
-                parsed = _parse_json_text(result.content)
+                parsed = _parse_ai_json_content(result.content)
                 if isinstance(parsed, dict):
                     action_items = (parsed.get("action_items") or [])[:3]
                     notable_changes = (parsed.get("notable_changes") or [])[:4]
                     visualizations = parsed.get("visualizations") or {}
-        except Exception:
-            pass
+        except json.JSONDecodeError as exc:
+            print(f"[platform_server] release_intelligence JSON parse failed: {exc}", flush=True)
+        except Exception as exc:
+            print(f"[platform_server] release_intelligence failed: {exc}", flush=True)
 
         if not action_items or not notable_changes or not visualizations:
             fallback_actions, fallback_notables, fallback_visualizations = _release_intelligence_fallback(
@@ -4872,6 +5477,118 @@ def create_app(root: Path) -> FastAPI:
             return JSONResponse({"error": str(exc)}, status_code=503)
         except RuntimeError as exc:
             return JSONResponse({"error": str(exc)}, status_code=502)
+
+    # ── /api/minutes/actions/{item_id}/status ────────────────────────────────
+
+    @app.patch("/api/meeting-minutes/action-items/{item_id}/status")
+    async def api_mm_action_item_status(request: Request):
+        """Mark a meeting action item closed (manual) or re-open it.
+        Sets manual_override=1 so the pipeline never touches this item again.
+        """
+        try:
+            item_id = int(request.path_params["item_id"])
+        except (KeyError, ValueError):
+            return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid JSON body"}, status_code=400)
+        new_status = body.get("status")
+        if new_status not in ("open", "closed"):
+            return JSONResponse(
+                {"ok": False, "error": "status must be 'open' or 'closed'"},
+                status_code=400,
+            )
+
+        db_path = root / "shared" / "db" / "reporting.db"
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+
+        row = conn.execute(
+            "SELECT id FROM meeting_action_item WHERE id=?", (item_id,)
+        ).fetchone()
+        if not row:
+            conn.close()
+            return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
+
+        today = date.today().isoformat()
+        if new_status == "closed":
+            conn.execute(
+                """
+                UPDATE meeting_action_item
+                   SET status='closed', closed_by='manual',
+                       closed_signal='manual', closed_date=?,
+                       manual_override=1
+                 WHERE id=?
+                """,
+                (today, item_id),
+            )
+        else:  # re-open
+            conn.execute(
+                """
+                UPDATE meeting_action_item
+                   SET status='open', closed_by=NULL,
+                       closed_signal=NULL, closed_date=NULL,
+                       manual_override=1
+                 WHERE id=?
+                """,
+                (item_id,),
+            )
+
+        conn.commit()
+        conn.close()
+        return JSONResponse({"ok": True, "id": item_id, "status": new_status})
+
+    @app.patch("/api/meeting-minutes/action-items/{item_id}/validity")
+    async def api_mm_action_item_validity(request: Request):
+        """Accept, reject, or restore a meeting action item's validity classification.
+
+        accept  (validity='yes')       — moves item to main tracker; sets manual_override=1
+        reject  (validity='no')        — hides item everywhere; sets manual_override=1
+        restore (validity='uncertain') — returns item to Review queue; clears manual_override
+        """
+        try:
+            item_id = request.path_params["item_id"]
+            if not item_id:
+                raise ValueError("empty")
+        except (KeyError, ValueError):
+            return JSONResponse({"ok": False, "error": "invalid item_id"}, status_code=400)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "invalid JSON body"}, status_code=400)
+
+        new_validity = body.get("validity")
+        if new_validity not in ("yes", "uncertain", "no"):
+            return JSONResponse(
+                {"ok": False, "error": "validity must be 'yes', 'uncertain', or 'no'"},
+                status_code=400,
+            )
+
+        db_path = root / "shared" / "db" / "reporting.db"
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute(
+                "SELECT id FROM meeting_action_item WHERE id = ?", (item_id,)
+            ).fetchone()
+            if not row:
+                return JSONResponse({"ok": False, "error": "action item not found"}, status_code=404)
+
+            # Accept/reject sets manual_override=1 (human decision, pipeline skips permanently)
+            # Restore sets manual_override=0 (returns control to pipeline)
+            new_override = 0 if new_validity == "uncertain" else 1
+
+            conn.execute(
+                "UPDATE meeting_action_item SET validity = ?, manual_override = ? WHERE id = ?",
+                (new_validity, new_override, item_id),
+            )
+            conn.commit()
+            return JSONResponse({"ok": True, "id": item_id, "validity": new_validity})
+        finally:
+            conn.close()
 
     # ── /api/ccb/brief-item ───────────────────────────────────────────────────
 

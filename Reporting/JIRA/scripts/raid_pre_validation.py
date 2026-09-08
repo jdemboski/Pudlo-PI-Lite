@@ -34,6 +34,10 @@ import sys
 from datetime import datetime, timezone
 from typing import Optional
 
+# Ensure emoji in print() survives Windows cp1252 terminals
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout = open(sys.stdout.fileno(), mode="w", encoding="utf-8", buffering=1)
+
 # ── Path injection ────────────────────────────────────────────────────────────
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:

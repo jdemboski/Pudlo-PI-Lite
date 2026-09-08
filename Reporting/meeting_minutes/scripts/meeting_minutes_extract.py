@@ -60,15 +60,37 @@ Return this exact JSON structure:
   "recurring_cadence": "<one of: weekly | bi-weekly | monthly | ad-hoc>",
   "ai_themes": ["theme 1", "theme 2"],
   "action_items_enriched": [
-    {{"description_snippet": "first 60 chars of action item", "inferred_priority": "<High|Medium|Low>", "confidence": 0.85}}
+    {{
+      "description_snippet": "first 60 chars of action item",
+      "inferred_priority": "<High|Medium|Low>",
+      "confidence": 0.85,
+      "is_valid_action": "<yes|uncertain|no>",
+      "corrected_description": "cleaned task text only",
+      "corrected_owner": "Full Name or null",
+      "corrected_due_date": "timeframe string or null"
+    }}
   ]
 }}
 
 Rules:
-- attendees_normalized: normalize names to "First Last" format. Include only people, not roles.
-- ai_themes: 1-2 short thematic tags extracted from the content (e.g., "dependency risk", "resource constraint", "timeline pressure", "scope change"). Use the most prominent theme only; add a second only if clearly distinct.
-- action_items_enriched: for each action item, add an "owner" field. Set to the person's full name IF clearly a real person (e.g., "John Smith"). Set to null if: the owner is a role ("Presenter", "Facilitator"), a slash-separated entry ("John/Higbee"), a placeholder ("TBD", "Unknown"), or ambiguous. Only include confident person names. Match items by description_snippet (first 60 chars). confidence is your certainty 0.0-1.0.
-- Return valid JSON only — no markdown, no explanation.
+- attendees_normalized: normalize names to "First Last". Include only people, not roles.
+- ai_themes: 1-2 short thematic tags (e.g. "dependency risk", "timeline pressure"). Add second only if clearly distinct.
+- action_items_enriched — for each item:
+  - description_snippet: first 60 chars verbatim (match key — do NOT alter)
+  - inferred_priority: urgency/impact assessment
+  - confidence: certainty 0.0-1.0
+  - is_valid_action:
+      "yes"       — clearly a concrete assigned task
+      "uncertain" — ambiguous (vague statement, unclear ownership, embedded Q&A)
+      "no"        — a notice, heading, or non-action (e.g. "No action items identified",
+                    a question, a date label, a role name, pipe-delimited Q&A row)
+  - corrected_description: task text only — strip all pipe-delimited metadata
+    (e.g. "Execute testing | LJ and team | This week" → "Execute testing")
+  - corrected_owner: infer from raw_text context if stored owner is null or starts with
+    "(unattributed"; set to null if genuinely unknown. Real person names only, not roles.
+  - corrected_due_date: extract any embedded date/timeframe from description
+    (e.g. "| This week / early next week" → "This week / early next week"); null if absent.
+- Return valid JSON only — no markdown fences, no explanation.
 """
 
 # ---------------------------------------------------------------------------
@@ -176,7 +198,7 @@ def _extract_session(session: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _update_session(conn, session_id: str, extracted: dict) -> None:
+def _update_session(conn, session_id: str, extracted: dict, force: bool = False) -> None:
     """Write AI extraction results to meeting_session and action items.
 
     Updates:
@@ -216,26 +238,97 @@ def _update_session(conn, session_id: str, extracted: dict) -> None:
         ),
     )
 
-    # Update action item priority/confidence by snippet match
+    # Update action item priority/confidence/validity/corrections by snippet match
     action_items_enriched = extracted.get("action_items_enriched", []) or []
+    _MISSING = object()
+
+    # Pre-load all items for this session for whitespace-normalized matching.
+    # SQL exact match fails when ingest stored descriptions with extra internal
+    # whitespace (e.g. from pipe-delimited parsing) while the AI generates clean snippets.
+    import re as _re
+    def _norm(s: str) -> str:
+        return _re.sub(r'\s+', ' ', (s or "")).strip().lower()
+
+    session_items = conn.execute(
+        """
+        SELECT ai.id, ai.description, ai.validity, ai.manual_override
+          FROM meeting_action_item ai
+          JOIN meeting_action_item_session mais ON mais.action_item_id = ai.id
+         WHERE mais.session_id = ?
+        """,
+        (session_id,),
+    ).fetchall()
+    # Build normalized-snippet → item lookup
+    item_by_norm_snip: dict = {}
+    for row in session_items:
+        norm = _norm(row[1])[:60]
+        item_by_norm_snip[norm] = row  # (id, description, validity, manual_override)
+
     for enriched in action_items_enriched:
         snippet = (enriched.get("description_snippet") or "")[:60]
+        if not snippet:
+            continue
+
+        # Try exact-normalized match first, then prefix scan
+        norm_snip = _norm(snippet)
+        existing = item_by_norm_snip.get(norm_snip)
+        if existing is None:
+            # Try matching any stored item whose normalized description starts with norm_snip
+            for norm_key, row in item_by_norm_snip.items():
+                if norm_key.startswith(norm_snip) or norm_snip.startswith(norm_key):
+                    existing = row
+                    break
+        if not existing:
+            continue
+
+        # existing is a plain tuple: (id, description, validity, manual_override)
+        item_id = existing[0]
+        current_validity = existing[2]
+        is_manual = existing[3] == 1
+
+        # Skip rules per spec:
+        if is_manual:
+            continue  # human decision — pipeline never touches this
+        if current_validity == "yes" and not force:
+            continue  # AI already confirmed valid; skip on normal run to prevent flip-flopping
+
         priority = enriched.get("inferred_priority")
         confidence = enriched.get("confidence")
-        if snippet and priority:
-            conn.execute(
-                """
-                UPDATE meeting_action_item
-                SET inferred_priority = ?, confidence = ?
-                WHERE id IN (
-                    SELECT action_item_id
-                    FROM meeting_action_item_session
-                    WHERE session_id = ?
-                )
-                  AND SUBSTR(description, 1, 60) = ?
-                """,
-                (priority, confidence, session_id, snippet),
-            )
+        validity = enriched.get("is_valid_action")  # "yes"|"uncertain"|"no"
+        corrected_desc = enriched.get("corrected_description") or None
+        corrected_owner = enriched.get("corrected_owner", _MISSING)
+        corrected_due = enriched.get("corrected_due_date") or None
+
+        # Build dynamic UPDATE — only set fields that the AI returned
+        sets = []
+        vals = []
+        if priority:
+            sets.append("inferred_priority = ?")
+            vals.append(priority)
+        if confidence is not None:
+            sets.append("confidence = ?")
+            vals.append(confidence)
+        if validity:
+            sets.append("validity = ?")
+            vals.append(validity)
+        if corrected_desc:
+            sets.append("description = ?")
+            vals.append(corrected_desc)
+        if corrected_owner is not _MISSING:
+            sets.append("owner = ?")
+            vals.append(corrected_owner)  # None if AI returned null (clears owner), else the name string
+        if corrected_due:
+            sets.append("due_date = ?")
+            vals.append(corrected_due)
+
+        if not sets:
+            continue
+
+        vals.append(item_id)
+        conn.execute(
+            f"UPDATE meeting_action_item SET {', '.join(sets)} WHERE id = ?",
+            vals,
+        )
 
     # Commit after each session for partial-progress safety
     conn.commit()
@@ -386,7 +479,7 @@ def main() -> int:
                     failed_count += 1
                     continue
                 try:
-                    _update_session(conn, session_id, extracted)
+                    _update_session(conn, session_id, extracted, force=args.force)
                     extracted_count += 1
                     print(f"[{SCRIPT_NAME}] Extracted (batch): {label}", flush=True)
                 except Exception as exc:
@@ -420,7 +513,7 @@ def main() -> int:
                     continue
 
                 try:
-                    _update_session(conn, session_id, extracted)
+                    _update_session(conn, session_id, extracted, force=args.force)
                     extracted_count += 1
                     print(f"[{SCRIPT_NAME}] Extracted: {label}", flush=True)
                 except Exception as exc:

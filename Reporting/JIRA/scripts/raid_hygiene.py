@@ -254,7 +254,7 @@ def _normalize_set(values) -> frozenset:
 # ---------------------------------------------------------------------------
 
 _ISSUE_COLS = [
-    "issue_key", "issue_type", "status", "summary", "priority", "assignee",
+    "issue_key", "issue_type", "status", "summary", "priority", "assignee", "reporter",
     "updated_at", "due_date", "resolved_at", "route_bucket", "extras_json",
 ]
 
@@ -620,7 +620,8 @@ def _make_finding(issue: dict, check_type: str, theme: str, severity: str, queue
                    overdue: bool = False, overdue_business_days=None,
                    sla_breach: bool = False,
                    response_sla_business_days=None, response_due_date=None,
-                   clean_compliance_eligible: bool = True) -> dict:
+                   clean_compliance_eligible: bool = True,
+                   product_line: str = "") -> dict:
     return {
         "issue_key":                   issue["issue_key"],
         "check_type":                  check_type,
@@ -634,6 +635,7 @@ def _make_finding(issue: dict, check_type: str, theme: str, severity: str, queue
         "status":                      issue.get("status") or "",
         "priority":                    issue.get("priority") or "",
         "assignee":                    issue.get("assignee") or "",
+        "reporter":                    issue.get("reporter") or "",
         "summary":                     issue.get("summary") or "",
         "created_at":                  created_at,
         "due_date":                    due_date,
@@ -647,6 +649,7 @@ def _make_finding(issue: dict, check_type: str, theme: str, severity: str, queue
         "response_due_date":           response_due_date,
         "clean_compliance_eligible":   int(bool(clean_compliance_eligible)),
         "description":                 description,
+        "product_line":                product_line,
     }
 
 
@@ -813,6 +816,7 @@ def process_issues(issues: list, changes_by_issue: dict, canonical_by_issue: dic
             response_sla_business_days=response_sla_days,
             response_due_date=response_due_date.isoformat() if response_due_date else None,
             clean_compliance_eligible=clean_compliance_eligible,
+            product_line=get_aliased_field(extras, "product_line", aliases_cfg),
         )
 
         # -- Action Queue finding (mutually exclusive) --------------------------
@@ -913,11 +917,11 @@ def process_issues(issues: list, changes_by_issue: dict, canonical_by_issue: dic
 _FINDING_INSERT_COLS = [
     "client", "account", "issue_key", "check_type", "theme", "severity", "queue",
     "cohort", "action_priority", "issue_type", "route_bucket", "status", "priority",
-    "assignee", "summary", "created_at", "due_date", "age_business_days",
+    "assignee", "reporter", "summary", "created_at", "due_date", "age_business_days",
     "staleness_business_days", "last_meaningful_update_date", "overdue_flag",
     "overdue_business_days", "sla_breach", "response_sla_business_days",
     "response_due_date", "clean_compliance_eligible", "description",
-    "first_detected_date", "last_seen_date",
+    "product_line", "first_detected_date", "last_seen_date",
 ]
 
 _FINDING_UPDATE_COLS = [c for c in _FINDING_INSERT_COLS if c not in (
