@@ -661,6 +661,12 @@ def _ai_insight(p: dict, _cfg: dict, cache: dict) -> tuple[str, str]:
     bugs = p["bugs"]
     raid = p["raid"]
 
+    try:
+        from shared_lib import load_ai_style_guide as _load_sg
+        style_guide = _load_sg()
+    except Exception:
+        style_guide = ""
+
     prompt = f"""Program: BIOS ERP implementation (SW/BIOS engagement)
 Release: {p['release']} (JIRA fix version: {p['fix_version'] or 'unmapped'})
 
@@ -672,10 +678,7 @@ Key signals:
 - Bugs: {bugs['open']} open ({bugs['critical']} critical)
 - RAID: {raid['open']} open, {raid['escalated']} escalated to CCB
 
-In 2-3 sentences, state:
-1. What the combined signals mean for delivery risk on this specific release
-2. One concrete action the release lead or program management should take this week
-Be direct. Name specific numbers. Do not start with the release name. No emojis."""
+In 2-3 sentences summarise the delivery health of this release — what the combined signals mean for timeline confidence and where the primary risk is concentrated. This is a status summary for senior leaders, not a recommendation memo. Be direct. Use specific numbers. Do not start with the release name. No emojis."""
 
     try:
         from ai_client import AIUnavailableError
@@ -684,6 +687,7 @@ Be direct. Name specific numbers. Do not start with the release name. No emojis.
             result = _ai_call(
                 task="per_release_insight",
                 messages=[{"role": "user", "content": prompt}],
+                system=style_guide or None,
             )
             text = result.content
         except AIUnavailableError:
@@ -1042,6 +1046,8 @@ def _render_release_html(p: dict, cfg: dict) -> str:
     insight     = p["insight"]
     named       = p.get("named") or {}
     sentinel    = p.get("sentinel") or []
+    why_status  = p.get("why_status") or {}
+    why_explanation = why_status.get("explanation", "") if isinstance(why_status, dict) else ""
 
     # Pre-compute color classes
     hc = health_col   # "red" | "amber" | "green"
@@ -1074,9 +1080,10 @@ def _render_release_html(p: dict, cfg: dict) -> str:
     stacked_fallback_html = '<span style="color:var(--text-muted);font-size:11px">No features linked to this release</span>'
     named_features_html = _named_features_block(feat["total"], named.get("features", []))
 
-    # ---- Named RAID / CR detail (Section 03) ----
+    # ---- Named RAID / CR / Defect detail ----
     raid_named_html = _named_pressure_block(raid["open"], named.get("raid_open", []), "RAID Items")
     cr_named_html   = _named_pressure_block(crs["open"],  named.get("crs_open", []),  "Change Requests")
+    defects_named_html = _named_pressure_block(bugs["open"], named.get("bugs_open", []), "Open Defects")
     pressure_named_html = (
         f'<div class="two-col" style="margin-top:14px">{raid_named_html}{cr_named_html}</div>'
         if (raid_named_html or cr_named_html) else ""
@@ -1440,6 +1447,13 @@ body {{ font-family: var(--pi-font-sans); background: var(--bg); color: var(--te
   .ipp-strip {{ flex-wrap: wrap; }}
   .ipp-cell {{ min-width: 50%; }}
 }}
+
+/* ---- Why-status causal explanation ---- */
+.why-status-bar {{
+  margin-top: 12px; font-size: 12px; color: rgba(255,255,255,.8); line-height: 1.55;
+  padding: 10px 14px; background: rgba(255,255,255,.06); border-radius: 4px;
+  border-left: 3px solid rgba(255,255,255,.25);
+}}
 </style>
 </head>
 <body>
@@ -1454,6 +1468,7 @@ body {{ font-family: var(--pi-font-sans); background: var(--bg); color: var(--te
     </div>
     <div class="health-badge">{health_lab}</div>
   </div>
+  {f'<div class="why-status-bar">{_esc(why_explanation)}</div>' if why_explanation else ""}
 </div>
 
 <nav class="rp-tabs" role="tablist" onkeydown="rpTabKey(event)">
@@ -1461,6 +1476,7 @@ body {{ font-family: var(--pi-font-sans); background: var(--bg); color: var(--te
   <button class="rp-tab" role="tab" tabindex="-1" onclick="rpSetTab(1)">Delivery<span class="rp-tab-badge">{feat['total']}</span></button>
   <button class="rp-tab" role="tab" tabindex="-1" onclick="rpSetTab(2)">Risk &amp; CRs<span class="rp-tab-badge">{raid['open'] + crs['open']}</span></button>
   <button class="rp-tab" role="tab" tabindex="-1" onclick="rpSetTab(3)">Milestones<span class="rp-tab-badge">{len(milestones)}</span></button>
+  <button class="rp-tab" role="tab" tabindex="-1" onclick="rpSetTab(4)">Defects<span class="rp-tab-badge">{bugs['open']}</span></button>
 </nav>
 
 <div class="page-body">
@@ -1531,6 +1547,19 @@ body {{ font-family: var(--pi-font-sans); background: var(--bg); color: var(--te
   </div>
 </div>
 
+<!-- Defects -->
+<div class="rp-panel">
+  <div class="section {'accent-red' if bugs['critical'] >= 3 else 'accent-amber' if bugs['open'] > 20 else ''}">
+    <div class="section-title">Open Defects ({bugs['open']} open &middot; {bugs['critical']} critical)</div>
+    <div class="tiles-grid" style="margin-bottom:14px">
+      {_tile("Open Bugs", str(bugs["open"]), f"{bugs['critical']} critical", bug_color)}
+      {_tile("Total Bugs", str(bugs["total"]), f"{bugs['done']} resolved", _MUTED)}
+    </div>
+    {defects_named_html or '<div class="empty-txt">No open defects for this release — or defect data not yet available in this environment.</div>'}
+    {'<div class="note-txt" style="margin-top:10px">Showing highest-priority open defects. Critical = P1 in JIRA.</div>' if named.get("bugs_open") else ''}
+  </div>
+</div>
+
 </div><!-- /page-body -->
 
 <div style="border-top:1px solid var(--border);padding:12px 32px;font-size:9px;color:var(--text-muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -1539,7 +1568,7 @@ body {{ font-family: var(--pi-font-sans); background: var(--bg); color: var(--te
 </div>
 
 <script>
-var RP_TAB_NAMES = ['overview', 'delivery', 'risk', 'milestones'];
+var RP_TAB_NAMES = ['overview', 'delivery', 'risk', 'milestones', 'defects'];
 
 function rpSetTab(n, fromHash) {{
   var tabs = document.querySelectorAll('.rp-tab');
@@ -1657,6 +1686,16 @@ def main() -> int:
 
     cache = _load_insight_cache(pages_dir) if not args.dry_run else {}
 
+    # Load per-release why_status from intelligence synthesis
+    why_status_map: dict = {}
+    intel_path = root / "exec_report" / "outputs" / "payloads" / "intelligence_latest.json"
+    if intel_path.exists():
+        try:
+            intel_data = json.loads(intel_path.read_text(encoding="utf-8"))
+            why_status_map = intel_data.get("why_status", {}) or {}
+        except Exception:
+            pass
+
     db_path = _find_db(root)
     if db_path:
         print(f"  [db] Found reporting DB: {db_path}")
@@ -1687,7 +1726,8 @@ def main() -> int:
             else:
                 text   = _deterministic_insight(payload)
                 source = "deterministic"
-            payload["insight"] = {"text": text, "source": source}
+            payload["insight"]    = {"text": text, "source": source}
+            payload["why_status"] = why_status_map.get(rel, {})
 
             if args.dry_run:
                 ipp = payload["ipp"]

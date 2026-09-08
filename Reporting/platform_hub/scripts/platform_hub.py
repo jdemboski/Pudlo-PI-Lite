@@ -473,7 +473,7 @@ def _build_sidebar(payload: dict, hub_dir: Path, root: Path,
             ccb_items += f'<a href="{href}" target="_blank" class="pi-nav-item">📄 {date}</a>\n'
 
     meeting_item = (
-        f'<a href="{meeting_href}" target="_blank" class="pi-nav-item">🗒️ Meeting Minutes</a>'
+        f'<a href="{meeting_href}" target="_blank" class="pi-nav-item">🗒️ Program Ops Brief</a>'
         if meeting_href else
         '<span class="pi-nav-item" style="color:var(--pi-chrome-muted)">No output yet</span>'
     )
@@ -528,8 +528,8 @@ def _render_html(payload: dict, cfg: dict, ccb_runs: list,
     hub_href     = _href(hub_latest)
     dash_href    = _href(dash_latest)
     orch_href    = _href(orch_ui)
-    meeting_spa  = root / "meeting_minutes" / "outputs" / "meeting_minutes_spa_latest.html"
-    meeting_href = _rel(meeting_spa, hub_dir) if meeting_spa.exists() else ""
+    program_ops_html = root / "program_ops" / "outputs" / "program_ops_brief_latest.html"
+    meeting_href = _rel(program_ops_html, hub_dir) if program_ops_html.exists() else ""
 
     releases = payload.get("release_health", {}).get("releases", [])
 
@@ -594,7 +594,7 @@ def _render_html(payload: dict, cfg: dict, ccb_runs: list,
     )
 
     meeting_ops_link = (
-        f'<a href="{meeting_href}" target="_blank" class="pi-btn pi-btn-ghost">🗒️ Meeting Minutes &rarr;</a>'
+        f'<a href="{meeting_href}" target="_blank" class="pi-btn pi-btn-ghost">🗒️ Program Ops Brief &rarr;</a>'
         if meeting_href else
         '<span class="pi-badge pi-badge-neutral">Run pipeline to generate</span>'
     )

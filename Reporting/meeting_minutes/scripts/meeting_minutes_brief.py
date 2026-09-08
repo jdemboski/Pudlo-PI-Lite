@@ -204,9 +204,15 @@ def _generate_brief(
         action_count=action_count,
     )
 
+    try:
+        from shared_lib import load_ai_style_guide as _load_sg
+        _style = _load_sg()
+    except Exception:
+        _style = ""
     result = _ai_call(
         task="meeting_minutes_brief",
         messages=[{"role": "user", "content": prompt}],
+        system=_style or None,
     )
 
     return result.content

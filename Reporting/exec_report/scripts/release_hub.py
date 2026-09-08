@@ -959,9 +959,15 @@ Return ONLY a JSON object — no markdown fences, no preamble, no trailing text:
 }}"""
 
     try:
+        try:
+            from shared_lib import load_ai_style_guide as _load_sg
+            _style = _load_sg()
+        except Exception:
+            _style = ""
         ai_result = _ai_call(
             task="brief_generation",
             messages=[{"role": "user", "content": prompt}],
+            system=_style or None,
         )
         raw = ai_result.content
         src_tag = "ai"

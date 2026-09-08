@@ -32,6 +32,7 @@ from program_ops_signals import assemble_program_digest  # noqa: E402
 SCRIPT_NAME = "program_ops_brief"
 _DB_REL = "shared/db/reporting.db"
 _PAYLOAD_REL = "program_ops/outputs/program_ops_payload_latest.json"
+_HTML_REL   = "program_ops/outputs/program_ops_brief_latest.html"
 _MANIFEST_REL = "orchestrator/manifests/program_ops_brief_manifest.json"
 
 _RELEASE_MODEL = "claude-haiku-4-5-20251001"
@@ -100,6 +101,135 @@ def _call_program_narration(ctx: str, window: int) -> str:
         system=system_prompt,
     )
     return result.content
+
+
+def _render_html(payload: dict, root: Path) -> str:
+    try:
+        import sys as _sys
+        _shared = str(root / "shared" / "scripts")
+        if _shared not in _sys.path:
+            _sys.path.insert(0, _shared)
+        import shared_design as _sd
+        fonts = _sd.GOOGLE_FONTS_LINK
+        css_base = _sd.CSS_BASE
+        css_comp = _sd.CSS_COMPONENTS
+    except Exception:
+        fonts = ""
+        css_base = css_comp = ""
+
+    prog    = payload.get("program", {})
+    releases = payload.get("releases", [])
+    gen_at  = payload.get("generated_at", "")[:19].replace("T", " ")
+    degraded = payload.get("degraded", False)
+
+    kpi      = prog.get("kpi", {})
+    feats_if = kpi.get("features_in_flight", 0)
+    open_ai  = kpi.get("open_actions", 0)
+
+    narration_html = ""
+    if prog.get("narration"):
+        import re as _re
+        text = prog["narration"]
+        # Bold markdown **text** → <strong>
+        text = _re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+        narration_html = f'<div class="po-narration">{text}</div>'
+
+    kpi_html = f"""
+<div class="po-kpi-row">
+  <div class="po-kpi"><div class="po-kpi-val">{feats_if}</div><div class="po-kpi-lbl">Features in Flight</div></div>
+  <div class="po-kpi"><div class="po-kpi-val">{open_ai}</div><div class="po-kpi-lbl">Open Action Items</div></div>
+  {'<div class="po-kpi po-kpi-warn"><div class="po-kpi-val">⚠</div><div class="po-kpi-lbl">Degraded · No AI Key</div></div>' if degraded else ""}
+</div>"""
+
+    _health_colors = {"Red": "#C8102E", "Amber": "#B45309", "Green": "#15803D", "Grey": "var(--pi-text-muted)"}
+
+    release_cards = ""
+    for rel in releases:
+        health   = rel.get("health", "Grey")
+        color    = _health_colors.get(health, "var(--pi-text-muted)")
+        nar_text = rel.get("narration") or rel.get("narration_context") or ""
+        import re as _re2
+        nar_text = _re2.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", nar_text)
+        kpi_r    = rel.get("kpi") or {}
+        if isinstance(kpi_r, str):
+            kpi_r = {}
+        feat_total = kpi_r.get("features_total", "—")
+        feat_done  = kpi_r.get("features_done", "—")
+        p1_open    = kpi_r.get("bugs_p1_open", 0)
+        p1_chip    = f'<span class="po-chip po-chip-red">P1 bugs: {p1_open}</span>' if p1_open else ""
+
+        sig_items = ""
+        for s in (rel.get("signals") or []):
+            if isinstance(s, dict):
+                sev   = s.get("severity", "medium")
+                color_s = {"critical": "#C8102E", "high": "#B45309"}.get(sev, "var(--pi-text-muted)")
+                sig_items += f'<li style="color:{color_s}">{s.get("headline","")}</li>'
+
+        release_cards += f"""
+<div class="po-card" style="border-left-color:{color}">
+  <div class="po-card-header">
+    <span class="po-card-title">{rel.get("release","")}</span>
+    <span class="po-chip" style="background:{color};color:#fff">{health}</span>
+    <span class="po-chip po-chip-muted">{rel.get("velocity_arrow","→")} {feat_done}/{feat_total} done</span>
+    {p1_chip}
+  </div>
+  <div class="po-card-narration">{nar_text}</div>
+  {'<ul class="po-signals">' + sig_items + '</ul>' if sig_items else ""}
+</div>"""
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Program Ops Brief</title>
+{fonts}
+<style>
+{css_base}
+{css_comp}
+*,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
+body{{font-family:var(--pi-font-sans,"DM Sans",sans-serif);background:var(--pi-bg,#f5f6fa);color:var(--pi-text,#1a1d23);font-size:13px;line-height:1.5}}
+.po-header{{background:var(--pi-chrome-bg,#0d1b2e);color:#fff;padding:20px 32px}}
+.po-header-title{{font-size:22px;font-weight:800;letter-spacing:-.01em}}
+.po-header-sub{{font-size:10px;color:rgba(255,255,255,.5);margin-top:4px;text-transform:uppercase;letter-spacing:.08em}}
+.po-body{{max-width:900px;margin:0 auto;padding:24px 20px 48px}}
+.po-section-title{{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pi-text-muted,#6b7280);margin-bottom:10px}}
+.po-narration{{font-size:13px;line-height:1.65;color:var(--pi-text,#1a1d23);background:var(--pi-card-bg,#fff);border:1px solid var(--pi-border,#e5e7eb);border-left:4px solid var(--pi-accent,#3b5fc0);padding:16px 18px;border-radius:0 6px 6px 0;margin-bottom:20px}}
+.po-kpi-row{{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}}
+.po-kpi{{background:var(--pi-card-bg,#fff);border:1px solid var(--pi-border,#e5e7eb);border-radius:8px;padding:14px 18px;flex:1;min-width:120px;text-align:center}}
+.po-kpi-warn{{border-color:#B45309}}
+.po-kpi-val{{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}}
+.po-kpi-lbl{{font-size:10px;color:var(--pi-text-muted,#6b7280);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}}
+.po-card{{background:var(--pi-card-bg,#fff);border:1px solid var(--pi-border,#e5e7eb);border-left:4px solid #6b7280;border-radius:0 8px 8px 0;padding:16px 18px;margin-bottom:14px}}
+.po-card-header{{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}}
+.po-card-title{{font-size:14px;font-weight:700;flex:1}}
+.po-card-narration{{font-size:12.5px;line-height:1.6;color:var(--pi-text,#1a1d23)}}
+.po-chip{{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}}
+.po-chip-muted{{background:var(--pi-muted-bg,#f3f4f6);color:var(--pi-text-muted,#6b7280)}}
+.po-chip-red{{background:#FEE2E2;color:#991B1B}}
+.po-signals{{margin-top:10px;padding-left:16px;font-size:11px;list-style:disc;color:var(--pi-text-muted,#6b7280)}}
+.po-signals li{{margin-bottom:3px}}
+.po-footer{{border-top:1px solid var(--pi-border,#e5e7eb);padding:12px 32px;font-size:9px;color:var(--pi-text-muted,#6b7280);display:flex;justify-content:space-between}}
+</style>
+</head>
+<body>
+<div class="po-header">
+  <div class="po-header-title">Program Ops Brief</div>
+  <div class="po-header-sub">Delivery readiness digest &middot; Generated {gen_at} UTC</div>
+</div>
+<div class="po-body">
+  <div class="po-section-title">Program Summary</div>
+  {kpi_html}
+  {narration_html}
+  <div class="po-section-title">Release Status</div>
+  {release_cards or '<div style="color:var(--pi-text-muted)">No releases in scope.</div>'}
+</div>
+<div class="po-footer">
+  <span>PI Enablement Lite &mdash; Program Ops Brief</span>
+  <span>Generated {gen_at} UTC</span>
+</div>
+</body>
+</html>"""
 
 
 def _write_manifest(root: Path, status: str, duration_s: float):
@@ -243,6 +373,10 @@ def main(argv=None) -> int:
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(json.dumps(payload, indent=2, default=str))
             print(f"[{SCRIPT_NAME}] Payload written to {out_path}", flush=True)
+
+            html_path = reporting_root / _HTML_REL
+            html_path.write_text(_render_html(payload, reporting_root), encoding="utf-8")
+            print(f"[{SCRIPT_NAME}] HTML written to {html_path}", flush=True)
 
         duration = time.time() - t0
         status = "DEGRADED" if degraded else "OK"

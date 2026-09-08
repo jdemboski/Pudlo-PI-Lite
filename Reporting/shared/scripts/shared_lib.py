@@ -264,6 +264,34 @@ def load_json_config(path: str):
         return json.load(fh)
 
 
+_STYLE_GUIDE_CACHE: str = ""
+
+
+def load_ai_style_guide(reporting_root=None) -> str:
+    """Return the contents of health_report/authoring/style_guide.md, cached after first load.
+
+    Falls back silently to empty string so callers can always append it without guarding."""
+    global _STYLE_GUIDE_CACHE
+    if _STYLE_GUIDE_CACHE:
+        return _STYLE_GUIDE_CACHE
+    candidates = []
+    if reporting_root:
+        from pathlib import Path
+        candidates.append(Path(reporting_root) / "health_report" / "authoring" / "style_guide.md")
+    # Derive from this file's location: shared/scripts/ -> Reporting/
+    from pathlib import Path
+    here = Path(__file__).resolve().parent.parent.parent
+    candidates.append(here / "health_report" / "authoring" / "style_guide.md")
+    for p in candidates:
+        if p.exists():
+            try:
+                _STYLE_GUIDE_CACHE = p.read_text(encoding="utf-8").strip()
+                return _STYLE_GUIDE_CACHE
+            except Exception:
+                continue
+    return ""
+
+
 # ---------------------------------------------------------------------------
 # Timestamp helpers
 # ---------------------------------------------------------------------------
