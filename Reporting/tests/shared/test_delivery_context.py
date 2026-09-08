@@ -271,3 +271,125 @@ def test_blocking_consequences_empty_db():
     conn = _base_conn()
     result = _blocking_consequences(conn, "November 2026")
     assert result == []
+
+
+from delivery_context import (
+    _release_velocity, _defect_signals,
+    _milestone_gates_for_release, _open_crs_for_release,
+)
+
+
+def _velocity_conn(rows: list[tuple]) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE qualification_history (run_date TEXT, ipp_release TEXT, jira_done_pct REAL, ipp_completion_pct REAL)")
+    for row in rows:
+        conn.execute("INSERT INTO qualification_history VALUES (?,?,?,?)", row)
+    conn.commit()
+    return conn
+
+
+def test_release_velocity_computes_14d_delta():
+    from datetime import date, timedelta
+    today = date.today().isoformat()
+    two_weeks_ago = (date.today() - timedelta(days=14)).isoformat()
+    conn = _velocity_conn([
+        (today, "November 2026", 60.0, 55.0),
+        (two_weeks_ago, "November 2026", 50.0, 45.0),
+    ])
+    v = _release_velocity(conn, "November 2026")
+    assert abs(v["completion_delta_14d"] - 10.0) < 0.01
+    assert v["trajectory"] == "accelerating"
+
+
+def test_release_velocity_stalling_on_small_delta():
+    from datetime import date, timedelta
+    today = date.today().isoformat()
+    two_weeks_ago = (date.today() - timedelta(days=14)).isoformat()
+    conn = _velocity_conn([
+        (today, "November 2026", 50.5, 50.0),
+        (two_weeks_ago, "November 2026", 50.0, 49.5),
+    ])
+    v = _release_velocity(conn, "November 2026")
+    assert v["trajectory"] == "flat"
+
+
+def test_release_velocity_no_history():
+    conn = _velocity_conn([])
+    v = _release_velocity(conn, "November 2026")
+    assert v["completion_delta_14d"] is None
+    assert v["trajectory"] == "unknown"
+
+
+def _gate_conn(gates: list[tuple]) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE ss_ipp_row_current (row_type TEXT, row_label TEXT, planned_finish TEXT, ipp_release TEXT, status TEXT)")
+    for g in gates:
+        conn.execute("INSERT INTO ss_ipp_row_current VALUES (?,?,?,?,?)", g)
+    conn.commit()
+    return conn
+
+
+def test_milestone_gates_returns_upcoming_only():
+    from datetime import date, timedelta
+    future = (date.today() + timedelta(days=9)).isoformat()
+    past = (date.today() - timedelta(days=5)).isoformat()
+    conn = _gate_conn([
+        ("milestone", "UAT Exit", future, "November 2026", "Not Started"),
+        ("milestone", "Kickoff", past, "November 2026", "Complete"),
+    ])
+    result = _milestone_gates_for_release(conn, "November 2026")
+    assert len(result) == 1
+    assert result[0]["name"] == "UAT Exit"
+    assert result[0]["days_until"] >= 8
+
+
+def test_milestone_gates_empty():
+    conn = _gate_conn([])
+    assert _milestone_gates_for_release(conn, "November 2026") == []
+
+
+def _cr_conn(crs: list[tuple]) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript("""
+        CREATE TABLE issue_current (
+            issue_key TEXT, summary TEXT, status TEXT, issue_type TEXT,
+            assignee TEXT, active_flag INTEGER DEFAULT 1, extras_json TEXT
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT, fix_version_name TEXT, status TEXT,
+            issue_type TEXT, route_bucket TEXT,
+            canonical_release_flag INTEGER DEFAULT 1, client TEXT, account TEXT
+        );
+        CREATE TABLE release_mapping (ipp_release TEXT, jira_fix_version TEXT);
+        CREATE TABLE issue_history (
+            issue_key TEXT, valid_from_utc TEXT, client TEXT, account TEXT
+        );
+    """)
+    conn.execute("INSERT INTO release_mapping VALUES ('November 2026', 'Nov26')")
+    for cr in crs:
+        conn.execute("INSERT INTO issue_current VALUES (?,?,?,?,?,1,'{}')", cr[:5])
+        conn.execute("INSERT INTO issue_fix_version VALUES (?,?,?,?,?,1,'SW','BIOS')",
+                     (cr[0], "Nov26", cr[2], "Change Request", "cr"))
+        conn.execute("INSERT INTO issue_history VALUES (?,?,'SW','BIOS')",
+                     (cr[0], cr[5]))
+    conn.commit()
+    return conn
+
+
+def test_open_crs_returns_open_only():
+    conn = _cr_conn([
+        ("BDEV-CR1", "Open CR", "Open", "Change Request", "Alice", "2026-01-01T00:00:00"),
+        ("BDEV-CR2", "Done CR", "Done", "Change Request", "Bob", "2026-01-01T00:00:00"),
+    ])
+    result = _open_crs_for_release(conn, "November 2026")
+    assert len(result) == 1
+    assert result[0]["key"] == "BDEV-CR1"
+    assert result[0]["age_days"] > 0
+
+
+def test_open_crs_empty():
+    conn = _cr_conn([])
+    assert _open_crs_for_release(conn, "November 2026") == []
