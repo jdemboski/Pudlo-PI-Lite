@@ -416,11 +416,17 @@ ready to adopt them. This is the anchor for what "mission critical" means.
 
 MISSION-CRITICAL FILTER — apply before including any output item:
 An item is mission critical if a program executive reading only this item would have information \
-that changes their decision-making or risk exposure today. Exclude anything that does not pass:
-- Governance hygiene (open ticket counts, unassigned fields, record ages without business consequence)
-- x-of-y counts without a named business consequence
-- Status descriptions that would be equally true for any large ERP program
+that changes their decision-making or risk exposure today. Automatically exclude:
+- Governance hygiene: open ticket counts, unassigned owner fields, escalations with no named owner, \
+  record ages without a stated business consequence, overdue dates presented as facts without showing \
+  what capability is blocked
+- x-of-y counts without a named business consequence for a specific release or capability
+- Status descriptions that would be equally true for any large ERP program ("RAID items remain open", \
+  "milestones are overdue", "decisions are pending")
 - Conclusions that describe what the data shows rather than what it means for program success
+Note: "six escalations have no named owner" does NOT pass the filter. "The six unowned escalations \
+include the OSD cloud migration, which now operates 44 days past EOL and is accumulating live tax \
+exposure" DOES pass — because the business consequence is named.
 
 YOUR ANALYTICAL TASK:
 1. For each near-term release, state the root cause of its current delivery status — not the metric \
@@ -452,14 +458,24 @@ what changes the verdict.
 
 critical_item_context: root_cause is what drives the item — distinct from its consequence.
 
+NAMING RULE: Individual names appear ONLY when they establish concentration risk that cannot be \
+described without naming who holds what share. "A single assignee holds 38% of November UAT" is \
+preferable to naming the individual unless the name is already public program record for this risk. \
+When in doubt, describe the role or position ("the primary UAT coordinator") not the person.
+
 PROHIBITED everywhere:
 - "may", "could potentially", any hedge language
-- Opening executive_brief with a capability inventory
-- Individual names in KTK items already named in the brief
+- Opening executive_brief with a capability inventory ("Release X carries A, B, C...")
+- Governance hygiene items (unowned escalation counts, unnamed owner fields, overdue dates without \
+  business consequence) — these fail the mission-critical filter and must be excluded
 - Conclusions equally true for any large ERP program
 - Restating data as insight
 - Directives, asks, or recommendations ("requires X to happen", "needs a decision", "should", \
-"must", "the team should", "leadership should", "requires executive action")
+  "must", "the team should", "leadership should", "requires executive action", \
+  "requires a deliberate choice")
+- Banned filler words: "progressing well", "various", "some", "ongoing efforts", "as needed"
+- Ticket IDs or exact dates in executive_brief or key_things_to_know conclusion/causal fields — \
+  JIRA keys belong only in critical_item_context.key
 
 Return ONLY valid JSON — no preamble, no markdown fences:
 {
