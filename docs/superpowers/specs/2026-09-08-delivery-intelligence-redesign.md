@@ -298,19 +298,144 @@ Replace abstract x-of-y counts with delivery-trajectory signals:
 
 ---
 
+---
+
+## Shared Module: `shared/scripts/delivery_context.py`
+
+The delivery context builder is extracted as a shared module rather than a private function inside `generate_structural_findings.py`. This makes it a platform-level building block that any pipeline step can import and reuse — today `generate_structural_findings.py` and `program_ops_brief.py`, and future consumers without duplicating SQL.
+
+### Public API
+
+```python
+def build_delivery_context(
+    conn: sqlite3.Connection,
+    near_term_releases: list[str],
+    all_releases: list[str],
+) -> dict[str, ReleaseDeliveryContext]:
+    """
+    Returns a per-release delivery picture for all near-term releases.
+    Gracefully returns empty structures for releases with no data.
+    """
+```
+
+Where `ReleaseDeliveryContext` is a typed dict matching the structure defined in the Architecture section above: `stage_distribution`, `active_stage`, `velocity`, `workstreams` (with `features_by_stage` and `blocking_consequences`), `defect_signals`, `milestone_gates`, `open_crs`.
+
+### Internal functions (not exported)
+
+- `_workstream_features(conn, release)` — features by component grouped by stage
+- `_blocking_consequences(conn, release)` — RAID/CR items filtered to those blocking active features
+- `_open_crs_for_release(conn, release)` — open CRs linked to release scope
+- `_defect_signals(conn, release, fix_version)` — wraps existing defect trend logic
+- `_release_velocity(conn, release)` — 14-day delta from `qualification_history`
+- `_milestone_gates_for_release(conn, release)` — upcoming gates scoped per release
+- `_derive_active_stage(stage_dist)` — deterministic phase classification
+
+### Import pattern for consumers
+
+```python
+from shared.scripts.delivery_context import build_delivery_context
+```
+
+Both `generate_structural_findings.py` and `program_ops_brief.py` call `build_delivery_context()` once at the top of their respective `generate()` / `main()` functions, passing the shared DB connection. The function runs once per call — no caching needed at this layer since each pipeline step runs in a fresh process.
+
+---
+
+## Program Ops Brief Redesign
+
+### Current problem
+
+`program_ops_brief.py` calls `assemble_program_digest()` from `program_ops_signals.py`, which reads overdue milestone flags and signal types from Smartsheet consumer CSVs. This produces the same hygiene-heavy input problem as Delivery Intelligence — the narration context string going into `_call_release_narration()` is built from milestone overdue labels and signal counts, not from what's actually being delivered.
+
+The narration prompts themselves (`_call_release_narration`, `_call_program_narration`) are well-framed ("delivery posture, RAID and CR risk, defect status, milestone proximity — no reporting hygiene") — they just receive hygiene-shaped input. The fix is the input, not the prompt.
+
+### What changes
+
+**Replace `assemble_program_digest()` as the primary context source** with `build_delivery_context()` from the shared module. The existing signal assembly (`assemble_program_digest`) is preserved as a **secondary supplement** — it still runs but contributes only meeting action items and upcoming milestone dates (its two non-hygiene signals) rather than forming the primary narration context.
+
+**New narration context per release** (passed to `_call_release_narration`):
+
+```python
+def _build_release_narration_ctx(release: str, dc: dict, window: int) -> str:
+    """Build narration context from delivery context rather than signal digest."""
+    r = dc.get(release, {})
+    active_stage = r.get("active_stage", "unknown")
+    stage_dist = r.get("stage_distribution", {})
+    velocity = r.get("velocity", {})
+    defect = r.get("defect_signals", {})
+    gates = r.get("milestone_gates", [])
+    workstreams = r.get("workstreams", {})
+
+    # What's being built (workstream summaries)
+    ws_lines = []
+    for ws_name, ws_data in workstreams.items():
+        by_stage = ws_data.get("features_by_stage", {})
+        active_features = by_stage.get(active_stage, [])
+        if active_features:
+            summaries = [f["summary"] for f in active_features[:3]]
+            ws_lines.append(f"{ws_name}: {', '.join(summaries)}")
+
+    # Blocking consequences (consequence-linked only)
+    block_lines = []
+    for ws_data in workstreams.values():
+        for bc in ws_data.get("blocking_consequences", []):
+            blocked = [f["summary"] for f in bc.get("blocks_features", [])]
+            block_lines.append(
+                f"{bc['raid_key']} ({bc['action_priority']}): {bc['situation'][:120]} "
+                f"— blocks {', '.join(blocked[:2])}"
+            )
+
+    ctx_parts = [
+        f"Release: {release}",
+        f"Active phase: {active_stage}",
+        f"Stage distribution: {stage_dist}",
+        f"14-day velocity: {velocity.get('completion_delta_14d', 'unknown')}pp ({velocity.get('trajectory', 'unknown')})",
+        f"Defects: {defect.get('open_p1_p2', 0)} P1/P2 open, trend {defect.get('trend_direction', 'unknown')}, {defect.get('late_breaking_count', 0)} late-breaking",
+        f"Upcoming gates: {[f\"{g['name']} in {g['days_until']}d\" for g in gates[:2]]}",
+        f"What's being built ({active_stage}): {'; '.join(ws_lines[:4]) or 'no features in active stage'}",
+        f"Blocking consequences: {'; '.join(block_lines[:3]) or 'none documented'}",
+    ]
+    return "\n".join(ctx_parts)
+```
+
+**New program-level narration context** (passed to `_call_program_narration`):
+Aggregates cross-release signals from the delivery context: which releases are at risk (from `active_stage` + velocity trajectory), which blocking consequences span multiple releases, gate proximity across all near-term releases.
+
+### What stays the same
+
+- `_call_release_narration()` and `_call_program_narration()` prompts — already well-framed, no changes needed
+- Output payload schema: `program.narration`, `releases[].narration`, `releases[].kpi`, `releases[].signals` — unchanged
+- HTML renderer (`_render_html`) — unchanged
+- Orchestrator wiring (step 21, `program_ops_brief`) — unchanged
+
+### KPI fields updated
+
+The `releases[].kpi` dict currently contains `features_total`, `features_done`, `bugs_p1_open`, `raid_open` from the signal digest. Replace with delivery-context equivalents: `features_in_active_stage`, `features_done_pct`, `completion_delta_14d`, `days_to_nearest_gate`. These surface delivery trajectory rather than snapshot counts.
+
+---
+
 ## Files Changed
 
-**Primary:** `Reporting/exec_report/scripts/generate_structural_findings.py`
-- New function: `_build_delivery_context(conn, near_term_releases, root)` → replaces multiple separate query functions as synthesis input
-- New function: `_workstream_features(conn, release)` → features grouped by component/workstream
-- New function: `_blocking_consequences(conn, release)` → RAID/CR items with outbound block links to active features
-- New function: `_open_crs_for_release(conn, release)` → open CRs linked to release scope  
-- New function: `_derive_active_stage(stage_dist)` → deterministic phase classification
-- Modified: `generate_intelligence_synthesis()` — new input signature, new prompt
-- Modified: `_SYNTHESIS_SYSTEM` → replaced with phase-aware, consequence-grounded prompt
-- Preserved: `generate_findings()` and all auto-finding generators — these still run and populate `key_findings` for the Findings tab; they are no longer passed to `generate_intelligence_synthesis()`
+**New:** `Reporting/shared/scripts/delivery_context.py`
 
-**No changes required:** `platform_server.py`, `app.html`, `intelligence_latest.json` schema, orchestrator config, AI model registry
+- `build_delivery_context(conn, near_term_releases, all_releases)` — public API
+- Internal query functions: `_workstream_features`, `_blocking_consequences`, `_open_crs_for_release`, `_defect_signals`, `_release_velocity`, `_milestone_gates_for_release`, `_derive_active_stage`
+
+**Modified:** `Reporting/exec_report/scripts/generate_structural_findings.py`
+
+- Import `build_delivery_context` from `shared.scripts.delivery_context`
+- `generate_intelligence_synthesis()` — new input: `delivery_context` dict instead of six separate lists
+- `_SYNTHESIS_SYSTEM` — replaced with phase-aware, consequence-grounded prompt
+- Remove as synthesis inputs: findings assembly passed to synthesis, `owner_concentration`
+- Preserved: `generate_findings()` and all auto-finding generators — still run, populate `key_findings` for Findings tab, no longer passed to `generate_intelligence_synthesis()`
+
+**Modified:** `Reporting/program_ops/scripts/program_ops_brief.py`
+
+- Import `build_delivery_context` from `shared.scripts.delivery_context`
+- Replace `assemble_program_digest()` as primary narration context source with `_build_release_narration_ctx()` built from delivery context
+- `assemble_program_digest()` preserved as supplementary source for meeting action items and milestone dates only
+- `releases[].kpi` fields updated to delivery-trajectory metrics
+
+**No changes required:** `platform_server.py`, `app.html`, `intelligence_latest.json` schema, `program_ops_payload` schema, orchestrator config, AI model registry, `program_ops_signals.py` (preserved, used only for supplementary signals)
 
 ---
 
