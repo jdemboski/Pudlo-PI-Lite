@@ -53,6 +53,7 @@ _DEFAULT_WINDOWS = {
     "report_date": "auto",
     "lookback": {"unit": "business_days", "value": 10},
     "lookahead": {"unit": "business_days", "value": 10},
+    "milestone_lookback": {"unit": "business_days", "value": 30},
     "milestone_horizon": {"unit": "business_days", "value": 30},
 }
 
@@ -187,7 +188,7 @@ def _shift_days(start: date, unit: str, amount: int) -> date:
     return current
 
 
-def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str, str, str, str]:
+def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str, str, str, str, str]:
     windows_cfg = _merge_config(_DEFAULT_WINDOWS, config.get("windows") or {})
     if report_date in (None, "", "auto"):
         base_date = date.today()
@@ -196,12 +197,14 @@ def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str,
 
     lookback_cfg = windows_cfg["lookback"]
     lookahead_cfg = windows_cfg["lookahead"]
+    milestone_lookback_cfg = windows_cfg["milestone_lookback"]
     milestone_cfg = windows_cfg["milestone_horizon"]
 
     lookback_start = _shift_days(base_date, lookback_cfg["unit"], -int(lookback_cfg["value"]))
     lookback_end = base_date
     lookahead_start = base_date
     lookahead_end = _shift_days(base_date, lookahead_cfg["unit"], int(lookahead_cfg["value"]))
+    milestone_start = _shift_days(base_date, milestone_lookback_cfg["unit"], -int(milestone_lookback_cfg["value"]))
     milestone_end = _shift_days(base_date, milestone_cfg["unit"], int(milestone_cfg["value"]))
 
     return (
@@ -209,6 +212,7 @@ def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str,
         lookback_end.isoformat(),
         lookahead_start.isoformat(),
         lookahead_end.isoformat(),
+        milestone_start.isoformat(),
         milestone_end.isoformat(),
     )
 

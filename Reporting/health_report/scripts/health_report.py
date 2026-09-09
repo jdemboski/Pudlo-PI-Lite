@@ -227,6 +227,7 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
             lookback_end,
             lookahead_start,
             lookahead_end,
+            milestone_start,
             milestone_end,
         ) = resolve_windows((cfg.get("windows") or {}).get("report_date"), cfg)
         windows = {
@@ -235,6 +236,7 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
             "lookback_end": lookback_end,
             "lookahead_start": lookahead_start,
             "lookahead_end": lookahead_end,
+            "milestone_start": milestone_start,
             "milestone_end": milestone_end,
         }
         cycle_id = windows["report_date"]

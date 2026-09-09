@@ -33,6 +33,8 @@ from hr_data import (
     save_milestone_snapshot,
 )
 
+# resolve_windows now returns 6-tuple with milestone_start as 5th element
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -694,12 +696,13 @@ class TestGetPlanned:
 
 class TestResolveWindows:
     def test_business_day_window_skips_us_holiday_and_weekend(self):
-        lookback_start, lookback_end, lookahead_start, lookahead_end, milestone_end = resolve_windows(
+        lookback_start, lookback_end, lookahead_start, lookahead_end, milestone_start, milestone_end = resolve_windows(
             "2026-07-06",
             {
                 "windows": {
                     "lookback": {"unit": "business_days", "value": 1},
                     "lookahead": {"unit": "business_days", "value": 1},
+                    "milestone_lookback": {"unit": "business_days", "value": 5},
                     "milestone_horizon": {"unit": "business_days", "value": 5},
                 }
             },
@@ -709,6 +712,7 @@ class TestResolveWindows:
         assert lookback_end == "2026-07-06"
         assert lookahead_start == "2026-07-06"
         assert lookahead_end == "2026-07-07"
+        assert milestone_start == "2026-06-26"
         assert milestone_end == "2026-07-13"
 
 
@@ -886,3 +890,51 @@ class TestPullDelivery:
         assert result["open_feature_count"] == 1
         assert result["open_bug_count"] == 0
         assert len(result["carryover_items"]) == 1
+
+
+class TestResolveWindowsSixTuple:
+    def test_returns_six_values(self):
+        cfg = {
+            "windows": {
+                "lookback": {"unit": "business_days", "value": 10},
+                "lookahead": {"unit": "business_days", "value": 10},
+                "milestone_lookback": {"unit": "business_days", "value": 30},
+                "milestone_horizon": {"unit": "business_days", "value": 30},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        assert len(result) == 6
+
+    def test_milestone_start_before_report_date(self):
+        cfg = {
+            "windows": {
+                "lookback": {"unit": "business_days", "value": 10},
+                "lookahead": {"unit": "business_days", "value": 10},
+                "milestone_lookback": {"unit": "business_days", "value": 30},
+                "milestone_horizon": {"unit": "business_days", "value": 30},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        # result[4] = milestone_start, result[0] = lookback_start
+        # milestone_start should be earlier than lookback_start
+        assert result[4] < "2026-09-09"
+        assert result[4] < result[0]
+
+    def test_milestone_start_defaults_to_30bd_lookback(self):
+        cfg = {}  # uses defaults
+        result = resolve_windows("2026-01-05", cfg)
+        # With 30 bd lookback from 2026-01-05 (Mon), milestone_start should be ~42 calendar days earlier
+        from datetime import date
+        milestone_start = date.fromisoformat(result[4])
+        report = date.fromisoformat("2026-01-05")
+        assert (report - milestone_start).days >= 40  # 30 business days ≈ 42+ calendar days
+
+    def test_milestone_start_respects_config_value(self):
+        cfg = {
+            "windows": {
+                "milestone_lookback": {"unit": "calendar_days", "value": 10},
+                "milestone_horizon": {"unit": "calendar_days", "value": 10},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        assert result[4] == "2026-08-30"  # 10 calendar days before 2026-09-09
