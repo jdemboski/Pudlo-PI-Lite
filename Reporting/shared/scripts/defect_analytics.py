@@ -269,22 +269,33 @@ def get_feature_impact(db: sqlite3.Connection, defects: list[dict]) -> list[dict
         return []
 
     ph = ",".join("?" * len(open_keys))
-    rows = db.execute(f"""
-        SELECT il.target_key AS feature_key,
-               COALESCE(ic.summary,'') AS feature_summary,
-               COUNT(DISTINCT il.source_key) AS blocking_defect_count,
-               MAX(CASE WHEN LOWER(COALESCE(src.priority,'')) IN ('critical','blocker','highest')
-                        THEN 'Critical'
-                        WHEN LOWER(COALESCE(src.priority,'')) = 'high' THEN 'High'
-                        ELSE 'Medium' END) AS highest_priority
-        FROM issue_link il
-        LEFT JOIN issue_current ic ON ic.issue_key = il.target_key AND ic.client='SW' AND ic.account='BIOS'
-        LEFT JOIN issue_current src ON src.issue_key = il.source_key AND src.client='SW' AND src.account='BIOS'
-        WHERE il.source_key IN ({ph})
-          AND il.link_type IN ('blocks','Blocks','is blocked by','relates to')
-        GROUP BY il.target_key
-        ORDER BY blocking_defect_count DESC
-        LIMIT 10
-    """, open_keys).fetchall()
+    try:
+        rows = db.execute(f"""
+            SELECT il.target_issue_key_hint AS feature_key,
+                   COALESCE(ic.summary, il.target_issue_key_hint) AS feature_summary,
+                   COUNT(DISTINCT il.issue_key) AS blocking_defect_count,
+                   MAX(CASE WHEN LOWER(COALESCE(src.priority,'')) IN ('critical','blocker','highest')
+                            THEN 'Critical'
+                            WHEN LOWER(COALESCE(src.priority,'')) = 'high' THEN 'High'
+                            ELSE 'Medium' END) AS highest_priority
+            FROM issue_link il
+            LEFT JOIN issue_current ic
+                ON ic.issue_key = il.target_issue_key_hint
+                AND ic.client = 'SW' AND ic.account = 'BIOS'
+            LEFT JOIN issue_current src
+                ON src.issue_key = il.issue_key
+                AND src.client = 'SW' AND src.account = 'BIOS'
+            WHERE il.issue_key IN ({ph})
+              AND il.link_type = 'Blocks'
+              AND il.link_direction = 'outward'
+              AND il.target_issue_key_hint IS NOT NULL
+              AND il.target_issue_key_hint != ''
+              AND il.client = 'SW' AND il.account = 'BIOS'
+            GROUP BY il.target_issue_key_hint
+            ORDER BY blocking_defect_count DESC
+            LIMIT 10
+        """, open_keys).fetchall()
+    except Exception:
+        return []
 
     return [dict(r) for r in rows]
