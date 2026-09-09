@@ -941,7 +941,7 @@ a { color: var(--accent); }
 }
 .defect-view-btn.active {
   background: var(--pi-accent);
-  color: #fff;
+  color: var(--pi-chrome-text);
   border-color: var(--pi-accent);
 }
 .defect-filter-bar {
@@ -2613,6 +2613,7 @@ function renderDefectKPIBar(summary) {
 
 function renderSoWhatPanel(insights, isFallback = false) {
   if (!insights) return '';
+  function _esc(s) { const d = document.createElement('div'); d.textContent = String(s || ''); return d.innerHTML; }
   const badge = isFallback
     ? `<span class="pi-badge pi-badge-warning" style="margin-left:8px">Rule-based</span>`
     : `<span class="pi-badge pi-badge-accent" style="margin-left:8px">AI</span>`;
@@ -2620,8 +2621,8 @@ function renderSoWhatPanel(insights, isFallback = false) {
     const sevColor = f.severity === 'critical' ? 'var(--pi-danger)'
       : f.severity === 'warning' ? 'var(--pi-warning)' : 'var(--pi-text-muted)';
     return `<li style="margin-bottom:6px">
-      <span style="color:${sevColor};font-weight:600">${f.title}</span>
-      ${f.evidence ? `<span style="color:var(--pi-text-muted);font-size:0.8em"> — ${f.evidence}</span>` : ''}
+      <span style="color:${sevColor};font-weight:600">${_esc(f.title)}</span>
+      ${f.evidence ? `<span style="color:var(--pi-text-muted);font-size:0.8em"> — ${_esc(f.evidence)}</span>` : ''}
     </li>`;
   }).join('');
   return `
@@ -2632,7 +2633,7 @@ function renderSoWhatPanel(insights, isFallback = false) {
         <span style="margin-left:auto;font-size:0.9em;opacity:0.5">▾</span>
       </div>
       <div id="defect-sowhat-body">
-        <p style="margin:0 0 10px;color:var(--pi-text)">${insights.brief ?? ''}</p>
+        <p style="margin:0 0 10px;color:var(--pi-text)">${_esc(insights.brief ?? '')}</p>
         ${findingsHtml ? `<ul style="margin:0;padding-left:18px">${findingsHtml}</ul>` : ''}
       </div>
     </div>`;
@@ -2895,6 +2896,25 @@ function renderDefectTable(defects, opts = {}) {
 
   const relHeader = showRelease ? `<th style="padding:6px 8px">Release</th>` : '';
 
+  // Register filter function globally before innerHTML insertion (script tags in innerHTML don't execute)
+  window[uid + '_applyFilters'] = function() {
+    const pri = document.getElementById(uid + '_pri') ? document.getElementById(uid + '_pri').value.toLowerCase() : '';
+    const phase = document.getElementById(uid + '_phase') ? document.getElementById(uid + '_phase').value.toLowerCase() : '';
+    const status = document.getElementById(uid + '_status') ? document.getElementById(uid + '_status').value.toLowerCase() : '';
+    const search = document.getElementById(uid + '_search') ? document.getElementById(uid + '_search').value.toLowerCase() : '';
+    let visible = 0;
+    document.querySelectorAll('.' + uid + '_row').forEach(function(row) {
+      const show = (!pri || row.dataset.priority === pri)
+        && (!phase || row.dataset.phase === phase)
+        && (!status || row.dataset.status === status)
+        && (!search || row.dataset.text.includes(search));
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    const countEl = document.getElementById(uid + '_count');
+    if (countEl) countEl.textContent = visible + ' of ' + defects.length + ' defects';
+  };
+
   return `${filterBar}
     <div style="overflow-x:auto;border:1px solid var(--pi-border);border-radius:var(--pi-r-md)">
       <table style="width:100%;border-collapse:collapse;font-family:inherit">
@@ -2912,27 +2932,7 @@ function renderDefectTable(defects, opts = {}) {
         </thead>
         <tbody id="${uid}_tbody">${rows}</tbody>
       </table>
-    </div>
-    <script>
-    function ${uid}_applyFilters() {
-      const pri = document.getElementById('${uid}_pri').value.toLowerCase();
-      const phase = document.getElementById('${uid}_phase').value.toLowerCase();
-      const status = document.getElementById('${uid}_status').value.toLowerCase();
-      const search = document.getElementById('${uid}_search').value.toLowerCase();
-      let visible = 0;
-      document.querySelectorAll('.${uid}_row').forEach(row => {
-        const show = (!pri || row.dataset.priority === pri)
-          && (!phase || row.dataset.phase === phase)
-          && (!status || row.dataset.status === status)
-          && (!search || row.dataset.text.includes(search));
-        row.style.display = show ? '' : 'none';
-        if (show) visible++;
-      });
-      const countEl = document.getElementById('${uid}_count');
-      if (countEl) countEl.textContent = visible + ' of ${defects.length} defects';
-    }
-    ${uid}_applyFilters();
-    <\/script>`;
+    </div>`;
 }
 function renderReleaseHealthStrip(perRelease) {
   if (!perRelease || !perRelease.length) return '<div style="color:var(--pi-text-muted);padding:16px">No release data.</div>';
@@ -2997,14 +2997,14 @@ async function loadTestingIntel() {
     </div>`;
 }
 
-function _tiSetTab(tab) {
+async function _tiSetTab(tab) {
   ['overview','analytics','table'].forEach(t => {
     document.getElementById('ti-tab-' + t).style.display = t === tab ? '' : 'none';
     document.getElementById('ti-tab-btn-' + t).classList.toggle('active', t === tab);
   });
 
-  if (tab === 'analytics' && _tiData) _tiRenderAnalytics && _tiRenderAnalytics();
-  if (tab === 'table' && _tiData) _tiRenderTable && _tiRenderTable();
+  if (tab === 'analytics' && _tiData) { if (typeof _tiRenderAnalytics === 'function') await _tiRenderAnalytics(); }
+  if (tab === 'table' && _tiData) { if (typeof _tiRenderTable === 'function') await _tiRenderTable(); }
 }
 
 async function _tiRenderAnalytics() {
