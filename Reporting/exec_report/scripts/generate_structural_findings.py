@@ -669,10 +669,12 @@ def generate_intelligence_synthesis(
             retry_context["_fix_these_errors"] = errors
             user_content = analytical_task + json.dumps(retry_context, default=str)
         except Exception as exc:
+            import traceback as _tb
             print(
                 f"[generate_structural_findings] synthesis attempt {attempt + 1} failed: {exc}",
                 flush=True,
             )
+            print(_tb.format_exc(), flush=True)
             if attempt == 1:
                 return None
 
