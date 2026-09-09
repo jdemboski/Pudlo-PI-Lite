@@ -642,7 +642,7 @@ class TestGetPlanned:
     def test_depth_level_1_rows_excluded(self):
         """Rows with depth_level=1 must not appear in planned activities."""
         conn = _make_db()
-        future = _today_plus(7)
+        future = "2026-08-29"  # fixed date within WINDOW_END + 14d lookahead
         # depth_level=1 row (header/parent) — should be excluded
         self._insert_ipp(conn, "d1", depth=1, status="In Progress", end_date=future)
         # depth_level=2 row — should be included
@@ -658,7 +658,7 @@ class TestGetPlanned:
     def test_archived_rows_excluded_from_planned(self):
         """Rows with archive='Y' or archive='Pending' must not appear in planned."""
         conn = _make_db()
-        future = _today_plus(7)
+        future = "2026-08-29"  # fixed date within WINDOW_END + 14d lookahead
         self._insert_ipp(conn, "a1", depth=2, status="In Progress", end_date=future, archive="Y")
         self._insert_ipp(conn, "a2", depth=2, status="In Progress", end_date=future, archive="Pending")
         self._insert_ipp(conn, "a3", depth=2, status="In Progress", end_date=future, archive=None)
