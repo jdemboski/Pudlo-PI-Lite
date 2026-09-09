@@ -2616,9 +2616,197 @@ function renderSoWhatPanel(insights, isFallback = false) {
 
 // Stubs — implemented in Tasks 8–10
 function renderDefectChart(type, data, opts = {}) {
-  return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">${type} chart loading…</div>`;
+  const W = opts.width || 320, H = opts.height || 180;
+
+  if (type === 'density_card') {
+    const sig = data.signal === 'high' ? 'var(--pi-danger)' : data.signal === 'medium' ? 'var(--pi-warning)' : 'var(--pi-success)';
+    return `<div style="text-align:center;padding:24px 16px">
+      <div style="font-size:2rem;font-weight:800;color:${sig}">${data.density_ratio ?? '—'}</div>
+      <div style="font-size:0.75rem;color:var(--pi-text-muted);text-transform:uppercase;letter-spacing:.06em">Defects per Active Feature</div>
+      <div style="margin-top:8px;font-size:0.8rem;color:var(--pi-text-muted)">${data.open_defects ?? 0} open defects · ${data.active_features ?? 0} active features</div>
+    </div>`;
+  }
+
+  if (type === 'priority_bar') {
+    // Horizontal stacked bar by priority
+    const priorities = ['Critical','Blocker','Highest','High','Medium','Low'];
+    const items = (data.by_priority || []).slice(0, 6);
+    const total = items.reduce((s, i) => s + i.count, 0) || 1;
+    const colors = {'Critical':'var(--pi-danger)','Blocker':'var(--pi-danger)',
+      'Highest':'var(--pi-danger)','High':'var(--pi-warning)',
+      'Medium':'var(--pi-accent)','Low':'var(--pi-text-muted)'};
+    const bars = items.map(item => {
+      const w = Math.round(item.pct);
+      const col = colors[item.label] || 'var(--pi-text-muted)';
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:90px;font-size:0.75rem;color:var(--pi-text-muted);text-align:right">${item.label}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
+          <div style="width:${w}%;background:${col};height:100%;border-radius:3px;transition:width .3s"></div>
+        </div>
+        <div style="width:30px;font-size:0.75rem;color:var(--pi-text-muted)">${item.count}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:8px 0">${bars}</div>`;
+  }
+
+  if (type === 'phase_donut') {
+    const items = data.by_phase || [];
+    const total = items.reduce((s, i) => s + i.count, 0) || 1;
+    const phaseColors = {'UAT':'var(--pi-accent)','SIT':'var(--pi-warning)','Prod':'var(--pi-danger)','Unknown':'var(--pi-text-muted)'};
+    const cx = W / 2, cy = H / 2, r = Math.min(cx, cy) - 20, innerR = r * 0.55;
+    let paths = '', angle = -Math.PI / 2;
+    const legend = items.map(item => {
+      const sweep = (item.count / total) * 2 * Math.PI;
+      const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+      angle += sweep;
+      const x2 = cx + r * Math.cos(angle), y2 = cy + r * Math.sin(angle);
+      const ix1 = cx + innerR * Math.cos(angle - sweep), iy1 = cy + innerR * Math.sin(angle - sweep);
+      const ix2 = cx + innerR * Math.cos(angle), iy2 = cy + innerR * Math.sin(angle);
+      const large = sweep > Math.PI ? 1 : 0;
+      const col = phaseColors[item.label] || 'var(--pi-text-muted)';
+      paths += `<path d="M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${innerR},${innerR} 0 ${large},0 ${ix1},${iy1} Z" fill="${col}" opacity="0.85"/>`;
+      return `<div style="display:flex;align-items:center;gap:4px;font-size:0.72rem">
+        <div style="width:8px;height:8px;border-radius:50%;background:${col}"></div>
+        <span style="color:var(--pi-text-muted)">${item.label} (${item.count})</span>
+      </div>`;
+    }).join('');
+    return `<div style="display:flex;align-items:center;gap:16px;padding:8px">
+      <svg width="${W*0.6}" height="${H}" viewBox="0 0 ${W*0.6} ${H}">${paths}
+        <text x="${cx*0.6}" y="${cy}" text-anchor="middle" dominant-baseline="middle"
+          style="font-size:1.1rem;font-weight:700;fill:var(--pi-text)">${total}</text>
+        <text x="${cx*0.6}" y="${cy+16}" text-anchor="middle"
+          style="font-size:0.6rem;fill:var(--pi-text-muted)">TOTAL</text>
+      </svg>
+      <div style="display:flex;flex-direction:column;gap:6px">${legend}</div>
+    </div>`;
+  }
+
+  if (type === 'product_bar') {
+    const items = (data.by_product_group || []).slice(0, 8);
+    const maxCount = Math.max(...items.map(i => i.count), 1);
+    const bars = items.map(item => {
+      const w = Math.round((item.count / maxCount) * 100);
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+        <div style="width:100px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.label}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:12px;overflow:hidden">
+          <div style="width:${w}%;background:var(--pi-accent);height:100%;border-radius:3px"></div>
+        </div>
+        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.count}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:6px 0">${bars}</div>`;
+  }
+
+  if (type === 'timeline_dual' || type === 'reopened_area') {
+    // Shared SVG line chart for timeline data
+    const series = data || [];
+    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No data</div>`;
+    const pad = {t:12,r:8,b:28,l:36};
+    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const key1 = type === 'timeline_dual' ? 'new_count' : 'reopened_count';
+    const key2 = 'closed_count';
+    const vals1 = series.map(p => p[key1] || 0);
+    const vals2 = series.map(p => p[key2] || 0);
+    const maxY = Math.max(...vals1, ...vals2, 1);
+    const step = cw / (series.length - 1 || 1);
+
+    function toSVGPath(vals) {
+      return vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${pad.l + i * step},${pad.t + ch - (v / maxY) * ch}`).join(' ');
+    }
+
+    const labels = [series[0]?.date?.slice(5), series[Math.floor(series.length/2)]?.date?.slice(5), series[series.length-1]?.date?.slice(5)];
+    const labelX = [pad.l, pad.l + cw/2, pad.l + cw];
+
+    const gridLines = [0, 0.5, 1].map(f =>
+      `<line x1="${pad.l}" y1="${pad.t + ch - f * ch}" x2="${pad.l+cw}" y2="${pad.t + ch - f * ch}" stroke="var(--pi-border)" stroke-width="1"/>`
+    ).join('');
+
+    const areaPath = type === 'reopened_area'
+      ? `<path d="${toSVGPath(vals1)} L${pad.l + (series.length-1)*step},${pad.t+ch} L${pad.l},${pad.t+ch} Z" fill="var(--pi-warning)" opacity="0.15"/>`
+      : '';
+
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      ${gridLines}
+      ${areaPath}
+      <path d="${toSVGPath(vals1)}" fill="none" stroke="var(--pi-accent)" stroke-width="2"/>
+      ${type === 'timeline_dual' ? `<path d="${toSVGPath(vals2)}" fill="none" stroke="var(--pi-success)" stroke-width="2" stroke-dasharray="4,2"/>` : ''}
+      ${labelX.map((x,i) => `<text x="${x}" y="${H-4}" text-anchor="middle" style="font-size:0.6rem;fill:var(--pi-text-muted)">${labels[i]||''}</text>`).join('')}
+      ${type === 'timeline_dual' ? `<text x="${pad.l+4}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-accent)">● New</text><text x="${pad.l+40}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-success)">– Closed</text>` : ''}
+    </svg>`;
+  }
+
+  if (type === 'burndown') {
+    const series = (data.weeks || data.timeline || []);
+    const forecast = data.forecast;
+    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No trend data</div>`;
+    const pad = {t:12,r:8,b:28,l:36};
+    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const vals = series.map(p => p.open_total ?? p.open ?? 0);
+    const maxY = Math.max(...vals, 1);
+    const step = cw / (series.length - 1 || 1);
+    const linePath = vals.map((v, i) => `${i===0?'M':'L'}${pad.l+i*step},${pad.t+ch-(v/maxY)*ch}`).join(' ');
+    const dots = vals.map((v, i) => `<circle cx="${pad.l+i*step}" cy="${pad.t+ch-(v/maxY)*ch}" r="3" fill="var(--pi-danger)"/>`).join('');
+
+    let forecastPath = '';
+    if (forecast?.projected_zero_days && forecast.slope < 0) {
+      const lastX = pad.l + (series.length - 1) * step;
+      const extendSteps = Math.min(forecast.projected_zero_days, series.length);
+      const projX = lastX + extendSteps * step;
+      forecastPath = `<line x1="${lastX}" y1="${pad.t+ch-(vals[vals.length-1]/maxY)*ch}" x2="${projX}" y2="${pad.t+ch}" stroke="var(--pi-success)" stroke-width="1.5" stroke-dasharray="5,3" opacity="0.6"/>`;
+    }
+
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
+      <line x1="${pad.l}" y1="${pad.t+ch}" x2="${pad.l+cw}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
+      <path d="${linePath}" fill="none" stroke="var(--pi-danger)" stroke-width="2"/>
+      ${forecastPath}
+      ${dots}
+      ${forecast?.projected_close_date ? `<text x="${W-4}" y="${pad.t+10}" text-anchor="end" style="font-size:0.6rem;fill:var(--pi-success)">Proj. close: ${forecast.projected_close_date}</text>` : ''}
+    </svg>`;
+  }
+
+  if (type === 'cross_release_bar') {
+    const items = data || [];
+    const maxVal = Math.max(...items.map(i => i.open), 1);
+    const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
+    const bars = items.map(item => {
+      const w = Math.round((item.open / maxVal) * 100);
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:110px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.release}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
+          <div style="width:${w}%;background:${trendColor(item.trend)};height:100%;border-radius:3px"></div>
+        </div>
+        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.open}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:6px 0">${bars}</div>`;
+  }
+
+  return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Unknown chart type: ${type}</div>`;
 }
-function renderDefectAnalyticsGrid(data) { return ''; }
+function renderDefectAnalyticsGrid(v2) {
+  if (!v2) return '<div style="padding:24px;color:var(--pi-text-muted)">Loading…</div>';
+  const dist = v2.distributions || {};
+  const timeline = v2.timeline || [];
+  const forecast = v2.forecast || {};
+
+  function card(title, content) {
+    return `<div class="pi-card" style="min-width:280px">
+      <div class="pi-card-title">${title}</div>
+      ${content}
+    </div>`;
+  }
+
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
+    ${card('DEFECT BURN-DOWN', renderDefectChart('burndown', {timeline: timeline.slice(-8), forecast}))}
+    ${card('PRIORITY DISTRIBUTION', renderDefectChart('priority_bar', dist))}
+    ${card('PHASE BREAKDOWN', renderDefectChart('phase_donut', dist))}
+    ${card('DEFECT BY PRODUCT GROUP', renderDefectChart('product_bar', dist))}
+    ${card('NEW vs CLOSED PER DAY (30d)', renderDefectChart('timeline_dual', timeline.slice(-30)))}
+    ${card('REOPENED DEFECTS', renderDefectChart('reopened_area', timeline.slice(-30)))}
+    ${card('DEFECT DENSITY', renderDefectChart('density_card', v2.density || {}))}
+  </div>`;
+}
 function renderDefectTable(defects, opts = {}) { return ''; }
 function renderReleaseHealthStrip(perRelease) { return ''; }
 
