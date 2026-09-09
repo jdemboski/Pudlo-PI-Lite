@@ -4868,6 +4868,87 @@ def create_app(root: Path) -> FastAPI:
         finally:
             conn.close()
 
+    # ── /api/testing/overview ────────────────────────────────────────────────────
+
+    @app.get("/api/testing/overview")
+    async def api_testing_overview():
+        """Cross-release defect aggregate for Testing Intelligence overview tab."""
+        if get_release_defects is None:
+            return JSONResponse({"error": "defect_analytics module not available"}, status_code=503)
+        conn = _db_conn(root)
+        if not conn:
+            return JSONResponse({"error": "database not available"}, status_code=503)
+        try:
+            releases_rows = conn.execute(
+                "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+            ).fetchall()
+            release_names = [r[0] for r in releases_rows]
+
+            per_release = []
+            total_open = 0
+            total_critical = 0
+            total_new = 0
+            worsening_count = 0
+
+            for rel in release_names:
+                defects = get_release_defects(conn, rel)
+                if not defects:
+                    continue
+                summary = get_extended_summary(defects)
+                timeline = get_defect_timeline(defects, days=21)
+                # trend: compare last point vs point 14 days back
+                if len(timeline) >= 21:
+                    recent = timeline[-1]["open_total"]
+                    older = timeline[-14]["open_total"]
+                    if recent > older + 2:
+                        trend = "worsening"
+                        worsening_count += 1
+                    elif recent < older - 2:
+                        trend = "improving"
+                    else:
+                        trend = "stable"
+                else:
+                    trend = "stable"
+
+                # Dominant phase = phase with most open defects
+                by_phase = summary.get("by_phase") or {}
+                dominant_phase = max(by_phase, key=lambda k: by_phase[k]) if by_phase else "Unknown"
+
+                total_open += summary["open"]
+                total_critical += summary["critical_open"]
+                total_new += summary["new_7d"]
+
+                per_release.append({
+                    "release": rel,
+                    "open": summary["open"],
+                    "critical_open": summary["critical_open"],
+                    "new_7d": summary["new_7d"],
+                    "trend": trend,
+                    "dominant_phase": dominant_phase,
+                    "oldest_critical_age_days": summary["oldest_critical_age_days"],
+                })
+
+            cross_release_kpis = {
+                "total_open": total_open,
+                "total_critical": total_critical,
+                "total_new_7d": total_new,
+                "releases_worsening": worsening_count,
+                "release_count": len(per_release),
+            }
+
+            trend_comparison = [
+                {"release": r["release"], "open": r["open"], "trend": r["trend"]}
+                for r in per_release
+            ]
+
+            return {
+                "per_release": per_release,
+                "cross_release_kpis": cross_release_kpis,
+                "trend_comparison": trend_comparison,
+            }
+        finally:
+            conn.close()
+
     # ── /api/data/defect-trend-summary ───────────────────────────────────────────
 
     @app.get("/api/data/defect-trend-summary")
