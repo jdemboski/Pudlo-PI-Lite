@@ -3952,7 +3952,10 @@ _ACTION_SYSTEM = (
 def _build_testing_intel_context(db) -> str:
     """Build a plain-text context string for the AI testing intelligence prompt."""
     releases_rows = db.execute(
-        "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+        """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+           WHERE ifv.client='SW' AND ifv.account='BIOS'
+             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
     ).fetchall()
     release_names = [r[0] for r in releases_rows]
 
@@ -3989,7 +3992,10 @@ def _build_testing_intel_context(db) -> str:
 def _testing_intel_fallback(db) -> dict:
     """Rule-based testing intelligence when AI is unavailable."""
     releases_rows = db.execute(
-        "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+        """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+           WHERE ifv.client='SW' AND ifv.account='BIOS'
+             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
     ).fetchall()
     findings = []
     for r in releases_rows:
@@ -4955,7 +4961,10 @@ def create_app(root: Path) -> FastAPI:
             return JSONResponse({"error": "database not available"}, status_code=503)
         try:
             releases_rows = conn.execute(
-                "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+                """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+           WHERE ifv.client='SW' AND ifv.account='BIOS'
+             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
             ).fetchall()
             release_names = [r[0] for r in releases_rows]
 
