@@ -1471,6 +1471,9 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   <button class="nav-item active" data-route="intelligence" onclick="nav('intelligence')">
     <span class="nav-icon">◈</span> Delivery Intelligence
   </button>
+  <button class="nav-item" data-route="testing-intel" onclick="nav('testing-intel')">
+    <span class="nav-icon">⬡</span> Testing Intelligence
+  </button>
   <button class="nav-item" data-route="releases" onclick="nav('releases')">
     <span class="nav-icon">⊡</span> Releases
     <span class="nav-badge" id="nb-overdue" style="display:none">!</span>
@@ -1597,6 +1600,26 @@ details[open] .ccb-details-sum::before { content:'▼'; }
       <div class="intel-tab-panel" id="itab-findings" style="display:none"></div>
       <!-- Actions panel -->
       <div class="intel-tab-panel" id="itab-actions" style="display:none"></div>
+    </div>
+
+    <!-- ── TESTING INTELLIGENCE ── -->
+    <div class="view" id="view-testing-intel">
+      <div id="section-testing-intel" class="section">
+        <div class="section-header">
+          <h2 class="section-title">Testing Intelligence</h2>
+        </div>
+
+        <!-- Tab bar -->
+        <div class="tab-bar" style="margin-bottom:16px">
+          <button class="tab-btn active" id="ti-tab-btn-overview" onclick="_tiSetTab('overview')">Overview</button>
+          <button class="tab-btn" id="ti-tab-btn-analytics" onclick="_tiSetTab('analytics')">Analytics</button>
+          <button class="tab-btn" id="ti-tab-btn-table" onclick="_tiSetTab('table')">Defect Table</button>
+        </div>
+
+        <div id="ti-tab-overview"></div>
+        <div id="ti-tab-analytics" style="display:none"></div>
+        <div id="ti-tab-table" style="display:none"></div>
+      </div>
     </div>
 
     <!-- ── RELEASES ── -->
@@ -2513,7 +2536,7 @@ function toggleSidebarReleases(event) {
 
 // ── Routing ───────────────────────────────────────────────────────────────────
 const TITLES = {
-  intelligence:'Delivery Intelligence', releases:'Releases', issues:'Issues',
+  intelligence:'Delivery Intelligence', 'testing-intel':'Testing Intelligence', releases:'Releases', issues:'Issues',
   owners:'Owners', hygiene:'IPP Hygiene', raid_hygiene:'RAID Hygiene', provenance:'Data Provenance',
   minutes:'Meeting Insights',
   program_ops:'Program Ops',
@@ -2539,8 +2562,9 @@ async function nav(route, releaseTarget) {
 
 async function loadView(route) {
   switch(route) {
-    case 'intelligence': await loadIntelligence(); break;
-    case 'releases':     await loadReleases(); break;
+    case 'intelligence':   await loadIntelligence(); break;
+    case 'testing-intel':  loadTestingIntel(); break;
+    case 'releases':       await loadReleases(); break;
     case 'issues':       await loadIssues(); break;
     case 'owners':       await loadOwners(); break;
     case 'hygiene':      await loadHygiene(); break;
@@ -2910,9 +2934,78 @@ function renderDefectTable(defects, opts = {}) {
     ${uid}_applyFilters();
     <\/script>`;
 }
-function renderReleaseHealthStrip(perRelease) { return ''; }
+function renderReleaseHealthStrip(perRelease) {
+  if (!perRelease || !perRelease.length) return '<div style="color:var(--pi-text-muted);padding:16px">No release data.</div>';
+  const trendIcon = t => t === 'worsening' ? '↑' : t === 'improving' ? '↓' : '→';
+  const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
+  return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">` +
+    perRelease.map(r => `
+      <div class="pi-card" style="min-width:180px;max-width:220px;cursor:pointer;flex:1"
+           onclick="nav('releases');setTimeout(()=>_jumpToRelease&&_jumpToRelease('${r.release.replace(/'/g,"\\'")}'),400)"
+           title="Click to open ${r.release} Defects tab">
+        <div style="font-size:0.75rem;font-weight:700;color:var(--pi-text);margin-bottom:6px">${r.release}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:1.4rem;font-weight:800;color:${trendColor(r.trend)}">${r.open}</span>
+          <span style="font-size:1.1rem;color:${trendColor(r.trend)}">${trendIcon(r.trend)}</span>
+        </div>
+        <div style="font-size:0.68rem;color:var(--pi-text-muted);margin-top:4px">
+          ${r.critical_open > 0 ? `<span style="color:var(--pi-danger)">${r.critical_open} critical</span> · ` : ''}
+          Dominant: ${r.dominant_phase}
+        </div>
+      </div>`).join('') +
+  `</div>`;
+}
 
 // ─── END SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────
+
+// ── Testing Intelligence view ─────────────────────────────────────────────────
+
+let _tiLoaded = false;
+let _tiData = null;
+
+async function loadTestingIntel() {
+  if (_tiLoaded) return;  // already loaded this session
+
+  const [overview, intel] = await Promise.all([
+    fetch('/api/testing/overview').then(r => r.json()).catch(() => null),
+    fetch('/api/testing/intelligence', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json()).catch(() => null),
+  ]);
+  _tiData = {overview, intel};
+  _tiLoaded = true;
+
+  // Overview tab
+  const kpis = overview?.cross_release_kpis || {};
+  const kpiSummary = {
+    open: kpis.total_open,
+    critical_open: kpis.total_critical,
+    new_7d: kpis.total_new_7d,
+    by_phase: {},
+    oldest_critical_age_days: 0,
+  };
+  document.getElementById('ti-tab-overview').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+      ${renderDefectKPIBar(kpiSummary)}
+      <div class="pi-kpi">
+        <span class="pi-kpi-val" style="color:${kpis.releases_worsening > 0 ? 'var(--pi-danger)' : 'var(--pi-success)'}">${kpis.releases_worsening ?? '—'}</span>
+        <span class="pi-kpi-label">RELEASES WORSENING</span>
+      </div>
+    </div>
+    ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
+    <div class="pi-card">
+      <div class="pi-card-title">RELEASE HEALTH</div>
+      ${renderReleaseHealthStrip(overview?.per_release || [])}
+    </div>`;
+}
+
+function _tiSetTab(tab) {
+  ['overview','analytics','table'].forEach(t => {
+    document.getElementById('ti-tab-' + t).style.display = t === tab ? '' : 'none';
+    document.getElementById('ti-tab-btn-' + t).classList.toggle('active', t === tab);
+  });
+
+  if (tab === 'analytics' && _tiData) _tiRenderAnalytics && _tiRenderAnalytics();
+  if (tab === 'table' && _tiData) _tiRenderTable && _tiRenderTable();
+}
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 async function get(url) {
