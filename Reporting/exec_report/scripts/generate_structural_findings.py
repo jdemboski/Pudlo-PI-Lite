@@ -484,6 +484,9 @@ def _validate_synthesis(data: dict) -> list:
     if not (3 <= len(ktk) <= 5):
         errors.append(f"key_things_to_know must have 3-5 items, got {len(ktk)}")
     for i, item in enumerate(ktk):
+        if not isinstance(item, dict):
+            errors.append(f"key_things_to_know[{i}] is {type(item).__name__}, expected dict")
+            continue
         for f in ("severity", "conclusion", "causal_explanation", "business_stakes",
                   "resolution", "related_finding"):
             if f not in item:
@@ -498,6 +501,9 @@ def _validate_synthesis(data: dict) -> list:
         errors.append("why_status must be a non-empty dict with one entry per near-term release")
     else:
         for rel, ws in why.items():
+            if not isinstance(ws, dict):
+                errors.append(f"why_status['{rel}'] is {type(ws).__name__}, expected dict")
+                continue
             if "verdict" not in ws:
                 errors.append(f"why_status['{rel}'] missing: verdict")
             if "explanation" not in ws:
@@ -669,12 +675,10 @@ def generate_intelligence_synthesis(
             retry_context["_fix_these_errors"] = errors
             user_content = analytical_task + json.dumps(retry_context, default=str)
         except Exception as exc:
-            import traceback as _tb
             print(
                 f"[generate_structural_findings] synthesis attempt {attempt + 1} failed: {exc}",
                 flush=True,
             )
-            print(_tb.format_exc(), flush=True)
             if attempt == 1:
                 return None
 
