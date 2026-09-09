@@ -76,6 +76,25 @@ except ImportError:
     class AIUnavailableError(Exception):
         pass
 
+try:
+    from defect_analytics import (
+        get_release_defects,
+        get_defect_distributions,
+        get_extended_summary,
+        get_defect_timeline,
+        get_defect_forecast,
+        get_defect_density,
+        get_feature_impact,
+    )
+except ImportError:
+    get_release_defects = None  # type: ignore[assignment]
+    get_defect_distributions = None  # type: ignore[assignment]
+    get_extended_summary = None  # type: ignore[assignment]
+    get_defect_timeline = None  # type: ignore[assignment]
+    get_defect_forecast = None  # type: ignore[assignment]
+    get_defect_density = None  # type: ignore[assignment]
+    get_feature_impact = None  # type: ignore[assignment]
+
 # Public alias used by routes and patched in tests
 ai_call = _ai_call
 try:
@@ -4805,6 +4824,49 @@ def create_app(root: Path) -> FastAPI:
     @app.get("/api/data/release-defect-trend")
     async def api_data_release_defect_trend(release: str):
         return _load_release_defect_trend(root, release)
+
+    # ── /api/data/release-defects-v2 ────────────────────────────────────────────
+
+    @app.get("/api/data/release-defects-v2")
+    async def api_data_release_defects_v2(release: str):
+        if get_release_defects is None:
+            return JSONResponse({"error": "defect_analytics module not available"}, status_code=503)
+        conn = _db_conn(root)
+        if not conn:
+            return JSONResponse({"error": "database not available"}, status_code=503)
+        try:
+            defects = get_release_defects(conn, release)
+            timeline = get_defect_timeline(defects, days=90)
+            return {
+                "defects": defects,
+                "summary": get_extended_summary(defects),
+                "distributions": get_defect_distributions(defects),
+                "feature_impact": get_feature_impact(conn, defects),
+                "density": get_defect_density(conn, release),
+                "forecast": get_defect_forecast(timeline),
+                "timeline": timeline,
+            }
+        finally:
+            conn.close()
+
+    # ── /api/data/defect-timeline ────────────────────────────────────────────────
+
+    @app.get("/api/data/defect-timeline")
+    async def api_data_defect_timeline(release: str, days: int = 90):
+        if get_release_defects is None:
+            return JSONResponse({"error": "defect_analytics module not available"}, status_code=503)
+        conn = _db_conn(root)
+        if not conn:
+            return JSONResponse({"error": "database not available"}, status_code=503)
+        try:
+            defects = get_release_defects(conn, release)
+            timeline = get_defect_timeline(defects, days=min(days, 365))
+            return {
+                "timeline": timeline,
+                "forecast": get_defect_forecast(timeline),
+            }
+        finally:
+            conn.close()
 
     # ── /api/data/defect-trend-summary ───────────────────────────────────────────
 
