@@ -156,6 +156,9 @@ _HOST = "127.0.0.1"
 # Invalidated automatically when intelligence_latest.json is updated.
 _intel_cache: dict = {}
 
+# Per-request cache for testing intelligence. Key: md5(context).
+_testing_intel_cache: dict = {}
+
 # ── Pipeline command registry ─────────────────────────────────────────────────
 # Commands are built at request-time using the resolved root path.
 
@@ -3946,6 +3949,78 @@ _ACTION_SYSTEM = (
 )
 
 
+def _build_testing_intel_context(db) -> str:
+    """Build a plain-text context string for the AI testing intelligence prompt."""
+    releases_rows = db.execute(
+        "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+    ).fetchall()
+    release_names = [r[0] for r in releases_rows]
+
+    lines = ["=== DEFECT INTELLIGENCE CONTEXT ===\n"]
+    for rel in release_names:
+        defects = get_release_defects(db, rel, include_closed=False)
+        if not defects:
+            continue
+        summary = get_extended_summary(defects)
+        impact = get_feature_impact(db, defects)
+        dist = get_defect_distributions(defects)
+        density = get_defect_density(db, rel)
+
+        lines.append(f"\nRELEASE: {rel}")
+        lines.append(f"  Open: {summary['open']} | Critical: {summary['critical_open']} | New (7d): {summary['new_7d']}")
+        lines.append(f"  By phase: UAT={summary['by_phase']['UAT']} SIT={summary['by_phase']['SIT']} Prod={summary['by_phase']['Prod']}")
+        lines.append(f"  Defect density: {density['density_ratio']} defects/feature ({density['signal']} risk)")
+
+        top_groups = dist["by_product_group"][:3]
+        if top_groups:
+            lines.append("  Top product groups: " + ", ".join(f"{g['label']}({g['count']})" for g in top_groups))
+
+        if impact:
+            lines.append(f"  Features blocked by defects ({len(impact)}):")
+            for fi in impact[:5]:
+                lines.append(f"    {fi['feature_key']}: {fi['feature_summary'][:60]} — {fi['blocking_defect_count']} blocking defects [{fi['highest_priority']}]")
+
+        if summary["oldest_critical_key"]:
+            lines.append(f"  Oldest critical: {summary['oldest_critical_key']} ({summary['oldest_critical_age_days']}d open)")
+
+    return "\n".join(lines)
+
+
+def _testing_intel_fallback(db) -> dict:
+    """Rule-based testing intelligence when AI is unavailable."""
+    releases_rows = db.execute(
+        "SELECT DISTINCT ipp_release FROM release_mapping WHERE client='SW' AND account='BIOS'"
+    ).fetchall()
+    findings = []
+    for r in releases_rows:
+        rel = r[0]
+        defects = get_release_defects(db, rel, include_closed=False)
+        if not defects:
+            continue
+        summary = get_extended_summary(defects)
+        impact = get_feature_impact(db, defects)
+        if summary["critical_open"] > 0:
+            findings.append({
+                "id": f"crit-{rel}",
+                "title": f"{rel}: {summary['critical_open']} critical defect(s) open",
+                "evidence": f"Oldest critical open {summary['oldest_critical_age_days']}d",
+                "severity": "critical",
+            })
+        if impact:
+            findings.append({
+                "id": f"impact-{rel}",
+                "title": f"{rel}: {len(impact)} feature(s) blocked by open defects",
+                "evidence": ", ".join(fi["feature_key"] for fi in impact[:3]),
+                "severity": "warning",
+            })
+    return {
+        "brief": "Testing intelligence summary not available — AI offline. Rule-based signals shown.",
+        "findings": findings,
+        "actions": [],
+        "is_fallback": True,
+    }
+
+
 def _intel_cache_key(focus: list, signals: list, root: Path) -> str:
     import glob as _glob
 
@@ -4946,6 +5021,65 @@ def create_app(root: Path) -> FastAPI:
                 "cross_release_kpis": cross_release_kpis,
                 "trend_comparison": trend_comparison,
             }
+        finally:
+            conn.close()
+
+    # ── /api/testing/intelligence ────────────────────────────────────────────────
+
+    @app.post("/api/testing/intelligence")
+    async def api_testing_intelligence():
+        """AI-powered testing intelligence across all active releases. Falls back to rule-based signals."""
+        import json as _json
+
+        if get_release_defects is None:
+            return JSONResponse({"error": "defect_analytics module not available"}, status_code=503)
+        conn = _db_conn(root)
+        if not conn:
+            return JSONResponse({"error": "database not available"}, status_code=503)
+        try:
+            context = _build_testing_intel_context(conn)
+            cache_key = hashlib.md5(context.encode()).hexdigest()
+
+            if cache_key in _testing_intel_cache:
+                return _testing_intel_cache[cache_key]
+
+            system_prompt = (
+                "You are a software testing intelligence analyst. Given defect data across multiple releases, "
+                "produce a JSON response with this exact shape:\n"
+                '{\n'
+                '  "brief": "<2-3 sentence executive summary of the overall testing health>",\n'
+                '  "findings": [\n'
+                '    {"id": "<slug>", "title": "<finding title>", "evidence": "<supporting data>", "severity": "critical|warning|info"}\n'
+                '  ],\n'
+                '  "actions": [\n'
+                '    {"title": "<action>", "priority": "high|medium|low", "owner": "<role>", "deadline": "<timeframe>"}\n'
+                '  ]\n'
+                "}\n"
+                "Focus on: features blocked by defects, phase concentrations (UAT/SIT/Prod), "
+                "product groups with high defect density, and critical defects at risk of missing release. "
+                "Return ONLY the JSON object."
+            )
+
+            result = None
+            try:
+                messages = [{"role": "user", "content": context}]
+                ai_result = ai_call("testing_intelligence", messages, system=system_prompt)
+                raw = ai_result.content
+                cleaned = raw.strip()
+                if cleaned.startswith("```"):
+                    cleaned = "\n".join(cleaned.split("\n")[1:])
+                    cleaned = cleaned.rsplit("```", 1)[0]
+                parsed = _json.loads(cleaned)
+                if isinstance(parsed, dict) and "brief" in parsed:
+                    result = parsed
+            except Exception as exc:
+                print(f"[platform_server] testing_intelligence AI call failed: {exc}", flush=True)
+
+            if result is None:
+                result = _testing_intel_fallback(conn)
+
+            _testing_intel_cache[cache_key] = result
+            return result
         finally:
             conn.close()
 
