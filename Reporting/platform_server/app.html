@@ -2807,7 +2807,109 @@ function renderDefectAnalyticsGrid(v2) {
     ${card('DEFECT DENSITY', renderDefectChart('density_card', v2.density || {}))}
   </div>`;
 }
-function renderDefectTable(defects, opts = {}) { return ''; }
+function renderDefectTable(defects, opts = {}) {
+  if (!defects || !defects.length) {
+    return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No defects found.</div>`;
+  }
+  const jiraBase = opts.jiraBase || 'https://shw-agile.atlassian.net/browse/';
+  const showRelease = opts.showRelease || false;
+
+  // Build unique filter values
+  const priorities = [...new Set(defects.map(d => d.priority || 'Unknown'))].sort();
+  const phases = [...new Set(defects.map(d => d.phase || 'Unknown'))].sort();
+  const statuses = [...new Set(defects.map(d => d.status_class || 'Unknown'))].sort();
+
+  const uid = 'dft_' + Math.random().toString(36).slice(2, 7);
+
+  const filterBar = `
+    <div class="defect-filter-bar">
+      <select id="${uid}_pri" onchange="${uid}_applyFilters()">
+        <option value="">All Priorities</option>
+        ${priorities.map(p => `<option>${p}</option>`).join('')}
+      </select>
+      <select id="${uid}_phase" onchange="${uid}_applyFilters()">
+        <option value="">All Phases</option>
+        ${phases.map(p => `<option>${p}</option>`).join('')}
+      </select>
+      <select id="${uid}_status" onchange="${uid}_applyFilters()">
+        <option value="">All Statuses</option>
+        ${statuses.map(s => `<option>${s}</option>`).join('')}
+      </select>
+      <input id="${uid}_search" type="text" placeholder="Search key, summary, assignee…"
+             oninput="${uid}_applyFilters()" style="min-width:200px">
+      <span id="${uid}_count" style="color:var(--pi-text-muted);font-size:0.8rem;margin-left:auto"></span>
+    </div>`;
+
+  const priColor = p => {
+    const pl = (p||'').toLowerCase();
+    if (['critical','blocker','highest'].includes(pl)) return 'var(--pi-danger)';
+    if (pl === 'high') return 'var(--pi-warning)';
+    return 'var(--pi-text-muted)';
+  };
+
+  const rows = defects.map((d, idx) => {
+    const isNew = d.is_new ? `<span class="pi-badge pi-badge-warning" style="margin-left:4px;font-size:0.6rem">new</span>` : '';
+    const relCol = showRelease ? `<td style="white-space:nowrap;font-size:0.78rem">${d.release || ''}</td>` : '';
+    return `<tr class="${uid}_row" data-priority="${(d.priority||'').toLowerCase()}"
+         data-phase="${(d.phase||'').toLowerCase()}" data-status="${(d.status_class||'').toLowerCase()}"
+         data-text="${(d.issue_key+' '+d.summary+' '+(d.assignee||'')).toLowerCase()}"
+         style="border-bottom:1px solid var(--pi-border)">
+      ${relCol}
+      <td style="white-space:nowrap;padding:6px 8px">
+        <a href="${jiraBase}${d.issue_key}" target="_blank"
+           style="color:var(--pi-accent);font-weight:600;font-size:0.82rem">${d.issue_key}</a>${isNew}
+      </td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:${priColor(d.priority)}">${d.priority || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem">${d.phase || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:var(--pi-text-muted)">${d.status_class || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          title="${(d.summary||'').replace(/"/g,'&quot;')}">${(d.summary||'').slice(0,80)}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:var(--pi-text-muted)">${d.assignee || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;text-align:right">${d.age_days ?? '—'}d</td>
+    </tr>`;
+  }).join('');
+
+  const relHeader = showRelease ? `<th style="padding:6px 8px">Release</th>` : '';
+
+  return `${filterBar}
+    <div style="overflow-x:auto;border:1px solid var(--pi-border);border-radius:var(--pi-r-md)">
+      <table style="width:100%;border-collapse:collapse;font-family:inherit">
+        <thead>
+          <tr style="background:var(--pi-chrome-bg);color:var(--pi-chrome-text)">
+            ${relHeader}
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Key</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Priority</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Phase</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Status</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Summary</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Assignee</th>
+            <th style="padding:6px 8px;text-align:right;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Age</th>
+          </tr>
+        </thead>
+        <tbody id="${uid}_tbody">${rows}</tbody>
+      </table>
+    </div>
+    <script>
+    function ${uid}_applyFilters() {
+      const pri = document.getElementById('${uid}_pri').value.toLowerCase();
+      const phase = document.getElementById('${uid}_phase').value.toLowerCase();
+      const status = document.getElementById('${uid}_status').value.toLowerCase();
+      const search = document.getElementById('${uid}_search').value.toLowerCase();
+      let visible = 0;
+      document.querySelectorAll('.${uid}_row').forEach(row => {
+        const show = (!pri || row.dataset.priority === pri)
+          && (!phase || row.dataset.phase === phase)
+          && (!status || row.dataset.status === status)
+          && (!search || row.dataset.text.includes(search));
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+      const countEl = document.getElementById('${uid}_count');
+      if (countEl) countEl.textContent = visible + ' of ${defects.length} defects';
+    }
+    ${uid}_applyFilters();
+    <\/script>`;
+}
 function renderReleaseHealthStrip(perRelease) { return ''; }
 
 // ─── END SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────
