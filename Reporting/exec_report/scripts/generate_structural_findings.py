@@ -456,7 +456,74 @@ critical_item_context.key
 - Banned filler: "progressing well", "various", "some", "ongoing efforts", "as needed"
 - Content not grounded in the delivery_context data provided
 
-Return ONLY valid JSON — no preamble, no markdown fences."""
+Return ONLY valid JSON — no preamble, no markdown fences:
+{
+  "executive_brief": "<Two paragraphs separated by \\n\\n. P1: what is being built and the delivery \
+status for the most critical near-term release — grounded in workstream feature summaries and \
+active_stage. P2: what specifically, with a documented blocking consequence, threatens timely \
+delivery — describe conditions factually, not as directives.>",
+  "headline": "<One sharp sentence — the single most important delivery fact today.>",
+  "kpi_signals": [
+    {
+      "label": "<delivery metric: e.g. 'Features in Active Testing', 'UAT Velocity', 'Defect Trend', 'Gate Proximity'>",
+      "value": "<clean value: '51 features' or '+3.7pp (14d)' or 'worsening' or '9 days'>",
+      "signal": "<'red'|'amber'|'green'>",
+      "context": "<one sentence: what this means for the release outcome>",
+      "related_finding": "<finding id or null>",
+      "delta": "<change since last run or null>"
+    }
+  ],
+  "key_things_to_know": [
+    {
+      "severity": "<'critical'|'warning'|'info'>",
+      "conclusion": "<≤20 words. The delivery fact. What is true and why it matters.>",
+      "causal_explanation": "<1-2 sentences. What produced this situation in the delivery data.>",
+      "business_stakes": "<1 sentence. What capability suffers if unresolved.>",
+      "resolution": "<1 sentence. The program condition that, when present, closes this item — described as a fact, not a directive.>",
+      "related_finding": "<finding id or null>"
+    }
+  ],
+  "why_status": {
+    "<release name>": {
+      "verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
+      "explanation": "<2-3 sentences. Root cause first — program-level condition driving status. Capabilities affected. What changes the verdict.>"
+    }
+  },
+  "momentum_by_release": {
+    "<release name>": {
+      "trajectory_verdict": "<'AT RISK'|'WATCH'|'ON TRACK'>",
+      "one_line_summary": "<one sentence: what this release delivers, what controls shipment>"
+    }
+  },
+  "feature_highlights": [
+    {
+      "domain": "<business domain from workstream data>",
+      "count": 0,
+      "uat_count": 0,
+      "sit_count": 0,
+      "business_outcome": "<ONE sentence with active verb. What lands when these ship.>",
+      "release": "<release name>",
+      "status_note": "<e.g. '6 of 6 in UAT'>"
+    }
+  ],
+  "critical_item_context": [
+    {
+      "key": "<BDEV-XXXXX — from blocking_consequences only>",
+      "type": "<RAID|CR|Defect>",
+      "gate_at_risk": "<specific gate threatened>",
+      "root_cause": "<one sentence: what is driving this item>",
+      "consequence": "<one sentence: what happens at that gate if this stays open>",
+      "blocked_work": "<brief description of what is waiting>",
+      "blocks_count": 0
+    }
+  ]
+}
+
+kpi_signals: exactly 4, covering delivery trajectory (features in testing, velocity, \
+defect trend, gate proximity). key_things_to_know: 3-5 items, each grounded in \
+blocking_consequences or defect/velocity signals from the delivery data. \
+why_status: one entry per near-term release. feature_highlights: 2-4 domain groups. \
+critical_item_context: 3-5 items from blocking_consequences only — never from hygiene findings."""
 
 
 def _validate_synthesis(data: dict) -> list:
