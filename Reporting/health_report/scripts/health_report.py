@@ -312,12 +312,22 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
                 section_data = gather_section_data(conn, section_with_raid, window_start, window_end)
                 # Apply milestone window bounds to non-anchor path
                 if "milestones" in section_data:
-                    from hr_data import _get_milestones as _hrdata_get_milestones
-                    section_data["milestones"] = _hrdata_get_milestones(
+                    from hr_data import (
+                        _get_milestones as _hrdata_get_milestones,
+                        _recently_completed_row_ids,
+                        _filter_relevant_milestones,
+                    )
+                    raw_milestones = _hrdata_get_milestones(
                         conn, section_with_raid,
                         milestone_start=windows.get("milestone_start"),
                         milestone_end=windows.get("milestone_end"),
                     )
+                    recent_ids = _recently_completed_row_ids(
+                        conn, section_with_raid,
+                        windows["lookback_start"],
+                        windows["lookback_end"],
+                    )
+                    section_data["milestones"] = _filter_relevant_milestones(raw_milestones, recent_ids)
                     section_data["track_rag"] = _rollup_rag(section_data["milestones"])
 
             # Pre-process intelligence signals

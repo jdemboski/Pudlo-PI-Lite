@@ -204,6 +204,8 @@ def _gate_proximity(milestones: list[dict], report_date: date) -> dict:
         return {"risk_level": "clear", "upcoming_14d": [], "blocking_item": None}
 
     # Any not-started milestone due within 14d is at risk
+    # NOTE: "blocked" risk_level is reserved for future use — emitted when a dependency
+    # RAID explicitly blocks a milestone (not yet wired; will be added alongside RAID→milestone links).
     at_risk = [u for u in upcoming if u["ipp_status"] in ("Not Started",)]
     if at_risk:
         return {"risk_level": "at_risk", "upcoming_14d": upcoming, "blocking_item": at_risk[0]["label"]}
@@ -259,6 +261,10 @@ def _build_release_intelligence(conn: sqlite3.Connection, section: dict,
     pace = _compute_pace_signal(features_done, features_total, milestones, windows)
 
     velocity = ctx.get("velocity") or {}
+    # Call once, reuse for both delivery and business_value sections
+    delivered_this_cycle = _features_delivered_in_window(
+        conn, fix_versions, [], lookback_start, lookback_end
+    )
     evidence["delivery"].update({
         "pace_signal": pace,
         "features_done": features_done,
@@ -266,9 +272,7 @@ def _build_release_intelligence(conn: sqlite3.Connection, section: dict,
         "features_in_progress_count": features_in_progress,
         "velocity_trajectory": velocity.get("trajectory"),
         "workstream_spread": _workstream_spread(ctx.get("workstreams") or {}),
-        "features_delivered_this_cycle": _features_delivered_in_window(
-            conn, fix_versions, [], lookback_start, lookback_end
-        ),
+        "features_delivered_this_cycle": delivered_this_cycle,
     })
 
     defect_sigs = ctx.get("defect_signals") or {}
@@ -298,7 +302,7 @@ def _build_release_intelligence(conn: sqlite3.Connection, section: dict,
             })
 
     evidence["business_value"].update({
-        "delivered": _features_delivered_in_window(conn, fix_versions, [], lookback_start, lookback_end),
+        "delivered": delivered_this_cycle,
         "at_risk": at_risk,
     })
 
