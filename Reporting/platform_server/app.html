@@ -3007,6 +3007,64 @@ function _tiSetTab(tab) {
   if (tab === 'table' && _tiData) _tiRenderTable && _tiRenderTable();
 }
 
+async function _tiRenderAnalytics() {
+  const container = document.getElementById('ti-tab-analytics');
+  const perRelease = _tiData?.overview?.per_release || [];
+  const trendComparison = _tiData?.overview?.trend_comparison || [];
+
+  // Release selector pills
+  const releases = perRelease.map(r => r.release);
+  const selectorHtml = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px" id="ti-rel-selector">
+    <button class="defect-view-btn active" onclick="_tiSelectRelease('__all__', this)">All Releases</button>
+    ${releases.map(r => `<button class="defect-view-btn" onclick="_tiSelectRelease('${r.replace(/'/g,"\\'")}', this)">${r}</button>`).join('')}
+  </div>`;
+
+  // Cross-release comparison chart
+  const crossChart = `<div class="pi-card" style="margin-bottom:16px">
+    <div class="pi-card-title">CROSS-RELEASE DEFECT COMPARISON</div>
+    ${renderDefectChart('cross_release_bar', trendComparison)}
+  </div>`;
+
+  container.innerHTML = selectorHtml + crossChart + `<div id="ti-analytics-detail">
+    <div style="padding:24px;color:var(--pi-text-muted);text-align:center">Select a release above to view detailed analytics</div>
+  </div>`;
+}
+
+async function _tiSelectRelease(release, btn) {
+  document.querySelectorAll('#ti-rel-selector .defect-view-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  const detail = document.getElementById('ti-analytics-detail');
+  if (release === '__all__') {
+    detail.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Select a specific release for detailed analytics</div>`;
+    return;
+  }
+
+  detail.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Loading…</div>`;
+  const v2 = await fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(release)}`).then(r => r.json()).catch(() => null);
+  detail.innerHTML = renderDefectAnalyticsGrid(v2);
+}
+
+async function _tiRenderTable() {
+  const container = document.getElementById('ti-tab-table');
+  container.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Loading all defects…</div>`;
+
+  const perRelease = _tiData?.overview?.per_release || [];
+  const allDefects = [];
+
+  await Promise.all(perRelease.map(async r => {
+    const v2 = await fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(r.release)}`).then(res => res.json()).catch(() => null);
+    if (v2?.defects) {
+      v2.defects.forEach(d => { d.release = r.release; allDefects.push(d); });
+    }
+  }));
+
+  container.innerHTML = renderDefectTable(allDefects, {
+    jiraBase: 'https://shw-agile.atlassian.net/browse/',
+    showRelease: true,
+  });
+}
+
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 async function get(url) {
   const r = await fetch(url);
