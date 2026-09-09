@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "health_report" / "scripts
 from hr_data import (
     _compute_delta,
     _derive_rag,
+    _get_milestones,
     _get_planned,
     _rollup_rag,
     filter_raid,
@@ -938,3 +939,85 @@ class TestResolveWindowsSixTuple:
         }
         result = resolve_windows("2026-09-09", cfg)
         assert result[4] == "2026-08-30"  # 10 calendar days before 2026-09-09
+
+
+# ===========================================================================
+# _get_milestones window bounds
+# ===========================================================================
+
+class TestGetMilestonesWindowBounds:
+    """Tests require _get_milestones to be importable."""
+
+    def _make_db_with_milestones(self) -> sqlite3.Connection:
+        conn = _make_db()
+        rows = [
+            # (row_id, activity, release, team, depth, status, start_date, end_date, archive)
+            ("M1", "Past milestone",  "Nov 2026", None, 2, "Not Started", "2025-01-01", "2025-06-01", None),
+            ("M2", "In window early", "Nov 2026", None, 2, "In Progress", "2026-08-01", "2026-08-15", None),
+            ("M3", "In window late",  "Nov 2026", None, 2, "Not Started", "2026-09-01", "2026-10-15", None),
+            ("M4", "Future far",      "Nov 2026", None, 2, "Not Started", "2026-12-01", "2027-03-01", None),
+            ("M5", "NULL end terminal","Nov 2026",None, 2, "Complete",    "2025-01-01", None,         None),
+            ("M6", "NULL end active", "Nov 2026", None, 2, "In Progress", "2026-09-01", None,         None),
+            ("M7", "Archived",        "Nov 2026", None, 2, "Not Started", "2026-08-01", "2026-10-01", "Y"),
+        ]
+        conn.executemany(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, start_date, end_date, archive) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            rows,
+        )
+        conn.commit()
+        return conn
+
+    def test_excludes_milestones_before_start(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Past milestone" not in labels
+
+    def test_excludes_milestones_after_end(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Future far" not in labels
+
+    def test_includes_milestones_in_window(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "In window early" in labels
+        assert "In window late" in labels
+
+    def test_null_end_terminal_excluded(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "NULL end terminal" not in labels
+
+    def test_null_end_active_included(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "NULL end active" in labels
+
+    def test_archived_excluded(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Archived" not in labels
+
+    def test_no_bounds_returns_all_non_archived(self):
+        """When milestone_start/end are None, behaviour matches original (end_date IS NULL OR end_date <= milestone_end)."""
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section)  # no window args
+        labels = [r["label"] for r in results]
+        assert "Archived" not in labels
+        # All non-archived rows returned when no bounds
+        assert len(results) >= 5

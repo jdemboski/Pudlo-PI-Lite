@@ -556,8 +556,19 @@ def _rollup_rag(milestones: list) -> str:
 # Milestone query
 # ===========================================================================
 
-def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Optional[str] = None) -> list:
+def _get_milestones(
+    conn: sqlite3.Connection,
+    section: dict,
+    milestone_start: Optional[str] = None,
+    milestone_end: Optional[str] = None,
+) -> list:
     """Query ss_ipp_row_current for depth_level=2 rows matching section scope.
+
+    When milestone_start and milestone_end are both provided:
+      - Rows with end_date BETWEEN milestone_start AND milestone_end are included.
+      - Rows with NULL end_date are included only if status is non-terminal.
+    When only milestone_end is provided (legacy): end_date IS NULL OR end_date <= milestone_end.
+    When neither is provided: no date filter applied.
 
     Filter: archive NOT IN ('Y', 'Pending') or archive IS NULL.
 
@@ -573,6 +584,9 @@ def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Opti
     if not release_filter and not team_filter:
         return []
 
+    terminal_vals = list(_TERMINAL_STATUSES)
+    tv_ph = ",".join("?" * len(terminal_vals))
+
     conditions = ["depth_level = ?", "COALESCE(archive, '') NOT IN ('Y', 'Pending')"]
     params: list = [2]
 
@@ -586,7 +600,14 @@ def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Opti
         conditions.append(f"team_responsible IN ({placeholders})")
         params.extend(team_filter)
 
-    if milestone_end:
+    if milestone_start and milestone_end:
+        conditions.append(
+            f"((end_date IS NULL AND status NOT IN ({tv_ph}))"
+            " OR (end_date BETWEEN ? AND ?))"
+        )
+        params.extend(terminal_vals)
+        params.extend([milestone_start, milestone_end])
+    elif milestone_end:
         conditions.append("(end_date IS NULL OR end_date <= ?)")
         params.append(milestone_end)
 
@@ -1209,7 +1230,11 @@ def gather_anchor_section_data(
         windows["lookback_start"],
         windows["lookback_end"],
     )
-    milestones = _get_milestones(conn, section, milestone_end=windows.get("milestone_end"))
+    milestones = _get_milestones(
+        conn, section,
+        milestone_start=windows.get("milestone_start"),
+        milestone_end=windows.get("milestone_end"),
+    )
     milestones = _filter_relevant_milestones(milestones, recent_terminal_ids)
     if milestones:
         section_data["milestones"] = milestones
