@@ -3365,6 +3365,9 @@ def run_pipeline(args):
                 f"file(s), processing {len(input_files)} new file(s).",
                 flush=True,
             )
+        if not input_files and before_count > 0:
+            print("[jira_pipeline] All extract files already ingested — nothing to do.", flush=True)
+            raise SystemExit(0)
 
     if not input_files:
         raise RuntimeError("No CSV extract files found to process.")

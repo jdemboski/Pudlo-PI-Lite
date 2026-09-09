@@ -1071,6 +1071,10 @@ def run_orchestrator(
         os.environ["PYTHONPATH"] = pythonpath
         print(f"[orchestrator] PYTHONPATH set ({len(pythonpath.split(os.pathsep))} dirs)")
 
+    # Force UTF-8 I/O for all child scripts so non-ASCII characters (arrows,
+    # emoji, box-drawing) don't crash on Windows cp1252 consoles.
+    os.environ["PYTHONUTF8"] = "1"
+
     # ── Wave assignment ────────────────────────────────────────────────────────
     # In sequential mode every step is its own single-item wave (preserves the
     # original execution order exactly).  In parallel mode, steps that share no

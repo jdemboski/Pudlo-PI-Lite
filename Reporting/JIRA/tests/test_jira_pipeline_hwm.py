@@ -44,3 +44,12 @@ def test_filter_new_extract_files_bad_hwm_keeps_all():
     files = ["/extracts/jira_api_sw_bios_defects_daily_20260909T170000Z.csv"]
     result = _filter_new_extract_files(files, hwm_utc="not-a-date")
     assert result == files
+
+
+def test_filter_new_extract_files_all_old_returns_empty():
+    files = [
+        "/extracts/jira_api_sw_bios_defects_daily_20260908T120000Z.csv",
+        "/extracts/jira_api_sw_bios_defects_daily_20260909T120000Z.csv",
+    ]
+    result = _filter_new_extract_files(files, hwm_utc="2026-09-09T20:00:00+00:00")
+    assert result == []

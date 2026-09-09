@@ -18,9 +18,11 @@ Usage
 import argparse
 import hashlib
 import json
+import os
+import re
 import sqlite3
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -41,8 +43,67 @@ except ImportError:
 
 SCRIPT_NAME = "meeting_minutes_qualify"
 _DB_PATH = _REPORTING_ROOT / "shared" / "db" / "reporting.db"
+_MANIFEST_PATH = _REPORTING_ROOT / "orchestrator" / "manifests" / "meeting_minutes_qualify_manifest.json"
 
 _JIRA_CLOSED_STATUSES = {"Done", "Closed", "Resolved", "Won't Do", "Duplicate"}
+
+# Descriptions that are section headers, negations, or meta-commentary — not real action items.
+_NOISE_RE = re.compile(
+    r"""
+    ^\s*(
+        no\s+(?:\w+\s+)*action\s+items?\b   # "no action items", "no formal action items"
+      | none\s+identified\b                  # "none identified"
+      | no\s+(?:\w+\s+)*actions?\s*[.:\-—]  # "no actions:"
+      | no\s+formal\b                        # "no formal ..."
+      | action\s+items?\s*:?\s*$             # bare "action item" / "action items:"
+      | action\s+items?\s+from\b             # "action items from ..."
+      | the\s+following\s+action             # "the following action items..."
+      | there\s+(?:are|were)\s+no\b          # "there are no ..."
+      | n\/?a\s*$                            # "n/a"
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+
+
+def _is_noise(description: str) -> bool:
+    """Return True if the description is a header, negation, or meta-comment."""
+    if not description or len(description.strip()) < 5:
+        return True
+    return bool(_NOISE_RE.match(description.strip()))
+
+
+def _has_new_sessions_since_qualify(conn: sqlite3.Connection) -> bool:
+    """Return True if any session was ingested after the last qualify run.
+
+    Reads the qualify manifest for run_ts and compares against the most recent
+    session_date in the DB. Returns True (run qualify) when:
+    - No manifest exists (first run)
+    - Any session_date > last qualify run_ts
+    """
+    if not _MANIFEST_PATH.exists():
+        return True
+    try:
+        with open(_MANIFEST_PATH, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        last_run_str = manifest.get("run_ts", "")
+        # run_ts format: "2026-09-09 17:29:02 UTC" — normalise to ISO
+        last_run_str = last_run_str.replace(" UTC", "+00:00").replace(" ", "T", 1)
+        last_run = datetime.fromisoformat(last_run_str)
+        if last_run.tzinfo is None:
+            last_run = last_run.replace(tzinfo=timezone.utc)
+    except Exception:
+        return True  # unreadable manifest — safe default
+
+    row = conn.execute(
+        "SELECT MAX(session_date) FROM meeting_session"
+    ).fetchone()
+    if not row or not row[0]:
+        return False  # no sessions at all
+
+    newest_session_date = row[0]  # "YYYY-MM-DD"
+    last_run_date = last_run.date().isoformat()
+    return newest_session_date > last_run_date
 
 _QUALIFY_SYSTEM = (
     "You are a meeting analyst. Determine which action items were resolved based on "
@@ -133,15 +194,21 @@ def _pass2_ai(conn: sqlite3.Connection, dry_run: bool) -> int:
         print(f"[{SCRIPT_NAME}] AI pass: ai_client not available — skipping", flush=True)
         return 0
 
-    open_items = conn.execute(
+    open_items_raw = conn.execute(
         """
         SELECT id, description, last_seen_date
           FROM meeting_action_item
          WHERE status = 'open'
            AND manual_override = 0
            AND closed_by IS NULL
+           AND (validity IS NULL OR validity NOT IN ('no', 'uncertain'))
         """
     ).fetchall()
+
+    open_items = [r for r in open_items_raw if not _is_noise(r["description"])]
+    noise_count = len(open_items_raw) - len(open_items)
+    if noise_count:
+        print(f"[{SCRIPT_NAME}] AI pass: filtered {noise_count} noise/header item(s) from evaluation", flush=True)
 
     if not open_items:
         print(f"[{SCRIPT_NAME}] AI pass: no open items to evaluate", flush=True)
@@ -282,6 +349,14 @@ def main() -> int:
         conn.execute("DELETE FROM mm_qualify_session_cache")
         conn.commit()
         print(f"[{SCRIPT_NAME}] --force: AI qualify cache cleared", flush=True)
+    elif not args.dry_run and not _has_new_sessions_since_qualify(conn):
+        print(
+            f"[{SCRIPT_NAME}] No new sessions since last qualify run — skipping "
+            f"(use --force to override).",
+            flush=True,
+        )
+        conn.close()
+        return 0
 
     j_count = _pass1_jira(conn, args.dry_run)
     ai_count = _pass2_ai(conn, args.dry_run)
