@@ -65,6 +65,47 @@ def sha256_file(path):
     return hasher.hexdigest()
 
 
+_EXTRACT_TS_RE = re.compile(r"_(\d{8}T\d{6}Z)\.csv$", re.IGNORECASE)
+
+
+def _parse_extract_timestamp(filename: str):
+    """Return the embedded UTC stamp string from an extract filename, or None."""
+    m = _EXTRACT_TS_RE.search(os.path.basename(filename))
+    return m.group(1) if m else None
+
+
+def _filter_new_extract_files(files: list, hwm_utc) -> list:
+    """Return only files whose embedded timestamp is strictly after hwm_utc.
+
+    Files with no parseable timestamp are always kept (safe default).
+    hwm_utc is an ISO-8601 string as stored in ingest_batch.run_ts_utc, or None
+    (meaning no prior ingest — keep everything).
+    """
+    if not hwm_utc:
+        return files
+    try:
+        hwm = dt.datetime.fromisoformat(hwm_utc)
+        if hwm.tzinfo is None:
+            hwm = hwm.replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return files
+    result = []
+    for f in files:
+        ts_str = _parse_extract_timestamp(f)
+        if ts_str is None:
+            result.append(f)
+            continue
+        try:
+            ts = dt.datetime.strptime(ts_str, "%Y%m%dT%H%M%SZ").replace(
+                tzinfo=dt.timezone.utc
+            )
+            if ts > hwm:
+                result.append(f)
+        except ValueError:
+            result.append(f)
+    return result
+
+
 def ensure_dirs(root):
     dirs = [
         "active",
@@ -3290,6 +3331,40 @@ def run_pipeline(args):
             if name.lower().endswith(".csv")
         ]
     input_files.sort()
+
+    # High-water mark: skip files already covered by a prior completed batch.
+    # Extract filenames embed a UTC timestamp (_20260909T170352Z.csv); files at or
+    # before the last completed run_ts_utc are guaranteed duplicates.
+    if operation_mode == "ingest" and not getattr(args, "allow_duplicate_hash", False):
+        _hwm = None
+        _db_path = get_db_path(root)
+        if os.path.exists(_db_path):
+            try:
+                _hwm_conn = sqlite3.connect(_db_path)
+                try:
+                    _row = _hwm_conn.execute(
+                        """
+                        SELECT run_ts_utc FROM ingest_batch
+                        WHERE client = ? AND account = ? AND status = 'completed'
+                          AND mode IN ('ingest', 'reprocess')
+                        ORDER BY batch_id DESC LIMIT 1
+                        """,
+                        (client, account),
+                    ).fetchone()
+                    _hwm = _row[0] if _row else None
+                finally:
+                    _hwm_conn.close()
+            except Exception:
+                pass
+        before_count = len(input_files)
+        input_files = _filter_new_extract_files(input_files, _hwm)
+        skipped = before_count - len(input_files)
+        if skipped:
+            print(
+                f"[jira_pipeline] High-water mark ({_hwm}): skipped {skipped} already-ingested "
+                f"file(s), processing {len(input_files)} new file(s).",
+                flush=True,
+            )
 
     if not input_files:
         raise RuntimeError("No CSV extract files found to process.")
