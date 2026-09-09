@@ -2689,7 +2689,7 @@ function renderDefectChart(type, data, opts = {}) {
       const ix2 = cx + innerR * Math.cos(angle), iy2 = cy + innerR * Math.sin(angle);
       const large = sweep > Math.PI ? 1 : 0;
       const col = phaseColors[item.label] || 'var(--pi-text-muted)';
-      paths += `<path d="M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${innerR},${innerR} 0 ${large},0 ${ix1},${iy1} Z" fill="${col}" opacity="0.85"/>`;
+      paths += `<path d="M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${innerR},${innerR} 0 ${large},0 ${ix1},${iy1} Z" style="fill:${col};opacity:0.85"/>`;
       return `<div style="display:flex;align-items:center;gap:4px;font-size:0.72rem">
         <div style="width:8px;height:8px;border-radius:50%;background:${col}"></div>
         <span style="color:var(--pi-text-muted)">${item.label} (${item.count})</span>
@@ -2743,18 +2743,18 @@ function renderDefectChart(type, data, opts = {}) {
     const labelX = [pad.l, pad.l + cw/2, pad.l + cw];
 
     const gridLines = [0, 0.5, 1].map(f =>
-      `<line x1="${pad.l}" y1="${pad.t + ch - f * ch}" x2="${pad.l+cw}" y2="${pad.t + ch - f * ch}" stroke="var(--pi-border)" stroke-width="1"/>`
+      `<line x1="${pad.l}" y1="${pad.t + ch - f * ch}" x2="${pad.l+cw}" y2="${pad.t + ch - f * ch}" style="stroke:var(--pi-border);stroke-width:1"/>`
     ).join('');
 
     const areaPath = type === 'reopened_area'
-      ? `<path d="${toSVGPath(vals1)} L${pad.l + (series.length-1)*step},${pad.t+ch} L${pad.l},${pad.t+ch} Z" fill="var(--pi-warning)" opacity="0.15"/>`
+      ? `<path d="${toSVGPath(vals1)} L${pad.l + (series.length-1)*step},${pad.t+ch} L${pad.l},${pad.t+ch} Z" style="fill:var(--pi-warning);opacity:0.15"/>`
       : '';
 
     return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
       ${gridLines}
       ${areaPath}
-      <path d="${toSVGPath(vals1)}" fill="none" stroke="var(--pi-accent)" stroke-width="2"/>
-      ${type === 'timeline_dual' ? `<path d="${toSVGPath(vals2)}" fill="none" stroke="var(--pi-success)" stroke-width="2" stroke-dasharray="4,2"/>` : ''}
+      <path d="${toSVGPath(vals1)}" style="fill:none;stroke:var(--pi-accent);stroke-width:2"/>
+      ${type === 'timeline_dual' ? `<path d="${toSVGPath(vals2)}" style="fill:none;stroke:var(--pi-success);stroke-width:2;stroke-dasharray:4,2"/>` : ''}
       ${labelX.map((x,i) => `<text x="${x}" y="${H-4}" text-anchor="middle" style="font-size:0.6rem;fill:var(--pi-text-muted)">${labels[i]||''}</text>`).join('')}
       ${type === 'timeline_dual' ? `<text x="${pad.l+4}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-accent)">● New</text><text x="${pad.l+40}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-success)">– Closed</text>` : ''}
     </svg>`;
@@ -2770,20 +2770,20 @@ function renderDefectChart(type, data, opts = {}) {
     const maxY = Math.max(...vals, 1);
     const step = cw / (series.length - 1 || 1);
     const linePath = vals.map((v, i) => `${i===0?'M':'L'}${pad.l+i*step},${pad.t+ch-(v/maxY)*ch}`).join(' ');
-    const dots = vals.map((v, i) => `<circle cx="${pad.l+i*step}" cy="${pad.t+ch-(v/maxY)*ch}" r="3" fill="var(--pi-danger)"/>`).join('');
+    const dots = vals.map((v, i) => `<circle cx="${pad.l+i*step}" cy="${pad.t+ch-(v/maxY)*ch}" r="3" style="fill:var(--pi-danger)"/>`).join('');
 
     let forecastPath = '';
     if (forecast?.projected_zero_days && forecast.slope < 0) {
       const lastX = pad.l + (series.length - 1) * step;
       const extendSteps = Math.min(forecast.projected_zero_days, series.length);
       const projX = lastX + extendSteps * step;
-      forecastPath = `<line x1="${lastX}" y1="${pad.t+ch-(vals[vals.length-1]/maxY)*ch}" x2="${projX}" y2="${pad.t+ch}" stroke="var(--pi-success)" stroke-width="1.5" stroke-dasharray="5,3" opacity="0.6"/>`;
+      forecastPath = `<line x1="${lastX}" y1="${pad.t+ch-(vals[vals.length-1]/maxY)*ch}" x2="${projX}" y2="${pad.t+ch}" style="stroke:var(--pi-success);stroke-width:1.5;stroke-dasharray:5,3;opacity:0.6"/>`;
     }
 
     return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
-      <line x1="${pad.l}" y1="${pad.t+ch}" x2="${pad.l+cw}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
-      <path d="${linePath}" fill="none" stroke="var(--pi-danger)" stroke-width="2"/>
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" style="stroke:var(--pi-border);stroke-width:1"/>
+      <line x1="${pad.l}" y1="${pad.t+ch}" x2="${pad.l+cw}" y2="${pad.t+ch}" style="stroke:var(--pi-border);stroke-width:1"/>
+      <path d="${linePath}" style="fill:none;stroke:var(--pi-danger);stroke-width:2"/>
       ${forecastPath}
       ${dots}
       ${forecast?.projected_close_date ? `<text x="${W-4}" y="${pad.t+10}" text-anchor="end" style="font-size:0.6rem;fill:var(--pi-success)">Proj. close: ${forecast.projected_close_date}</text>` : ''}
@@ -2823,7 +2823,7 @@ function renderDefectAnalyticsGrid(v2) {
   }
 
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
-    ${card('DEFECT BURN-DOWN', renderDefectChart('burndown', {timeline: timeline.slice(-8), forecast}))}
+    ${card('DEFECT BURN-DOWN', renderDefectChart('burndown', {timeline: timeline.slice(-30), forecast}))}
     ${card('PRIORITY DISTRIBUTION', renderDefectChart('priority_bar', dist))}
     ${card('PHASE BREAKDOWN', renderDefectChart('phase_donut', dist))}
     ${card('DEFECT BY PRODUCT GROUP', renderDefectChart('product_bar', dist))}
