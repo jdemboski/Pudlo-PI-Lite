@@ -25,6 +25,7 @@ from hr_data import (
     _get_milestones,
     _get_planned,
     _rollup_rag,
+    _team_scope_clause,
     filter_raid,
     gather_anchor_section_data,
     gather_section_data,
@@ -1021,3 +1022,74 @@ class TestGetMilestonesWindowBounds:
         assert "Archived" not in labels
         # All non-archived rows returned when no bounds
         assert len(results) >= 5
+
+
+# ===========================================================================
+# _team_scope_clause
+# ===========================================================================
+
+class TestTeamScopeClause:
+    def test_empty_filter_returns_empty(self):
+        clause, params = _team_scope_clause([])
+        assert clause == ""
+        assert params == []
+
+    def test_single_team_exact_and_prefix(self):
+        clause, params = _team_scope_clause(["C&T"])
+        assert "team_responsible = ?" in clause
+        assert "team_responsible LIKE ?" in clause
+        assert "C&T" in params
+        assert "C&T:%" in params
+
+    def test_multiple_teams_or_joined(self):
+        clause, params = _team_scope_clause(["C&T", "Data"])
+        # Both teams present
+        assert params.count("C&T") == 1
+        assert params.count("C&T:%") == 1
+        assert params.count("Data") == 1
+        assert params.count("Data:%") == 1
+
+    def test_clause_wrapped_in_parens(self):
+        clause, _ = _team_scope_clause(["C&T"])
+        assert clause.startswith("(")
+        assert clause.endswith(")")
+
+
+class TestTeamScopeClauseIntegration:
+    """Verify prefix matching works against real in-memory DB."""
+
+    def _make_db_with_teams(self) -> sqlite3.Connection:
+        conn = _make_db()
+        rows = [
+            ("T1", "Parent team task",    "Nov 2026", "C&T",               2, "In Progress", None, "2026-10-01", None),
+            ("T2", "Sub-team comm task",  "Nov 2026", "C&T: Communications",2, "Not Started", None, "2026-10-15", None),
+            ("T3", "Sub-team ECE task",   "Nov 2026", "C&T: ECE",           2, "In Progress", None, "2026-10-10", None),
+            ("T4", "Unrelated Data task", "Nov 2026", "Data",               2, "Not Started", None, "2026-10-20", None),
+        ]
+        conn.executemany(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, start_date, end_date, archive) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            rows,
+        )
+        conn.commit()
+        return conn
+
+    def test_prefix_matches_parent_and_subtypes(self):
+        conn = self._make_db_with_teams()
+        section = {"ipp_release_filter": [], "ipp_team_filter": ["C&T"]}
+        results = _get_milestones(conn, section)
+        labels = [r["label"] for r in results]
+        assert "Parent team task" in labels
+        assert "Sub-team comm task" in labels
+        assert "Sub-team ECE task" in labels
+        assert "Unrelated Data task" not in labels
+
+    def test_exact_subteam_filter_excludes_others(self):
+        conn = self._make_db_with_teams()
+        section = {"ipp_release_filter": [], "ipp_team_filter": ["C&T: Communications"]}
+        results = _get_milestones(conn, section)
+        labels = [r["label"] for r in results]
+        assert "Sub-team comm task" in labels
+        assert "Parent team task" not in labels
+        assert "Sub-team ECE task" not in labels

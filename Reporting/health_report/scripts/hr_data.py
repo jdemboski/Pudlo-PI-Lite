@@ -237,6 +237,22 @@ def _matches_scope_values(record_value, allowed_values: list[str]) -> bool:
     return str(record_value or "") in allowed_values
 
 
+def _team_scope_clause(team_filter: list[str]) -> tuple[str, list]:
+    """Generate SQL WHERE clause matching team and all sub-teams via prefix.
+
+    "C&T" matches team_responsible = 'C&T' OR team_responsible LIKE 'C&T:%'
+    Returns ("", []) for empty filter.
+    """
+    if not team_filter:
+        return "", []
+    clauses: list[str] = []
+    params: list[str] = []
+    for team in team_filter:
+        clauses.append("(team_responsible = ? OR team_responsible LIKE ?)")
+        params.extend([team, f"{team}:%"])
+    return "(" + " OR ".join(clauses) + ")", params
+
+
 def _dedupe_records(records: list[dict], key_fields: list[str]) -> list[dict]:
     seen: set[tuple[str, ...]] = set()
     deduped: list[dict] = []
@@ -596,9 +612,9 @@ def _get_milestones(
         params.extend(release_filter)
 
     if team_filter:
-        placeholders = ",".join("?" * len(team_filter))
-        conditions.append(f"team_responsible IN ({placeholders})")
-        params.extend(team_filter)
+        team_clause, team_params = _team_scope_clause(team_filter)
+        conditions.append(team_clause)
+        params.extend(team_params)
 
     if milestone_start and milestone_end:
         conditions.append(
@@ -663,9 +679,9 @@ def _recently_completed_row_ids(
         scope_conditions.append(f"cur.release IN ({rp})")
         scope_params.extend(release_filter)
     if team_filter:
-        tp = ",".join("?" * len(team_filter))
-        scope_conditions.append(f"cur.team_responsible IN ({tp})")
-        scope_params.extend(team_filter)
+        team_clause, team_params = _team_scope_clause(team_filter)
+        scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
+        scope_params.extend(team_params)
 
     scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
     sql = f"""
@@ -815,9 +831,9 @@ def _get_accomplished(
             scope_conditions.append(f"cur.release IN ({rp})")
             scope_params.extend(release_filter)
         if team_filter:
-            tp = ",".join("?" * len(team_filter))
-            scope_conditions.append(f"cur.team_responsible IN ({tp})")
-            scope_params.extend(team_filter)
+            team_clause, team_params = _team_scope_clause(team_filter)
+            scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
+            scope_params.extend(team_params)
 
         scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
 
@@ -942,9 +958,9 @@ def _get_planned(
             scope_conditions.append(f"release IN ({rp})")
             scope_params.extend(release_filter)
         if team_filter:
-            tp = ",".join("?" * len(team_filter))
-            scope_conditions.append(f"team_responsible IN ({tp})")
-            scope_params.extend(team_filter)
+            team_clause, team_params = _team_scope_clause(team_filter)
+            scope_conditions.append(team_clause)
+            scope_params.extend(team_params)
 
         ipp_sql = (
             "SELECT activity, end_date, activity_owner "
