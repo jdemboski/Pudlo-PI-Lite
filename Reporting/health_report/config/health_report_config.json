@@ -1,8 +1,5 @@
 {
-  "areas_requiring_update": [
-    "November 2026",
-    "Q4 Nov 2026"
-  ],
+  "areas_requiring_update": [],
   "resolution": {
     "confidence_threshold": 0.75,
     "cache_dir": "./manifests",
@@ -18,11 +15,11 @@
       "unit": "business_days",
       "value": 10
     },
-    "milestone_lookback": {
+    "milestone_horizon": {
       "unit": "business_days",
       "value": 30
     },
-    "milestone_horizon": {
+    "milestone_lookback": {
       "unit": "business_days",
       "value": 30
     }
@@ -137,7 +134,7 @@
     "frequency": "biweekly",
     "anchor_weekday": 1,
     "window_days": 14,
-    "last_cycle_date": "2026-09-08"
+    "last_cycle_date": "2026-09-09"
   },
   "sections": [
     {
@@ -205,7 +202,7 @@
     {
       "id": "february_2026",
       "label": "February 2026",
-      "enabled": true,
+      "enabled": false,
       "section_type": "release",
       "leader": "",
       "ipp_release_filter": [
@@ -425,7 +422,7 @@
     },
     {
       "id": "ws_bios_initiatives",
-      "label": "Solution Workstream – BIOS Initiatives",
+      "label": "BIOS Initiatives",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -440,7 +437,7 @@
     },
     {
       "id": "ws_ct",
-      "label": "Solution Workstream – C&T",
+      "label": "Change & Training",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -455,7 +452,7 @@
     },
     {
       "id": "ws_ct_communications",
-      "label": "Solution Workstream – C&T: Communications",
+      "label": "C&T: Communications",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -470,7 +467,7 @@
     },
     {
       "id": "ws_ct_deployment_change",
-      "label": "Solution Workstream – C&T: Deployment Change",
+      "label": "C&T: Deployment Change",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -485,7 +482,7 @@
     },
     {
       "id": "ws_ct_ece",
-      "label": "Solution Workstream – C&T: ECE",
+      "label": "C&T: ECE",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -500,7 +497,7 @@
     },
     {
       "id": "ws_ct_process_change",
-      "label": "Solution Workstream – C&T: Process Change",
+      "label": "C&T: Process Change",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -515,7 +512,7 @@
     },
     {
       "id": "ws_ct_training",
-      "label": "Solution Workstream – C&T: Training",
+      "label": "C&T: Training",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -530,7 +527,7 @@
     },
     {
       "id": "ws_data",
-      "label": "Solution Workstream – Data",
+      "label": "Data",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -545,7 +542,7 @@
     },
     {
       "id": "ws_deployment",
-      "label": "Solution Workstream – Deployment",
+      "label": "Deployment",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -560,7 +557,7 @@
     },
     {
       "id": "ws_deployment_cluster",
-      "label": "Solution Workstream – Deployment Cluster",
+      "label": "Deployment Cluster",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -575,7 +572,7 @@
     },
     {
       "id": "ws_deployment_hub",
-      "label": "Solution Workstream – Deployment Hub",
+      "label": "Deployment Hub",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -591,7 +588,7 @@
     {
       "id": "ws_na",
       "label": "Solution Workstream – N/A",
-      "enabled": true,
+      "enabled": false,
       "section_type": "workstream",
       "leader": "",
       "ipp_release_filter": [],
@@ -606,7 +603,7 @@
     {
       "id": "ws_product",
       "label": "Solution Workstream – Product",
-      "enabled": true,
+      "enabled": false,
       "section_type": "workstream",
       "leader": "",
       "ipp_release_filter": [],
@@ -620,7 +617,7 @@
     },
     {
       "id": "ws_program",
-      "label": "Solution Workstream – Program",
+      "label": "Program Management",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -635,7 +632,7 @@
     },
     {
       "id": "ws_retro",
-      "label": "Solution Workstream – Retro",
+      "label": "Retro",
       "enabled": true,
       "section_type": "workstream",
       "leader": "",
@@ -649,9 +646,66 @@
       "nl_scope_resolved": {}
     },
     {
+      "id": "ws_pmi",
+      "label": "PMI",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "Geof Kohler",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [],
+      "ipp_workstream_filter": [
+        "PMI"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": []
+    },
+    {
+      "id": "ws_oti",
+      "label": "OTI / OTM / GTM",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "Matt Johnson",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [],
+      "ipp_workstream_filter": [
+        "OTI"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": []
+    },
+    {
+      "id": "ws_itc_fin",
+      "label": "ITC / Finance / Tax",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "Andria Adya / Brad Henderson",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [],
+      "ipp_workstream_filter": [
+        "ITC",
+        "Finance"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": []
+    },
+    {
+      "id": "ws_stp",
+      "label": "STP",
+      "enabled": true,
+      "section_type": "workstream",
+      "leader": "Kyle Kriefall",
+      "ipp_release_filter": [],
+      "ipp_team_filter": [],
+      "ipp_workstream_filter": [
+        "STP"
+      ],
+      "jira_fix_versions": [],
+      "jira_components": []
+    },
+    {
       "id": "ws_solution",
       "label": "Solution Workstream – Solution",
-      "enabled": true,
+      "enabled": false,
       "section_type": "workstream",
       "leader": "",
       "ipp_release_filter": [],
@@ -666,7 +720,7 @@
     {
       "id": "ws_testing",
       "label": "Solution Workstream – Testing",
-      "enabled": true,
+      "enabled": false,
       "section_type": "workstream",
       "leader": "",
       "ipp_release_filter": [],

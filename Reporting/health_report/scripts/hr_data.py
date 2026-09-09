@@ -237,6 +237,23 @@ def _matches_scope_values(record_value, allowed_values: list[str]) -> bool:
     return str(record_value or "") in allowed_values
 
 
+def _workstream_scope_clause(workstream_filter: list[str]) -> tuple[str, list]:
+    """Generate SQL WHERE clause matching rows whose workstreams_json array contains any filter value.
+
+    Uses json_each so "PMI" matches rows with workstreams_json = '["PMI","OTI"]'.
+    Returns ("", []) for empty filter.
+    """
+    if not workstream_filter:
+        return "", []
+    placeholders = ",".join("?" * len(workstream_filter))
+    clause = (
+        f"row_id IN ("
+        f"SELECT r2.row_id FROM ss_ipp_row_current r2, json_each(r2.workstreams_json) j2 "
+        f"WHERE j2.value IN ({placeholders}))"
+    )
+    return clause, list(workstream_filter)
+
+
 def _team_scope_clause(team_filter: list[str]) -> tuple[str, list]:
     """Generate SQL WHERE clause matching team and all sub-teams via prefix.
 
@@ -618,8 +635,9 @@ def _get_milestones(
     """
     release_filter: list = section.get("ipp_release_filter") or []
     team_filter: list = section.get("ipp_team_filter") or []
+    workstream_filter: list = section.get("ipp_workstream_filter") or []
 
-    if not release_filter and not team_filter:
+    if not release_filter and not team_filter and not workstream_filter:
         return []
 
     terminal_vals = list(_TERMINAL_STATUSES)
@@ -637,6 +655,11 @@ def _get_milestones(
         team_clause, team_params = _team_scope_clause(team_filter)
         conditions.append(team_clause)
         params.extend(team_params)
+
+    if workstream_filter:
+        ws_clause, ws_params = _workstream_scope_clause(workstream_filter)
+        conditions.append(ws_clause)
+        params.extend(ws_params)
 
     if milestone_start and milestone_end:
         conditions.append(
@@ -688,7 +711,8 @@ def _recently_completed_row_ids(
 
     release_filter: list = section.get("ipp_release_filter") or []
     team_filter: list = section.get("ipp_team_filter") or []
-    if not release_filter and not team_filter:
+    workstream_filter: list = section.get("ipp_workstream_filter") or []
+    if not release_filter and not team_filter and not workstream_filter:
         return set()
 
     terminal_vals = list(_TERMINAL_STATUSES)
@@ -704,6 +728,10 @@ def _recently_completed_row_ids(
         team_clause, team_params = _team_scope_clause(team_filter)
         scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
         scope_params.extend(team_params)
+    if workstream_filter:
+        ws_clause, ws_params = _workstream_scope_clause(workstream_filter)
+        scope_conditions.append(ws_clause.replace("row_id", "cur.row_id"))
+        scope_params.extend(ws_params)
 
     scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
     sql = f"""
@@ -835,12 +863,13 @@ def _get_accomplished(
     activities = []
     release_filter: list = section.get("ipp_release_filter") or []
     team_filter: list = section.get("ipp_team_filter") or []
+    workstream_filter: list = section.get("ipp_workstream_filter") or []
     fix_versions: list = section.get("jira_fix_versions") or []
 
     # ------------------------------------------------------------------
     # Source 1: IPP — rows that changed to a terminal status in the window
     # ------------------------------------------------------------------
-    if release_filter or team_filter:
+    if release_filter or team_filter or workstream_filter:
         terminal_vals = list(_TERMINAL_STATUSES)
         tv_ph = ",".join("?" * len(terminal_vals))
 
@@ -855,6 +884,10 @@ def _get_accomplished(
             team_clause, team_params = _team_scope_clause(team_filter)
             scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
             scope_params.extend(team_params)
+        if workstream_filter:
+            ws_clause, ws_params = _workstream_scope_clause(workstream_filter)
+            scope_conditions.append(ws_clause.replace("row_id", "cur.row_id"))
+            scope_params.extend(ws_params)
 
         scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
 
@@ -960,12 +993,13 @@ def _get_planned(
     activities = []
     release_filter: list = section.get("ipp_release_filter") or []
     team_filter: list = section.get("ipp_team_filter") or []
+    workstream_filter: list = section.get("ipp_workstream_filter") or []
     fix_versions: list = section.get("jira_fix_versions") or []
 
     # ------------------------------------------------------------------
     # IPP: non-terminal rows with end_date in the upcoming window
     # ------------------------------------------------------------------
-    if release_filter or team_filter:
+    if release_filter or team_filter or workstream_filter:
         terminal_vals = list(_TERMINAL_STATUSES)
         tv_ph = ",".join("?" * len(terminal_vals))
 
@@ -982,6 +1016,10 @@ def _get_planned(
             team_clause, team_params = _team_scope_clause(team_filter)
             scope_conditions.append(team_clause)
             scope_params.extend(team_params)
+        if workstream_filter:
+            ws_clause, ws_params = _workstream_scope_clause(workstream_filter)
+            scope_conditions.append(ws_clause)
+            scope_params.extend(ws_params)
 
         ipp_sql = (
             "SELECT activity, end_date, activity_owner "
