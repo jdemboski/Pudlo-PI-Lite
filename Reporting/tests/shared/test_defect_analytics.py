@@ -127,3 +127,68 @@ def test_get_extended_summary_multi_release(db):
     defects = da.get_release_defects(db, "Nov 2026")
     s = da.get_extended_summary(defects)
     assert s["multi_release"] == 1  # BDEV-102 has is_multi_release=1
+
+
+def test_get_defect_timeline_returns_days(db):
+    defects = da.get_release_defects(db, "Nov 2026")
+    timeline = da.get_defect_timeline(defects, days=30)
+    assert len(timeline) == 30
+    assert all("date" in t and "new_count" in t and "open_total" in t for t in timeline)
+
+
+def test_get_defect_timeline_open_total_nonnegative(db):
+    defects = da.get_release_defects(db, "Nov 2026")
+    timeline = da.get_defect_timeline(defects, days=30)
+    assert all(t["open_total"] >= 0 for t in timeline)
+
+
+def test_get_defect_forecast_declining():
+    # Simulate a declining burn-down
+    timeline = [
+        {"date": f"2026-08-{10+i:02d}", "new_count": 0, "closed_count": 1,
+         "reopened_count": 0, "open_total": max(0, 30 - i)}
+        for i in range(30)
+    ]
+    forecast = da.get_defect_forecast(timeline)
+    assert forecast["slope"] < 0
+    assert forecast["projected_close_date"] is not None
+
+
+def test_get_defect_forecast_flat_returns_none():
+    timeline = [
+        {"date": f"2026-08-{10+i:02d}", "new_count": 0, "closed_count": 0,
+         "reopened_count": 0, "open_total": 20}
+        for i in range(30)
+    ]
+    forecast = da.get_defect_forecast(timeline)
+    assert forecast["projected_close_date"] is None
+
+
+def test_get_defect_density_returns_keys(db):
+    density = da.get_defect_density(db, "Nov 2026")
+    assert "open_defects" in density
+    assert "active_features" in density
+    assert "density_ratio" in density
+    assert "signal" in density
+
+
+def test_get_feature_impact_no_table(db):
+    # issue_link table doesn't exist in fixture → should return []
+    impact = da.get_feature_impact(db, [{"issue_key": "BDEV-100", "status_class": "active"}])
+    assert impact == []
+
+
+def test_get_feature_impact_with_table(db):
+    db.executescript("""
+        CREATE TABLE issue_link (
+            source_key TEXT, target_key TEXT, link_type TEXT, client TEXT, account TEXT
+        );
+        INSERT INTO issue_current VALUES
+            ('FEAT-1','',  'In Progress','Feature Alpha','Alice',NULL,'{}',1,'SW','BIOS');
+        INSERT INTO issue_link VALUES ('BDEV-100','FEAT-1','blocks','SW','BIOS');
+    """)
+    defects = [{"issue_key": "BDEV-100", "status_class": "active"}]
+    impact = da.get_feature_impact(db, defects)
+    assert len(impact) == 1
+    assert impact[0]["feature_key"] == "FEAT-1"
+    assert impact[0]["blocking_defect_count"] == 1

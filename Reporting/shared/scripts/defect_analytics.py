@@ -143,3 +143,148 @@ def get_extended_summary(defects: list[dict]) -> dict:
         "oldest_critical_age_days": oldest_age,
         "multi_release": sum(1 for d in defects if d["is_multi_release"]),
     }
+
+
+def get_defect_timeline(defects: list[dict], days: int = 90) -> list[dict]:
+    today = date.today()
+    start = today - timedelta(days=days - 1)
+
+    new_by_date: dict[date, int] = {}
+    closed_by_date: dict[date, int] = {}
+
+    for d in defects:
+        created = _to_date(d.get("first_seen_utc"))
+        if created and created >= start:
+            new_by_date[created] = new_by_date.get(created, 0) + 1
+        resolved = _to_date(d.get("resolved_at"))
+        if resolved and resolved >= start:
+            closed_by_date[resolved] = closed_by_date.get(resolved, 0) + 1
+
+    # Seed running total with defects opened before window that are still open
+    running_open = sum(
+        1 for d in defects
+        if (_to_date(d.get("first_seen_utc")) or date.min) < start
+        and d["status_class"] in _OPEN_CLASSES
+    )
+
+    timeline = []
+    current = start
+    while current <= today:
+        new_today = new_by_date.get(current, 0)
+        closed_today = closed_by_date.get(current, 0)
+        running_open = max(0, running_open + new_today - closed_today)
+        timeline.append({
+            "date": current.isoformat(),
+            "new_count": new_today,
+            "closed_count": closed_today,
+            "reopened_count": 0,
+            "open_total": running_open,
+        })
+        current += timedelta(days=1)
+    return timeline
+
+
+def get_defect_forecast(timeline: list[dict]) -> dict:
+    _empty = {"projected_close_date": None, "projected_zero_days": None,
+               "confidence": "low", "slope": 0.0}
+    if len(timeline) < 7:
+        return _empty
+
+    recent = timeline[-30:]
+    n = len(recent)
+    xs = list(range(n))
+    ys = [p["open_total"] for p in recent]
+
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom == 0:
+        return _empty
+
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / denom
+    intercept = mean_y - slope * mean_x
+
+    if slope >= 0:
+        return {**_empty, "slope": round(slope, 3)}
+
+    days_from_end = int(-intercept / slope) - (n - 1)
+    if days_from_end <= 0 or days_from_end > 365:
+        return {**_empty, "slope": round(slope, 3)}
+
+    projected = date.today() + timedelta(days=days_from_end)
+
+    ss_res = sum((y - (slope * x + intercept)) ** 2 for x, y in zip(xs, ys))
+    ss_tot = sum((y - mean_y) ** 2 for y in ys)
+    r2 = 1 - (ss_res / ss_tot) if ss_tot > 0 else 0
+    confidence = "high" if r2 > 0.8 else "medium" if r2 > 0.5 else "low"
+
+    return {
+        "projected_close_date": projected.isoformat(),
+        "projected_zero_days": days_from_end,
+        "confidence": confidence,
+        "slope": round(slope, 3),
+    }
+
+
+def get_defect_density(db: sqlite3.Connection, release: str) -> dict:
+    open_count = db.execute("""
+        SELECT COUNT(DISTINCT ic.issue_key)
+        FROM issue_current ic
+        JOIN issue_fix_version ifv
+            ON ifv.issue_key = ic.issue_key AND ifv.client = ic.client AND ifv.account = ic.account
+        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+        WHERE rm.ipp_release = ?
+          AND ifv.route_bucket = 'defect'
+          AND ifv.status_class IN ('active','backlog')
+          AND ic.client = 'SW' AND ic.account = 'BIOS'
+    """, (release,)).fetchone()[0]
+
+    feature_count = db.execute("""
+        SELECT COUNT(DISTINCT ic.issue_key)
+        FROM issue_current ic
+        JOIN issue_fix_version ifv
+            ON ifv.issue_key = ic.issue_key AND ifv.client = ic.client AND ifv.account = ic.account
+        JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
+        WHERE rm.ipp_release = ?
+          AND ifv.route_bucket = 'feature'
+          AND ifv.status_class IN ('active','backlog')
+          AND ic.client = 'SW' AND ic.account = 'BIOS'
+    """, (release,)).fetchone()[0]
+
+    ratio = round(open_count / feature_count, 2) if feature_count > 0 else 0.0
+    signal = "high" if ratio > 1.0 else "medium" if ratio >= 0.5 else "low"
+    return {"open_defects": open_count, "active_features": feature_count,
+            "density_ratio": ratio, "signal": signal}
+
+
+def get_feature_impact(db: sqlite3.Connection, defects: list[dict]) -> list[dict]:
+    tables = {r[0] for r in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+    ).fetchall()}
+    if "issue_link" not in tables:
+        return []
+
+    open_keys = [d["issue_key"] for d in defects if d["status_class"] in _OPEN_CLASSES]
+    if not open_keys:
+        return []
+
+    ph = ",".join("?" * len(open_keys))
+    rows = db.execute(f"""
+        SELECT il.target_key AS feature_key,
+               COALESCE(ic.summary,'') AS feature_summary,
+               COUNT(DISTINCT il.source_key) AS blocking_defect_count,
+               MAX(CASE WHEN LOWER(COALESCE(src.priority,'')) IN ('critical','blocker','highest')
+                        THEN 'Critical'
+                        WHEN LOWER(COALESCE(src.priority,'')) = 'high' THEN 'High'
+                        ELSE 'Medium' END) AS highest_priority
+        FROM issue_link il
+        LEFT JOIN issue_current ic ON ic.issue_key = il.target_key AND ic.client='SW' AND ic.account='BIOS'
+        LEFT JOIN issue_current src ON src.issue_key = il.source_key AND src.client='SW' AND src.account='BIOS'
+        WHERE il.source_key IN ({ph})
+          AND il.link_type IN ('blocks','Blocks','is blocked by','relates to')
+        GROUP BY il.target_key
+        ORDER BY blocking_defect_count DESC
+        LIMIT 10
+    """, open_keys).fetchall()
+
+    return [dict(r) for r in rows]
