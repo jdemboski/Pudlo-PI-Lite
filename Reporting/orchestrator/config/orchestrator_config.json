@@ -30,7 +30,7 @@
     "2.7.0": "HR-01: Program Health Report generation added as step order 23. Bi-weekly AI-authored HTML/JSON from IPP milestones, JIRA RAIDs, meeting notes. signal_exit_codes [2] when gated fields need human review."
   },
   "_parallel_waves_doc": "Set to true to permanently enable parallel execution of independent steps. Can also be enabled per-run with the --parallel CLI flag. Default false for safety.",
-  "parallel_waves": false,
+  "parallel_waves": true,
   "_template_vars": {
     "REPORTING_ROOT": "Absolute path to Reporting/ â€” injected at runtime by the orchestrator.",
     "JIRA_ROOT": "Expands to {{REPORTING_ROOT}}/JIRA",
