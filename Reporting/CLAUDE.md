@@ -8,6 +8,9 @@ SQLite data via Python scripts.  All HTML is opened locally from disk — no web
 server.  Scripts live under `Reporting/`; the shared Python library is at
 `shared/scripts/shared_lib.py`.
 
+For GitHub publish scope, branch expectations, and local-vs-published boundaries,
+see `AGENT_GITHUB_CONTEXT.md`.
+
 ---
 
 ## Frontend design direction

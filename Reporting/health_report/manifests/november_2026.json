@@ -84,13 +84,14 @@
         "Aug 2026 Retro",
         "August Retro 2026",
         "BIOS Initiative",
+        "Non-Bios Initiative",
         "November 2026",
         "Q1 Feb 2027",
         "Q2 May 2027",
         "Q3 Aug 2026",
         "Q4 Nov 2026"
       ],
-      "hash": "859211c3ca1b182e0e9b0f7b79148c70896acbb94b7c8b15590a7d46bb894357"
+      "hash": "798bdd6db51c66b6753e0f23d256e7636384149882ad49d6fc207b39dd10d591"
     },
     "release_mapping": {
       "values": [
@@ -257,10 +258,11 @@
         "2026.Q3.Aug",
         "2026.Q4.Nov",
         "2026.SEP.Monthly.Rel",
+        "2026.SEP.WK38",
         "2027.Q1.Feb",
         "2027.Q2.May"
       ],
-      "hash": "5c1a6b304b828472822fcf1779cb08f3b0026138c42e82eee17ff024a4298a6e"
+      "hash": "de98fc59f28168d85aa627e7b42255fc767ca417bfd5a73275a6b4b9118dfb00"
     },
     "business_units": {
       "values": [
