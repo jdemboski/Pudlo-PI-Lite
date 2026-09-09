@@ -716,9 +716,8 @@ def _filter_relevant_milestones(
 
     filtered.sort(
         key=lambda item: (
-            0 if not _is_terminal_status(item.get("ipp_status", "")) else 1,
-            -_RAG_PRIORITY.get(item.get("rag_flag", "NS"), 0),
             item.get("planned_end") or "9999-12-31",
+            item.get("planned_start") or "9999-12-31",
             item.get("label") or "",
         )
     )

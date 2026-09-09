@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "health_report" / "scripts
 from hr_data import (
     _compute_delta,
     _derive_rag,
+    _filter_relevant_milestones,
     _get_milestones,
     _get_planned,
     _rollup_rag,
@@ -1093,3 +1094,76 @@ class TestTeamScopeClauseIntegration:
         assert "Sub-team comm task" in labels
         assert "Parent team task" not in labels
         assert "Sub-team ECE task" not in labels
+
+
+# ===========================================================================
+# _filter_relevant_milestones — chronological sort
+# ===========================================================================
+
+class TestChronologicalMilestoneSort:
+    def _make_milestone(self, label, planned_end, rag_flag, planned_start=None, row_id=None, ipp_status="In Progress"):
+        return {
+            "row_id": row_id or label,
+            "label": label,
+            "planned_start": planned_start,
+            "planned_end": planned_end,
+            "ipp_status": ipp_status,
+            "rag_flag": rag_flag,
+        }
+
+    def test_sorted_by_planned_end_ascending(self):
+        milestones = [
+            self._make_milestone("C", "2026-10-15", "G"),
+            self._make_milestone("A", "2026-08-01", "R"),
+            self._make_milestone("B", "2026-09-01", "Y"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert [m["label"] for m in result] == ["A", "B", "C"]
+
+    def test_rag_does_not_override_date_order(self):
+        # Red milestone with later date should come AFTER green milestone with earlier date
+        milestones = [
+            self._make_milestone("Early-Green", "2026-08-01", "G"),
+            self._make_milestone("Late-Red",    "2026-10-01", "R"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert result[0]["label"] == "Early-Green"
+        assert result[1]["label"] == "Late-Red"
+
+    def test_null_end_dates_sorted_last(self):
+        milestones = [
+            self._make_milestone("No-end",   None,         "G"),
+            self._make_milestone("Has-end",  "2026-08-01", "R"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert result[0]["label"] == "Has-end"
+        assert result[1]["label"] == "No-end"
+
+    def test_terminal_milestone_excluded_if_not_recent(self):
+        milestones = [
+            self._make_milestone("Done-old", "2026-07-01", "C", ipp_status="Complete", row_id="OLD"),
+            self._make_milestone("Active",   "2026-09-01", "G"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())  # OLD not in recent set
+        labels = [m["label"] for m in result]
+        assert "Done-old" not in labels
+        assert "Active" in labels
+
+    def test_terminal_milestone_included_if_recent(self):
+        milestones = [
+            self._make_milestone("Done-recent", "2026-07-01", "C", ipp_status="Complete", row_id="REC"),
+            self._make_milestone("Active",      "2026-09-01", "G"),
+        ]
+        result = _filter_relevant_milestones(milestones, {"REC"})
+        labels = [m["label"] for m in result]
+        assert "Done-recent" in labels
+
+    def test_terminal_recent_in_chronological_slot(self):
+        # Done-recent (Jul) should sort before Active (Sep)
+        milestones = [
+            self._make_milestone("Active",      "2026-09-01", "G"),
+            self._make_milestone("Done-recent", "2026-07-01", "C", ipp_status="Complete", row_id="REC"),
+        ]
+        result = _filter_relevant_milestones(milestones, {"REC"})
+        assert result[0]["label"] == "Done-recent"
+        assert result[1]["label"] == "Active"
