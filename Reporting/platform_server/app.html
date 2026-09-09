@@ -926,6 +926,41 @@ a { color: var(--accent); }
 .intel-tab-panel::-webkit-scrollbar-track { background: transparent; }
 .intel-tab-panel::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 
+/* ── Defect view toggle pills ─────────────────────────────────────────────── */
+.defect-view-toggle { display:flex; gap:6px; margin-bottom:16px; }
+.defect-view-btn {
+  padding: 5px 16px;
+  border-radius: var(--pi-r-pill, 999px);
+  border: 1px solid var(--pi-border);
+  background: var(--pi-surface);
+  color: var(--pi-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.defect-view-btn.active {
+  background: var(--pi-accent);
+  color: #fff;
+  border-color: var(--pi-accent);
+}
+.defect-filter-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  align-items: center;
+}
+.defect-filter-bar select,
+.defect-filter-bar input {
+  border: 1px solid var(--pi-border);
+  border-radius: var(--pi-r-sm);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  background: var(--pi-surface);
+  color: var(--pi-text);
+}
+
 /* ── Key Things to Know ───────────────────────────────────────────────────── */
 .ktk-panel {
   border: 1px solid var(--border); border-radius: var(--r);
@@ -2520,6 +2555,74 @@ async function loadView(route) {
     case 'health_report':  await loadHealthReport(); break;
   }
 }
+
+// ─── SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────────
+
+function _defectSignalColor(val, redThreshold, amberThreshold) {
+  if (val >= redThreshold) return 'var(--pi-danger)';
+  if (val >= amberThreshold) return 'var(--pi-warning)';
+  return 'var(--pi-success)';
+}
+
+function renderDefectKPIBar(summary) {
+  const cards = [
+    { label: 'TOTAL OPEN', val: summary.open ?? '—',
+      color: _defectSignalColor(summary.open ?? 0, 30, 15) },
+    { label: 'CRITICAL / BLOCKER', val: summary.critical_open ?? '—',
+      color: _defectSignalColor(summary.critical_open ?? 0, 3, 1) },
+    { label: 'IN UAT', val: (summary.by_phase ?? {}).UAT ?? '—',
+      color: 'var(--pi-text)' },
+    { label: 'IN SIT', val: (summary.by_phase ?? {}).SIT ?? '—',
+      color: 'var(--pi-text)' },
+    { label: 'NEW (7d)', val: summary.new_7d ?? '—',
+      color: _defectSignalColor(summary.new_7d ?? 0, 10, 5) },
+    { label: 'AVG AGE CRITICAL', val: summary.oldest_critical_age_days
+        ? summary.oldest_critical_age_days + 'd' : '—',
+      color: _defectSignalColor(summary.oldest_critical_age_days ?? 0, 14, 7) },
+  ];
+  return cards.map(c => `
+    <div class="pi-kpi">
+      <span class="pi-kpi-val" style="color:${c.color}">${c.val}</span>
+      <span class="pi-kpi-label">${c.label}</span>
+    </div>`).join('');
+}
+
+function renderSoWhatPanel(insights, isFallback = false) {
+  if (!insights) return '';
+  const badge = isFallback
+    ? `<span class="pi-badge pi-badge-warning" style="margin-left:8px">Rule-based</span>`
+    : `<span class="pi-badge pi-badge-accent" style="margin-left:8px">AI</span>`;
+  const findingsHtml = (insights.findings ?? []).slice(0, 5).map(f => {
+    const sevColor = f.severity === 'critical' ? 'var(--pi-danger)'
+      : f.severity === 'warning' ? 'var(--pi-warning)' : 'var(--pi-text-muted)';
+    return `<li style="margin-bottom:6px">
+      <span style="color:${sevColor};font-weight:600">${f.title}</span>
+      ${f.evidence ? `<span style="color:var(--pi-text-muted);font-size:0.8em"> — ${f.evidence}</span>` : ''}
+    </li>`;
+  }).join('');
+  return `
+    <div class="pi-card" id="defect-sowhat-panel" style="margin-bottom:16px">
+      <div class="pi-card-title" style="cursor:pointer;user-select:none"
+           onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+        KEY THINGS TO KNOW — DEFECTS ${badge}
+        <span style="margin-left:auto;font-size:0.9em;opacity:0.5">▾</span>
+      </div>
+      <div id="defect-sowhat-body">
+        <p style="margin:0 0 10px;color:var(--pi-text)">${insights.brief ?? ''}</p>
+        ${findingsHtml ? `<ul style="margin:0;padding-left:18px">${findingsHtml}</ul>` : ''}
+      </div>
+    </div>`;
+}
+
+// Stubs — implemented in Tasks 8–10
+function renderDefectChart(type, data, opts = {}) {
+  return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">${type} chart loading…</div>`;
+}
+function renderDefectAnalyticsGrid(data) { return ''; }
+function renderDefectTable(defects, opts = {}) { return ''; }
+function renderReleaseHealthStrip(perRelease) { return ''; }
+
+// ─── END SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 async function get(url) {
