@@ -200,9 +200,11 @@ def jira_search(api_cfg, report_cfg, auth_header):
     max_attempts = max(1, int(request_cfg.get("max_attempts", 4)))
     backoff_seconds = max(1, int(request_cfg.get("backoff_seconds", 2)))
     max_backoff_seconds = max(backoff_seconds, int(request_cfg.get("max_backoff_seconds", 30)))
+    max_runtime_seconds = int(request_cfg.get("max_runtime_seconds", 1800))
     page_size = int(report_cfg.get("page_size", page_size_default))
     page_size = max(1, min(page_size, 100))
     max_issues = int(report_cfg.get("max_issues", 0))
+    search_start = time.monotonic()
 
     search_path = api_cfg.get("search_path", "/rest/api/3/search")
     url = f"{base_url}{search_path}"
@@ -230,6 +232,14 @@ def jira_search(api_cfg, report_cfg, auth_header):
     use_fallback_get = False
     seen_page_markers = set()
     while True:
+        elapsed = time.monotonic() - search_start
+        if elapsed >= max_runtime_seconds:
+            print(
+                f"  [jira_search] Wall-clock limit reached ({max_runtime_seconds}s) after {len(issues)} issues "
+                f"— writing partial results and exiting cleanly.",
+                flush=True,
+            )
+            break
         parsed = None
         switch_to_fallback = False
         for attempt in range(1, max_attempts + 1):
@@ -522,6 +532,10 @@ def run_api_extract(args):
     if not bool(api_cfg.get("enabled", False)):
         raise RuntimeError("jira_api.enabled is false. Enable it in config to run API extraction.")
 
+    if getattr(args, "max_runtime", None) is not None:
+        request_cfg = api_cfg.setdefault("request", {})
+        request_cfg["max_runtime_seconds"] = args.max_runtime
+
     reports = api_cfg.get("reports", [])
     if not reports:
         raise RuntimeError("No jira_api.reports configured.")
@@ -673,6 +687,13 @@ def main():
         "--fail-on-error",
         action="store_true",
         help="Fail fast when any report extraction errors.",
+    )
+    parser.add_argument(
+        "--max-runtime",
+        type=int,
+        default=None,
+        metavar="SECONDS",
+        help="Hard wall-clock limit for the entire extract (default: max_runtime_seconds from config, or 1800).",
     )
     args = parser.parse_args()
     run_api_extract(args)

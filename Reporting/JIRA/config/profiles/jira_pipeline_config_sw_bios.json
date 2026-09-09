@@ -16,7 +16,8 @@
       "page_size": 100,
       "max_attempts": 4,
       "backoff_seconds": 2,
-      "max_backoff_seconds": 30
+      "max_backoff_seconds": 30,
+      "max_runtime_seconds": 900
     },
     "additional_fields": [
       "customfield_10016"
