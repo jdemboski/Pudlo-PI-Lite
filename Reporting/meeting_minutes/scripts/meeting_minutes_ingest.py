@@ -24,6 +24,36 @@ SCRIPT_NAME = "meeting_minutes_ingest"
 
 from _onenote_adapter import SessionRaw, fetch_sessions  # noqa: E402
 
+
+def _has_new_htm_files(inputs_dir: str, manifest_path: str) -> bool:
+    """Return True if any .htm/.html in inputs_dir is newer than the last manifest run.
+
+    Returns True (run the ingest) when:
+    - No manifest exists (first run)
+    - Any .htm mtime > manifest generated_at
+    Returns False (skip) when all .htm files predate the last successful ingest.
+    """
+    if not os.path.exists(manifest_path):
+        return True
+    try:
+        with open(manifest_path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        generated_at_str = manifest.get("generated_at", "")
+        last_run = datetime.fromisoformat(generated_at_str.replace("Z", "+00:00"))
+    except Exception:
+        return True
+
+    htm_files = [
+        f for f in Path(inputs_dir).iterdir()
+        if f.suffix.lower() in (".htm", ".html")
+    ]
+    if not htm_files:
+        return False
+
+    newest_mtime = max(f.stat().st_mtime for f in htm_files)
+    newest_dt = datetime.fromtimestamp(newest_mtime, tz=timezone.utc)
+    return newest_dt > last_run
+
 # ---------------------------------------------------------------------------
 # Date regex helpers
 # ---------------------------------------------------------------------------
@@ -909,12 +939,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Ingest OneNote HTML meeting minutes into SQLite.")
     parser.add_argument("--root", help="Path to Reporting/ directory")
     parser.add_argument("--dry-run", action="store_true", help="Parse and report without writing to DB")
+    parser.add_argument("--force", action="store_true", help="Skip the new-file gate and always run ingest")
     args = parser.parse_args()
 
     reporting_root = Path(args.root) if args.root else _REPORTING_ROOT
     mm_root = reporting_root / "meeting_minutes"
     inputs_dir = mm_root / "inputs"
     config_path = mm_root / "config" / "meeting_minutes_config.json"
+
+    if not args.force and not args.dry_run:
+        manifest_path = str(
+            reporting_root / "orchestrator" / "manifests" / "meeting_minutes_ingest_manifest.json"
+        )
+        if not _has_new_htm_files(str(inputs_dir), manifest_path):
+            print(
+                f"[{SCRIPT_NAME}] No new .htm files since last ingest — skipping (use --force to override).",
+                flush=True,
+            )
+            return 0
 
     config = shared_lib.load_json_config(str(config_path))
 
