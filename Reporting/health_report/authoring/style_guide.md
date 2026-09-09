@@ -18,7 +18,7 @@ Rules:
 - Use active voice.
 - This is a status update, not a decision memo or action register: do not tell leaders what they should do, do not recommend actions, and do not frame bullets as asks.
 - Prefer plain business language over PMO shorthand. The status chip already carries RAG; the prose should not lean on phrases like "tracking red," "gating dependency," "top-ranked RAID item," or process language like "the pipeline produced."
-- Name an owner only when it sharpens understanding of risk concentration or accountability already present in the facts.
+- Do not name an owner of a ticket by name
 - Critical or red risks should be direct, factual, and consequence-oriented, with a date when available.
 - High or yellow risks should be concise, factual, and owner-tracked.
 - Green items should stay brief and avoid manufactured caveats.
@@ -41,8 +41,9 @@ Avoid these patterns:
 Prefer patterns like:
 - "Printer readiness remains the gating item for Retro site readiness; unless closed this week, UAT scope will narrow."
 - "Twelve features closed this period, which protects the September SIT window despite one unresolved readiness dependency."
-- "Batch-flexibility scope remains unsettled ahead of the Aug 28 gate, leaving the UAT window exposed to late scope movement."
 - "Q4 Nov is under pressure because three readiness milestones remain unstarted ahead of the Aug 28 gate."
+- When features closed this period is zero but features are in-progress, lead the delivery
+  observation with what is in flight rather than noting the absence of completions.
 
 Banned filler:
 - progressing well

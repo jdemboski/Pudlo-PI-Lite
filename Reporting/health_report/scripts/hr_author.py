@@ -178,6 +178,105 @@ def _humanize_text_dates(text: str) -> str:
     return re.sub(r"\b\d{4}-\d{2}-\d{2}\b", repl, str(text or ""))
 
 
+def _build_milestone_table(milestones: list) -> str:
+    """Format milestones as plain-text table. Does NOT re-sort — caller order is preserved."""
+    if not milestones:
+        return "(none in window)"
+    lines = ["label | IPP status | start | end | RAG"]
+    for m in milestones:
+        label = str(m.get("label") or "")[:60]
+        ipp_status = str(m.get("ipp_status") or "")
+        start = _format_date(m.get("planned_start"))
+        end = _format_date(m.get("planned_end"))
+        rag = str(m.get("rag_flag") or "NS")
+        lines.append(f"{label} | {ipp_status} | {start} | {end} | {rag}")
+    return "\n".join(lines)
+
+
+def _build_intelligence_block(evidence: dict) -> str:
+    """Format pre-computed intelligence signals for the author prompt.
+    Returns empty string if evidence is empty.
+    Classification labels (pace_signal, risk_level etc.) are used only for
+    selection logic — NOT passed as labels into the prompt text.
+    """
+    if not evidence:
+        return ""
+    lines: list[str] = []
+    delivery = evidence.get("delivery") or {}
+    defects = evidence.get("defects") or {}
+    gates = evidence.get("gates") or {}
+    bv = evidence.get("business_value") or {}
+    changes = evidence.get("cycle_changes") or {}
+
+    features_done = delivery.get("features_done", 0)
+    features_total = delivery.get("features_total", 0)
+    in_progress = delivery.get("features_in_progress_count", 0)
+    delivered_this_cycle = delivery.get("features_delivered_this_cycle") or []
+    trajectory = delivery.get("velocity_trajectory")
+    spread = delivery.get("workstream_spread") or []
+
+    lines.append("DELIVERY SIGNALS:")
+    if features_total > 0:
+        lines.append(f"- {features_done} of {features_total} features complete | {in_progress} in progress")
+    else:
+        lines.append(f"- {in_progress} features in progress")
+    if delivered_this_cycle:
+        lines.append(f"- Delivered this period: {'; '.join(delivered_this_cycle[:3])}")
+    if trajectory:
+        lines.append(f"- Velocity: {trajectory}")
+    if len(spread) >= 2:
+        leader = spread[-1]
+        laggard = spread[0]
+        lines.append(
+            f"- Workstream spread: {leader['name']} ({leader['done']}/{leader['total']} done)"
+            f" vs {laggard['name']} ({laggard['done']}/{laggard['total']} done)"
+        )
+
+    open_p1p2 = defects.get("open_p1_p2", 0)
+    defect_trend = defects.get("trend", "stable")
+    late_breaking = defects.get("late_breaking_count", 0)
+    oldest_days = defects.get("oldest_critical_days")
+    if open_p1p2 > 0 or late_breaking > 0:
+        lines.append("\nDEFECT SIGNALS:")
+        lines.append(f"- {open_p1p2} open P1/P2 | Trend: {defect_trend}")
+        if late_breaking > 0:
+            lines.append(f"- {late_breaking} late-breaking defects this week")
+        if oldest_days is not None and oldest_days > 7:
+            lines.append(f"- Oldest unresolved critical: {oldest_days} days")
+
+    upcoming_14d = gates.get("upcoming_14d") or []
+    blocking_item = gates.get("blocking_item")
+    if upcoming_14d:
+        lines.append("\nGATE SIGNALS (next 14 days):")
+        for g in upcoming_14d[:4]:
+            lines.append(f"- {g['label']} ({g['planned_end']}, {g['ipp_status']})")
+        if blocking_item:
+            lines.append(f"- NOTE: {blocking_item!r} is not yet started ahead of this gate")
+
+    at_risk = bv.get("at_risk") or []
+    if at_risk:
+        lines.append("\nBUSINESS VALUE AT RISK:")
+        for item in at_risk[:3]:
+            blocks_str = ", ".join(item.get("blocks") or [])
+            situation = item.get("situation_summary", "")
+            if situation:
+                lines.append(f"- {situation} — blocking: {blocks_str}")
+
+    achieved = changes.get("milestones_achieved") or []
+    slipped = changes.get("milestones_slipped") or []
+    escalated = changes.get("raids_escalated") or []
+    if achieved or slipped or escalated:
+        lines.append("\nCYCLE CHANGES:")
+        if achieved:
+            lines.append(f"- Achieved this cycle: {', '.join(achieved)}")
+        if slipped:
+            lines.append(f"- Slipped or worsened: {', '.join(slipped)}")
+        if escalated:
+            lines.append(f"- Newly escalated: {', '.join(escalated)}")
+
+    return "\n".join(lines)
+
+
 def _normalize_authored_text(text: str, context: Optional[dict] = None) -> dict:
     validation = validate_language(text, context=context)
     return {
@@ -724,8 +823,6 @@ def author_section(
     window_end = section_data.get("window_end", "")
 
     # -- Build user message --------------------------------------------------
-    milestone_lines = _milestone_prompt_lines(milestones)
-
     completed_list = prior_delta.get("completed_milestones") or []
     slipped_list = prior_delta.get("slipped_milestones") or []
     new_list = prior_delta.get("new_milestones") or []
@@ -747,7 +844,9 @@ def author_section(
     ) or "(none)"
     delivery_lines = _delivery_summary_lines(section_data)
     meeting_lines = _meeting_context_lines(section_data)
-    thematic_facts = _thematic_fact_pack(section_data)
+
+    milestone_table = _build_milestone_table(milestones)
+    intel = _build_intelligence_block(section_data.get("evidence_blocks") or {})
 
     user_msg = (
         f"Section: {section_label}\n"
@@ -760,10 +859,12 @@ def author_section(
         "they completed within this reporting window.\n\n"
         "For bottom_line and top_focus_areas, write in themes rather than tickets. Avoid issue keys there unless a single key is essential. "
         "Do not use more than one exact date in a focus bullet. Use human-readable dates like 'Aug 28', not ISO strings.\n\n"
-        f"THEMATIC FACTS:\n"
-        f"{thematic_facts}\n\n"
-        f"MILESTONES ({len(milestones)} total, track RAG: {track_rag}):\n"
-        f"{milestone_lines}\n\n"
+        f"MILESTONES ({len(milestones)} in window, chronological):\n"
+        f"{milestone_table}\n\n"
+    )
+    if intel:
+        user_msg += f"{intel}\n\n"
+    user_msg += (
         f"PRIOR PERIOD CHANGES:\n"
         f"- Completed since last cycle: {', '.join(completed_list) or 'none'}\n"
         f"- Slipped since last cycle: {', '.join(slipped_list) or 'none'}\n"
