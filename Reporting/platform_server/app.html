@@ -926,6 +926,41 @@ a { color: var(--accent); }
 .intel-tab-panel::-webkit-scrollbar-track { background: transparent; }
 .intel-tab-panel::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 
+/* ── Defect view toggle pills ─────────────────────────────────────────────── */
+.defect-view-toggle { display:flex; gap:6px; margin-bottom:16px; }
+.defect-view-btn {
+  padding: 5px 16px;
+  border-radius: var(--pi-r-pill, 999px);
+  border: 1px solid var(--pi-border);
+  background: var(--pi-surface);
+  color: var(--pi-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.defect-view-btn.active {
+  background: var(--pi-accent);
+  color: #fff;
+  border-color: var(--pi-accent);
+}
+.defect-filter-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  align-items: center;
+}
+.defect-filter-bar select,
+.defect-filter-bar input {
+  border: 1px solid var(--pi-border);
+  border-radius: var(--pi-r-sm);
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  background: var(--pi-surface);
+  color: var(--pi-text);
+}
+
 /* ── Key Things to Know ───────────────────────────────────────────────────── */
 .ktk-panel {
   border: 1px solid var(--border); border-radius: var(--r);
@@ -1436,6 +1471,9 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   <button class="nav-item active" data-route="intelligence" onclick="nav('intelligence')">
     <span class="nav-icon">◈</span> Delivery Intelligence
   </button>
+  <button class="nav-item" data-route="testing-intel" onclick="nav('testing-intel')">
+    <span class="nav-icon">⬡</span> Testing Intelligence
+  </button>
   <button class="nav-item" data-route="releases" onclick="nav('releases')">
     <span class="nav-icon">⊡</span> Releases
     <span class="nav-badge" id="nb-overdue" style="display:none">!</span>
@@ -1562,6 +1600,26 @@ details[open] .ccb-details-sum::before { content:'▼'; }
       <div class="intel-tab-panel" id="itab-findings" style="display:none"></div>
       <!-- Actions panel -->
       <div class="intel-tab-panel" id="itab-actions" style="display:none"></div>
+    </div>
+
+    <!-- ── TESTING INTELLIGENCE ── -->
+    <div class="view" id="view-testing-intel">
+      <div id="section-testing-intel" class="section">
+        <div class="section-header">
+          <h2 class="section-title">Testing Intelligence</h2>
+        </div>
+
+        <!-- Tab bar -->
+        <div class="tab-bar" style="margin-bottom:16px">
+          <button class="tab-btn active" id="ti-tab-btn-overview" onclick="_tiSetTab('overview')">Overview</button>
+          <button class="tab-btn" id="ti-tab-btn-analytics" onclick="_tiSetTab('analytics')">Analytics</button>
+          <button class="tab-btn" id="ti-tab-btn-table" onclick="_tiSetTab('table')">Defect Table</button>
+        </div>
+
+        <div id="ti-tab-overview"></div>
+        <div id="ti-tab-analytics" style="display:none"></div>
+        <div id="ti-tab-table" style="display:none"></div>
+      </div>
     </div>
 
     <!-- ── RELEASES ── -->
@@ -2478,7 +2536,7 @@ function toggleSidebarReleases(event) {
 
 // ── Routing ───────────────────────────────────────────────────────────────────
 const TITLES = {
-  intelligence:'Delivery Intelligence', releases:'Releases', issues:'Issues',
+  intelligence:'Delivery Intelligence', 'testing-intel':'Testing Intelligence', releases:'Releases', issues:'Issues',
   owners:'Owners', hygiene:'IPP Hygiene', raid_hygiene:'RAID Hygiene', provenance:'Data Provenance',
   minutes:'Meeting Insights',
   program_ops:'Program Ops',
@@ -2504,8 +2562,9 @@ async function nav(route, releaseTarget) {
 
 async function loadView(route) {
   switch(route) {
-    case 'intelligence': await loadIntelligence(); break;
-    case 'releases':     await loadReleases(); break;
+    case 'intelligence':   await loadIntelligence(); break;
+    case 'testing-intel':  loadTestingIntel(); break;
+    case 'releases':       await loadReleases(); break;
     case 'issues':       await loadIssues(); break;
     case 'owners':       await loadOwners(); break;
     case 'hygiene':      await loadHygiene(); break;
@@ -2519,6 +2578,433 @@ async function loadView(route) {
     case 'program_config': await loadProgramConfig(); break;
     case 'health_report':  await loadHealthReport(); break;
   }
+}
+
+// ─── SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────────
+
+function _defectSignalColor(val, redThreshold, amberThreshold) {
+  if (val >= redThreshold) return 'var(--pi-danger)';
+  if (val >= amberThreshold) return 'var(--pi-warning)';
+  return 'var(--pi-success)';
+}
+
+function renderDefectKPIBar(summary) {
+  const cards = [
+    { label: 'TOTAL OPEN', val: summary.open ?? '—',
+      color: _defectSignalColor(summary.open ?? 0, 30, 15) },
+    { label: 'CRITICAL / BLOCKER', val: summary.critical_open ?? '—',
+      color: _defectSignalColor(summary.critical_open ?? 0, 3, 1) },
+    { label: 'IN UAT', val: (summary.by_phase ?? {}).UAT ?? '—',
+      color: 'var(--pi-text)' },
+    { label: 'IN SIT', val: (summary.by_phase ?? {}).SIT ?? '—',
+      color: 'var(--pi-text)' },
+    { label: 'NEW (7d)', val: summary.new_7d ?? '—',
+      color: _defectSignalColor(summary.new_7d ?? 0, 10, 5) },
+    { label: 'AVG AGE CRITICAL', val: summary.oldest_critical_age_days
+        ? summary.oldest_critical_age_days + 'd' : '—',
+      color: _defectSignalColor(summary.oldest_critical_age_days ?? 0, 14, 7) },
+  ];
+  return cards.map(c => `
+    <div class="pi-kpi">
+      <span class="pi-kpi-val" style="color:${c.color}">${c.val}</span>
+      <span class="pi-kpi-label">${c.label}</span>
+    </div>`).join('');
+}
+
+function renderSoWhatPanel(insights, isFallback = false) {
+  if (!insights) return '';
+  const badge = isFallback
+    ? `<span class="pi-badge pi-badge-warning" style="margin-left:8px">Rule-based</span>`
+    : `<span class="pi-badge pi-badge-accent" style="margin-left:8px">AI</span>`;
+  const findingsHtml = (insights.findings ?? []).slice(0, 5).map(f => {
+    const sevColor = f.severity === 'critical' ? 'var(--pi-danger)'
+      : f.severity === 'warning' ? 'var(--pi-warning)' : 'var(--pi-text-muted)';
+    return `<li style="margin-bottom:6px">
+      <span style="color:${sevColor};font-weight:600">${f.title}</span>
+      ${f.evidence ? `<span style="color:var(--pi-text-muted);font-size:0.8em"> — ${f.evidence}</span>` : ''}
+    </li>`;
+  }).join('');
+  return `
+    <div class="pi-card" id="defect-sowhat-panel" style="margin-bottom:16px">
+      <div class="pi-card-title" style="cursor:pointer;user-select:none"
+           onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+        KEY THINGS TO KNOW — DEFECTS ${badge}
+        <span style="margin-left:auto;font-size:0.9em;opacity:0.5">▾</span>
+      </div>
+      <div id="defect-sowhat-body">
+        <p style="margin:0 0 10px;color:var(--pi-text)">${insights.brief ?? ''}</p>
+        ${findingsHtml ? `<ul style="margin:0;padding-left:18px">${findingsHtml}</ul>` : ''}
+      </div>
+    </div>`;
+}
+
+// Stubs — implemented in Tasks 8–10
+function renderDefectChart(type, data, opts = {}) {
+  const W = opts.width || 320, H = opts.height || 180;
+
+  if (type === 'density_card') {
+    const sig = data.signal === 'high' ? 'var(--pi-danger)' : data.signal === 'medium' ? 'var(--pi-warning)' : 'var(--pi-success)';
+    return `<div style="text-align:center;padding:24px 16px">
+      <div style="font-size:2rem;font-weight:800;color:${sig}">${data.density_ratio ?? '—'}</div>
+      <div style="font-size:0.75rem;color:var(--pi-text-muted);text-transform:uppercase;letter-spacing:.06em">Defects per Active Feature</div>
+      <div style="margin-top:8px;font-size:0.8rem;color:var(--pi-text-muted)">${data.open_defects ?? 0} open defects · ${data.active_features ?? 0} active features</div>
+    </div>`;
+  }
+
+  if (type === 'priority_bar') {
+    // Horizontal stacked bar by priority
+    const priorities = ['Critical','Blocker','Highest','High','Medium','Low'];
+    const items = (data.by_priority || []).slice(0, 6);
+    const total = items.reduce((s, i) => s + i.count, 0) || 1;
+    const colors = {'Critical':'var(--pi-danger)','Blocker':'var(--pi-danger)',
+      'Highest':'var(--pi-danger)','High':'var(--pi-warning)',
+      'Medium':'var(--pi-accent)','Low':'var(--pi-text-muted)'};
+    const bars = items.map(item => {
+      const w = Math.round(item.pct);
+      const col = colors[item.label] || 'var(--pi-text-muted)';
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:90px;font-size:0.75rem;color:var(--pi-text-muted);text-align:right">${item.label}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
+          <div style="width:${w}%;background:${col};height:100%;border-radius:3px;transition:width .3s"></div>
+        </div>
+        <div style="width:30px;font-size:0.75rem;color:var(--pi-text-muted)">${item.count}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:8px 0">${bars}</div>`;
+  }
+
+  if (type === 'phase_donut') {
+    const items = data.by_phase || [];
+    const total = items.reduce((s, i) => s + i.count, 0) || 1;
+    const phaseColors = {'UAT':'var(--pi-accent)','SIT':'var(--pi-warning)','Prod':'var(--pi-danger)','Unknown':'var(--pi-text-muted)'};
+    const cx = W / 2, cy = H / 2, r = Math.min(cx, cy) - 20, innerR = r * 0.55;
+    let paths = '', angle = -Math.PI / 2;
+    const legend = items.map(item => {
+      const sweep = (item.count / total) * 2 * Math.PI;
+      const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
+      angle += sweep;
+      const x2 = cx + r * Math.cos(angle), y2 = cy + r * Math.sin(angle);
+      const ix1 = cx + innerR * Math.cos(angle - sweep), iy1 = cy + innerR * Math.sin(angle - sweep);
+      const ix2 = cx + innerR * Math.cos(angle), iy2 = cy + innerR * Math.sin(angle);
+      const large = sweep > Math.PI ? 1 : 0;
+      const col = phaseColors[item.label] || 'var(--pi-text-muted)';
+      paths += `<path d="M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${innerR},${innerR} 0 ${large},0 ${ix1},${iy1} Z" fill="${col}" opacity="0.85"/>`;
+      return `<div style="display:flex;align-items:center;gap:4px;font-size:0.72rem">
+        <div style="width:8px;height:8px;border-radius:50%;background:${col}"></div>
+        <span style="color:var(--pi-text-muted)">${item.label} (${item.count})</span>
+      </div>`;
+    }).join('');
+    return `<div style="display:flex;align-items:center;gap:16px;padding:8px">
+      <svg width="${W*0.6}" height="${H}" viewBox="0 0 ${W*0.6} ${H}">${paths}
+        <text x="${cx*0.6}" y="${cy}" text-anchor="middle" dominant-baseline="middle"
+          style="font-size:1.1rem;font-weight:700;fill:var(--pi-text)">${total}</text>
+        <text x="${cx*0.6}" y="${cy+16}" text-anchor="middle"
+          style="font-size:0.6rem;fill:var(--pi-text-muted)">TOTAL</text>
+      </svg>
+      <div style="display:flex;flex-direction:column;gap:6px">${legend}</div>
+    </div>`;
+  }
+
+  if (type === 'product_bar') {
+    const items = (data.by_product_group || []).slice(0, 8);
+    const maxCount = Math.max(...items.map(i => i.count), 1);
+    const bars = items.map(item => {
+      const w = Math.round((item.count / maxCount) * 100);
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+        <div style="width:100px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.label}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:12px;overflow:hidden">
+          <div style="width:${w}%;background:var(--pi-accent);height:100%;border-radius:3px"></div>
+        </div>
+        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.count}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:6px 0">${bars}</div>`;
+  }
+
+  if (type === 'timeline_dual' || type === 'reopened_area') {
+    // Shared SVG line chart for timeline data
+    const series = data || [];
+    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No data</div>`;
+    const pad = {t:12,r:8,b:28,l:36};
+    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const key1 = type === 'timeline_dual' ? 'new_count' : 'reopened_count';
+    const key2 = 'closed_count';
+    const vals1 = series.map(p => p[key1] || 0);
+    const vals2 = series.map(p => p[key2] || 0);
+    const maxY = Math.max(...vals1, ...vals2, 1);
+    const step = cw / (series.length - 1 || 1);
+
+    function toSVGPath(vals) {
+      return vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${pad.l + i * step},${pad.t + ch - (v / maxY) * ch}`).join(' ');
+    }
+
+    const labels = [series[0]?.date?.slice(5), series[Math.floor(series.length/2)]?.date?.slice(5), series[series.length-1]?.date?.slice(5)];
+    const labelX = [pad.l, pad.l + cw/2, pad.l + cw];
+
+    const gridLines = [0, 0.5, 1].map(f =>
+      `<line x1="${pad.l}" y1="${pad.t + ch - f * ch}" x2="${pad.l+cw}" y2="${pad.t + ch - f * ch}" stroke="var(--pi-border)" stroke-width="1"/>`
+    ).join('');
+
+    const areaPath = type === 'reopened_area'
+      ? `<path d="${toSVGPath(vals1)} L${pad.l + (series.length-1)*step},${pad.t+ch} L${pad.l},${pad.t+ch} Z" fill="var(--pi-warning)" opacity="0.15"/>`
+      : '';
+
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      ${gridLines}
+      ${areaPath}
+      <path d="${toSVGPath(vals1)}" fill="none" stroke="var(--pi-accent)" stroke-width="2"/>
+      ${type === 'timeline_dual' ? `<path d="${toSVGPath(vals2)}" fill="none" stroke="var(--pi-success)" stroke-width="2" stroke-dasharray="4,2"/>` : ''}
+      ${labelX.map((x,i) => `<text x="${x}" y="${H-4}" text-anchor="middle" style="font-size:0.6rem;fill:var(--pi-text-muted)">${labels[i]||''}</text>`).join('')}
+      ${type === 'timeline_dual' ? `<text x="${pad.l+4}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-accent)">● New</text><text x="${pad.l+40}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-success)">– Closed</text>` : ''}
+    </svg>`;
+  }
+
+  if (type === 'burndown') {
+    const series = (data.weeks || data.timeline || []);
+    const forecast = data.forecast;
+    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No trend data</div>`;
+    const pad = {t:12,r:8,b:28,l:36};
+    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const vals = series.map(p => p.open_total ?? p.open ?? 0);
+    const maxY = Math.max(...vals, 1);
+    const step = cw / (series.length - 1 || 1);
+    const linePath = vals.map((v, i) => `${i===0?'M':'L'}${pad.l+i*step},${pad.t+ch-(v/maxY)*ch}`).join(' ');
+    const dots = vals.map((v, i) => `<circle cx="${pad.l+i*step}" cy="${pad.t+ch-(v/maxY)*ch}" r="3" fill="var(--pi-danger)"/>`).join('');
+
+    let forecastPath = '';
+    if (forecast?.projected_zero_days && forecast.slope < 0) {
+      const lastX = pad.l + (series.length - 1) * step;
+      const extendSteps = Math.min(forecast.projected_zero_days, series.length);
+      const projX = lastX + extendSteps * step;
+      forecastPath = `<line x1="${lastX}" y1="${pad.t+ch-(vals[vals.length-1]/maxY)*ch}" x2="${projX}" y2="${pad.t+ch}" stroke="var(--pi-success)" stroke-width="1.5" stroke-dasharray="5,3" opacity="0.6"/>`;
+    }
+
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
+      <line x1="${pad.l}" y1="${pad.t+ch}" x2="${pad.l+cw}" y2="${pad.t+ch}" stroke="var(--pi-border)" stroke-width="1"/>
+      <path d="${linePath}" fill="none" stroke="var(--pi-danger)" stroke-width="2"/>
+      ${forecastPath}
+      ${dots}
+      ${forecast?.projected_close_date ? `<text x="${W-4}" y="${pad.t+10}" text-anchor="end" style="font-size:0.6rem;fill:var(--pi-success)">Proj. close: ${forecast.projected_close_date}</text>` : ''}
+    </svg>`;
+  }
+
+  if (type === 'cross_release_bar') {
+    const items = data || [];
+    const maxVal = Math.max(...items.map(i => i.open), 1);
+    const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
+    const bars = items.map(item => {
+      const w = Math.round((item.open / maxVal) * 100);
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:110px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.release}</div>
+        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
+          <div style="width:${w}%;background:${trendColor(item.trend)};height:100%;border-radius:3px"></div>
+        </div>
+        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.open}</div>
+      </div>`;
+    }).join('');
+    return `<div style="padding:6px 0">${bars}</div>`;
+  }
+
+  return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Unknown chart type: ${type}</div>`;
+}
+function renderDefectAnalyticsGrid(v2) {
+  if (!v2) return '<div style="padding:24px;color:var(--pi-text-muted)">Loading…</div>';
+  const dist = v2.distributions || {};
+  const timeline = v2.timeline || [];
+  const forecast = v2.forecast || {};
+
+  function card(title, content) {
+    return `<div class="pi-card" style="min-width:280px">
+      <div class="pi-card-title">${title}</div>
+      ${content}
+    </div>`;
+  }
+
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
+    ${card('DEFECT BURN-DOWN', renderDefectChart('burndown', {timeline: timeline.slice(-8), forecast}))}
+    ${card('PRIORITY DISTRIBUTION', renderDefectChart('priority_bar', dist))}
+    ${card('PHASE BREAKDOWN', renderDefectChart('phase_donut', dist))}
+    ${card('DEFECT BY PRODUCT GROUP', renderDefectChart('product_bar', dist))}
+    ${card('NEW vs CLOSED PER DAY (30d)', renderDefectChart('timeline_dual', timeline.slice(-30)))}
+    ${card('REOPENED DEFECTS', renderDefectChart('reopened_area', timeline.slice(-30)))}
+    ${card('DEFECT DENSITY', renderDefectChart('density_card', v2.density || {}))}
+  </div>`;
+}
+function renderDefectTable(defects, opts = {}) {
+  if (!defects || !defects.length) {
+    return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No defects found.</div>`;
+  }
+  const jiraBase = opts.jiraBase || 'https://shw-agile.atlassian.net/browse/';
+  const showRelease = opts.showRelease || false;
+
+  // Build unique filter values
+  const priorities = [...new Set(defects.map(d => d.priority || 'Unknown'))].sort();
+  const phases = [...new Set(defects.map(d => d.phase || 'Unknown'))].sort();
+  const statuses = [...new Set(defects.map(d => d.status_class || 'Unknown'))].sort();
+
+  const uid = 'dft_' + Math.random().toString(36).slice(2, 7);
+
+  const filterBar = `
+    <div class="defect-filter-bar">
+      <select id="${uid}_pri" onchange="${uid}_applyFilters()">
+        <option value="">All Priorities</option>
+        ${priorities.map(p => `<option>${p}</option>`).join('')}
+      </select>
+      <select id="${uid}_phase" onchange="${uid}_applyFilters()">
+        <option value="">All Phases</option>
+        ${phases.map(p => `<option>${p}</option>`).join('')}
+      </select>
+      <select id="${uid}_status" onchange="${uid}_applyFilters()">
+        <option value="">All Statuses</option>
+        ${statuses.map(s => `<option>${s}</option>`).join('')}
+      </select>
+      <input id="${uid}_search" type="text" placeholder="Search key, summary, assignee…"
+             oninput="${uid}_applyFilters()" style="min-width:200px">
+      <span id="${uid}_count" style="color:var(--pi-text-muted);font-size:0.8rem;margin-left:auto"></span>
+    </div>`;
+
+  const priColor = p => {
+    const pl = (p||'').toLowerCase();
+    if (['critical','blocker','highest'].includes(pl)) return 'var(--pi-danger)';
+    if (pl === 'high') return 'var(--pi-warning)';
+    return 'var(--pi-text-muted)';
+  };
+
+  const rows = defects.map((d, idx) => {
+    const isNew = d.is_new ? `<span class="pi-badge pi-badge-warning" style="margin-left:4px;font-size:0.6rem">new</span>` : '';
+    const relCol = showRelease ? `<td style="white-space:nowrap;font-size:0.78rem">${d.release || ''}</td>` : '';
+    return `<tr class="${uid}_row" data-priority="${(d.priority||'').toLowerCase()}"
+         data-phase="${(d.phase||'').toLowerCase()}" data-status="${(d.status_class||'').toLowerCase()}"
+         data-text="${(d.issue_key+' '+d.summary+' '+(d.assignee||'')).toLowerCase()}"
+         style="border-bottom:1px solid var(--pi-border)">
+      ${relCol}
+      <td style="white-space:nowrap;padding:6px 8px">
+        <a href="${jiraBase}${d.issue_key}" target="_blank"
+           style="color:var(--pi-accent);font-weight:600;font-size:0.82rem">${d.issue_key}</a>${isNew}
+      </td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:${priColor(d.priority)}">${d.priority || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem">${d.phase || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:var(--pi-text-muted)">${d.status_class || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          title="${(d.summary||'').replace(/"/g,'&quot;')}">${(d.summary||'').slice(0,80)}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;color:var(--pi-text-muted)">${d.assignee || '—'}</td>
+      <td style="padding:6px 8px;font-size:0.78rem;text-align:right">${d.age_days ?? '—'}d</td>
+    </tr>`;
+  }).join('');
+
+  const relHeader = showRelease ? `<th style="padding:6px 8px">Release</th>` : '';
+
+  return `${filterBar}
+    <div style="overflow-x:auto;border:1px solid var(--pi-border);border-radius:var(--pi-r-md)">
+      <table style="width:100%;border-collapse:collapse;font-family:inherit">
+        <thead>
+          <tr style="background:var(--pi-chrome-bg);color:var(--pi-chrome-text)">
+            ${relHeader}
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Key</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Priority</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Phase</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Status</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Summary</th>
+            <th style="padding:6px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Assignee</th>
+            <th style="padding:6px 8px;text-align:right;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em">Age</th>
+          </tr>
+        </thead>
+        <tbody id="${uid}_tbody">${rows}</tbody>
+      </table>
+    </div>
+    <script>
+    function ${uid}_applyFilters() {
+      const pri = document.getElementById('${uid}_pri').value.toLowerCase();
+      const phase = document.getElementById('${uid}_phase').value.toLowerCase();
+      const status = document.getElementById('${uid}_status').value.toLowerCase();
+      const search = document.getElementById('${uid}_search').value.toLowerCase();
+      let visible = 0;
+      document.querySelectorAll('.${uid}_row').forEach(row => {
+        const show = (!pri || row.dataset.priority === pri)
+          && (!phase || row.dataset.phase === phase)
+          && (!status || row.dataset.status === status)
+          && (!search || row.dataset.text.includes(search));
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+      const countEl = document.getElementById('${uid}_count');
+      if (countEl) countEl.textContent = visible + ' of ${defects.length} defects';
+    }
+    ${uid}_applyFilters();
+    <\/script>`;
+}
+function renderReleaseHealthStrip(perRelease) {
+  if (!perRelease || !perRelease.length) return '<div style="color:var(--pi-text-muted);padding:16px">No release data.</div>';
+  const trendIcon = t => t === 'worsening' ? '↑' : t === 'improving' ? '↓' : '→';
+  const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
+  return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">` +
+    perRelease.map(r => `
+      <div class="pi-card" style="min-width:180px;max-width:220px;cursor:pointer;flex:1"
+           onclick="nav('releases');setTimeout(()=>_jumpToRelease&&_jumpToRelease('${r.release.replace(/'/g,"\\'")}'),400)"
+           title="Click to open ${r.release} Defects tab">
+        <div style="font-size:0.75rem;font-weight:700;color:var(--pi-text);margin-bottom:6px">${r.release}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:1.4rem;font-weight:800;color:${trendColor(r.trend)}">${r.open}</span>
+          <span style="font-size:1.1rem;color:${trendColor(r.trend)}">${trendIcon(r.trend)}</span>
+        </div>
+        <div style="font-size:0.68rem;color:var(--pi-text-muted);margin-top:4px">
+          ${r.critical_open > 0 ? `<span style="color:var(--pi-danger)">${r.critical_open} critical</span> · ` : ''}
+          Dominant: ${r.dominant_phase}
+        </div>
+      </div>`).join('') +
+  `</div>`;
+}
+
+// ─── END SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────
+
+// ── Testing Intelligence view ─────────────────────────────────────────────────
+
+let _tiLoaded = false;
+let _tiData = null;
+
+async function loadTestingIntel() {
+  if (_tiLoaded) return;  // already loaded this session
+
+  const [overview, intel] = await Promise.all([
+    fetch('/api/testing/overview').then(r => r.json()).catch(() => null),
+    fetch('/api/testing/intelligence', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json()).catch(() => null),
+  ]);
+  _tiData = {overview, intel};
+  _tiLoaded = true;
+
+  // Overview tab
+  const kpis = overview?.cross_release_kpis || {};
+  const kpiSummary = {
+    open: kpis.total_open,
+    critical_open: kpis.total_critical,
+    new_7d: kpis.total_new_7d,
+    by_phase: {},
+    oldest_critical_age_days: 0,
+  };
+  document.getElementById('ti-tab-overview').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+      ${renderDefectKPIBar(kpiSummary)}
+      <div class="pi-kpi">
+        <span class="pi-kpi-val" style="color:${kpis.releases_worsening > 0 ? 'var(--pi-danger)' : 'var(--pi-success)'}">${kpis.releases_worsening ?? '—'}</span>
+        <span class="pi-kpi-label">RELEASES WORSENING</span>
+      </div>
+    </div>
+    ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
+    <div class="pi-card">
+      <div class="pi-card-title">RELEASE HEALTH</div>
+      ${renderReleaseHealthStrip(overview?.per_release || [])}
+    </div>`;
+}
+
+function _tiSetTab(tab) {
+  ['overview','analytics','table'].forEach(t => {
+    document.getElementById('ti-tab-' + t).style.display = t === tab ? '' : 'none';
+    document.getElementById('ti-tab-btn-' + t).classList.toggle('active', t === tab);
+  });
+
+  if (tab === 'analytics' && _tiData) _tiRenderAnalytics && _tiRenderAnalytics();
+  if (tab === 'table' && _tiData) _tiRenderTable && _tiRenderTable();
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
@@ -5245,10 +5731,10 @@ function showReleaseDetail(name) {
       </div>
 
       <div class="tab-bar">
-        <button class="tab-btn active" onclick="_relDetailTab('trends',this)">Delivery Artifact Trends</button>
-        <button class="tab-btn" onclick="_relDetailTab('features',this)">Release Features</button>
-        <button class="tab-btn" onclick="_relDetailTab('risks',this)">Risks &amp; CRs</button>
-        <button class="tab-btn" onclick="_relDetailTab('milestones',this)">Milestones</button>
+        <button class="tab-btn active" onclick="_restoreReleaseKPIs();_relDetailTab('trends',this)">Delivery Artifact Trends</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('features',this)">Release Features</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('risks',this)">Risks &amp; CRs</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('milestones',this)">Milestones</button>
         <button class="tab-btn" onclick="_relDetailTab('defects',this)">Defects (<span id="rel-defects-count">…</span>)</button>
       </div>
 
@@ -5570,67 +6056,60 @@ async function _loadRisksTab(name) {
       ${renderItems(data.crs)}
     </div>`;
 }
-async function _loadDefectsTab(name) {
-    const panel = document.getElementById('rel-tab-defects');
-    if (!panel) return;
-    panel.innerHTML = '<div class="rel-loading">Loading defects…</div>';
-    try {
-        const [defectData, trendData] = await Promise.all([
-            get('/api/data/release-defects?release=' + encodeURIComponent(name)),
-            get('/api/data/release-defect-trend?release=' + encodeURIComponent(name)),
-        ]);
-        // Update tab badge count
-        const badge = document.getElementById('rel-defects-count');
-        if (badge) badge.textContent = (defectData.summary && defectData.summary.open != null)
-            ? defectData.summary.open : '…';
+let _originalKPIHTML = null;
 
-        const s = defectData.summary || {};
-        const trendArrow = trendData.trend_direction === 'improving' ? '↓ improving'
-            : trendData.trend_direction === 'worsening' ? '↑ worsening' : '→ stable';
-        const trendColor = trendData.trend_direction === 'improving'
-            ? 'var(--green, oklch(0.55 0.15 142))'
-            : trendData.trend_direction === 'worsening'
-            ? 'var(--red, oklch(0.52 0.20 22))'
-            : 'oklch(0.5 0 0)';
+async function _loadDefectsTab(release) {
+  const panel = document.getElementById('rel-tab-defects');
+  if (!panel) return;
 
-        const exitText = s.criticals_total > 0
-            ? `Exit: ${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved`
-            : '';
-        const statsBar = [
-            s.open != null ? `${s.open} open` : null,
-            s.critical_open ? `${s.critical_open} critical` : null,
-            s.multi_release ? `${s.multi_release} carryover` : null,
-            s.late_breaking ? `${s.late_breaking} late` : null,
-        ].filter(Boolean).join('  ·  ');
+  // Fetch v2 defect data and AI insights in parallel
+  const [v2, intel] = await Promise.all([
+    fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(release)}`).then(r => r.json()).catch(() => null),
+    fetch('/api/testing/intelligence', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({releases: [release]})}).then(r => r.json()).catch(() => null),
+  ]);
 
-        panel.innerHTML = `
-            <div style="margin-bottom:8px">
-                <div style="font-size:11px;font-weight:700;text-transform:uppercase;
-                    letter-spacing:.08em;color:oklch(0.5 0 0);margin-bottom:6px">
-                    Defect Burn-Down
-                    <span style="float:right;color:${trendColor};font-weight:600;
-                        text-transform:none;letter-spacing:0">${esc(trendArrow)}</span>
-                </div>
-                <div class="defect-chart-wrap">
-                    <canvas id="defect-chart-${esc(name.replace(/\s+/g,'-'))}"></canvas>
-                </div>
-                <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
-                    <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
-                    <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
-                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod
-                </div>
-            </div>
-            <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
-            ${exitText ? `<div style="font-size:11px;color:oklch(0.45 0 0);margin-bottom:12px">${esc(exitText)}</div>` : ''}
-            ${_renderDefectList(defectData.defects || [])}
-        `;
-        _renderDefectChart(
-            `defect-chart-${name.replace(/\s+/g,'-')}`,
-            trendData.weeks || []
-        );
-    } catch (e) {
-        panel.innerHTML = `<div class="rel-empty">Could not load defect data.</div>`;
-    }
+  // Update tab badge count
+  const badge = document.getElementById('rel-defects-count');
+  if (badge) badge.textContent = (v2?.summary?.open != null) ? v2.summary.open : '…';
+
+  // Swap KPI bar to defect-specific metrics
+  _swapDefectKPIs(v2?.summary ?? null, release);
+
+  // Render So What panel + view toggle + chart/table area
+  panel.innerHTML = `
+    ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
+    <div class="defect-view-toggle">
+      <button class="defect-view-btn active" id="dvbtn-analytics" onclick="_setDefectView('analytics','${release.replace(/'/g,"\\'")}')">Analytics</button>
+      <button class="defect-view-btn" id="dvbtn-table" onclick="_setDefectView('table','${release.replace(/'/g,"\\'")}')">Table</button>
+    </div>
+    <div id="defect-view-analytics">${renderDefectAnalyticsGrid(v2)}</div>
+    <div id="defect-view-table" style="display:none">${renderDefectTable(v2?.defects ?? [], {jiraBase:'https://shw-agile.atlassian.net/browse/'})}</div>
+  `;
+}
+
+function _setDefectView(view, release) {
+  document.getElementById('defect-view-analytics').style.display = view === 'analytics' ? '' : 'none';
+  document.getElementById('defect-view-table').style.display = view === 'table' ? '' : 'none';
+  document.getElementById('dvbtn-analytics').classList.toggle('active', view === 'analytics');
+  document.getElementById('dvbtn-table').classList.toggle('active', view === 'table');
+}
+
+function _swapDefectKPIs(summary, release) {
+  const kpiRow = document.querySelector('.rel-detail-wrap .rel-health-row');
+  if (!kpiRow) return;
+  if (_originalKPIHTML === null) _originalKPIHTML = kpiRow.innerHTML;
+  if (summary) {
+    kpiRow.innerHTML = renderDefectKPIBar(summary);
+  }
+}
+
+function _restoreReleaseKPIs() {
+  const kpiRow = document.querySelector('.rel-detail-wrap .rel-health-row');
+  if (kpiRow && _originalKPIHTML !== null) {
+    kpiRow.innerHTML = _originalKPIHTML;
+    _originalKPIHTML = null;
+  }
 }
 
 function _renderDefectList(defects) {

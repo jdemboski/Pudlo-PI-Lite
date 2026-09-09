@@ -53,6 +53,7 @@ _DEFAULT_WINDOWS = {
     "report_date": "auto",
     "lookback": {"unit": "business_days", "value": 10},
     "lookahead": {"unit": "business_days", "value": 10},
+    "milestone_lookback": {"unit": "business_days", "value": 30},
     "milestone_horizon": {"unit": "business_days", "value": 30},
 }
 
@@ -187,7 +188,7 @@ def _shift_days(start: date, unit: str, amount: int) -> date:
     return current
 
 
-def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str, str, str, str]:
+def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str, str, str, str, str]:
     windows_cfg = _merge_config(_DEFAULT_WINDOWS, config.get("windows") or {})
     if report_date in (None, "", "auto"):
         base_date = date.today()
@@ -196,12 +197,14 @@ def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str,
 
     lookback_cfg = windows_cfg["lookback"]
     lookahead_cfg = windows_cfg["lookahead"]
+    milestone_lookback_cfg = windows_cfg["milestone_lookback"]
     milestone_cfg = windows_cfg["milestone_horizon"]
 
     lookback_start = _shift_days(base_date, lookback_cfg["unit"], -int(lookback_cfg["value"]))
     lookback_end = base_date
     lookahead_start = base_date
     lookahead_end = _shift_days(base_date, lookahead_cfg["unit"], int(lookahead_cfg["value"]))
+    milestone_start = _shift_days(base_date, milestone_lookback_cfg["unit"], -int(milestone_lookback_cfg["value"]))
     milestone_end = _shift_days(base_date, milestone_cfg["unit"], int(milestone_cfg["value"]))
 
     return (
@@ -209,6 +212,7 @@ def resolve_windows(report_date: Optional[str], config: dict) -> tuple[str, str,
         lookback_end.isoformat(),
         lookahead_start.isoformat(),
         lookahead_end.isoformat(),
+        milestone_start.isoformat(),
         milestone_end.isoformat(),
     )
 
@@ -233,6 +237,22 @@ def _matches_scope_values(record_value, allowed_values: list[str]) -> bool:
     return str(record_value or "") in allowed_values
 
 
+def _team_scope_clause(team_filter: list[str]) -> tuple[str, list]:
+    """Generate SQL WHERE clause matching team and all sub-teams via prefix.
+
+    "C&T" matches team_responsible = 'C&T' OR team_responsible LIKE 'C&T:%'
+    Returns ("", []) for empty filter.
+    """
+    if not team_filter:
+        return "", []
+    clauses: list[str] = []
+    params: list[str] = []
+    for team in team_filter:
+        clauses.append("(team_responsible = ? OR team_responsible LIKE ?)")
+        params.extend([team, f"{team}:%"])
+    return "(" + " OR ".join(clauses) + ")", params
+
+
 def _dedupe_records(records: list[dict], key_fields: list[str]) -> list[dict]:
     seen: set[tuple[str, ...]] = set()
     deduped: list[dict] = []
@@ -243,6 +263,28 @@ def _dedupe_records(records: list[dict], key_fields: list[str]) -> list[dict]:
         seen.add(key)
         deduped.append(record)
     return deduped
+
+
+def _filter_issues_by_component(issues: list[dict], component_filter: list[str]) -> list[dict]:
+    """Return issues where at least one component matches the filter (prefix or exact).
+
+    "C&T" matches "C&T" exactly and "C&T: Communications", "C&T: ECE", etc.
+    Empty component_filter returns all issues unchanged.
+    """
+    if not component_filter:
+        return issues
+    result = []
+    for issue in issues:
+        components = issue.get("components") or []
+        for comp in components:
+            for fv in component_filter:
+                if comp == fv or comp.startswith(f"{fv}:"):
+                    result.append(issue)
+                    break
+            else:
+                continue
+            break
+    return result
 
 
 def _priority_rank(priority: str) -> int:
@@ -552,8 +594,19 @@ def _rollup_rag(milestones: list) -> str:
 # Milestone query
 # ===========================================================================
 
-def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Optional[str] = None) -> list:
+def _get_milestones(
+    conn: sqlite3.Connection,
+    section: dict,
+    milestone_start: Optional[str] = None,
+    milestone_end: Optional[str] = None,
+) -> list:
     """Query ss_ipp_row_current for depth_level=2 rows matching section scope.
+
+    When milestone_start and milestone_end are both provided:
+      - Rows with end_date BETWEEN milestone_start AND milestone_end are included.
+      - Rows with NULL end_date are included only if status is non-terminal.
+    When only milestone_end is provided (legacy): end_date IS NULL OR end_date <= milestone_end.
+    When neither is provided: no date filter applied.
 
     Filter: archive NOT IN ('Y', 'Pending') or archive IS NULL.
 
@@ -569,6 +622,9 @@ def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Opti
     if not release_filter and not team_filter:
         return []
 
+    terminal_vals = list(_TERMINAL_STATUSES)
+    tv_ph = ",".join("?" * len(terminal_vals))
+
     conditions = ["depth_level = ?", "COALESCE(archive, '') NOT IN ('Y', 'Pending')"]
     params: list = [2]
 
@@ -578,11 +634,18 @@ def _get_milestones(conn: sqlite3.Connection, section: dict, milestone_end: Opti
         params.extend(release_filter)
 
     if team_filter:
-        placeholders = ",".join("?" * len(team_filter))
-        conditions.append(f"team_responsible IN ({placeholders})")
-        params.extend(team_filter)
+        team_clause, team_params = _team_scope_clause(team_filter)
+        conditions.append(team_clause)
+        params.extend(team_params)
 
-    if milestone_end:
+    if milestone_start and milestone_end:
+        conditions.append(
+            f"((end_date IS NULL AND status NOT IN ({tv_ph}))"
+            " OR (end_date BETWEEN ? AND ?))"
+        )
+        params.extend(terminal_vals)
+        params.extend([milestone_start, milestone_end])
+    elif milestone_end:
         conditions.append("(end_date IS NULL OR end_date <= ?)")
         params.append(milestone_end)
 
@@ -638,9 +701,9 @@ def _recently_completed_row_ids(
         scope_conditions.append(f"cur.release IN ({rp})")
         scope_params.extend(release_filter)
     if team_filter:
-        tp = ",".join("?" * len(team_filter))
-        scope_conditions.append(f"cur.team_responsible IN ({tp})")
-        scope_params.extend(team_filter)
+        team_clause, team_params = _team_scope_clause(team_filter)
+        scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
+        scope_params.extend(team_params)
 
     scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
     sql = f"""
@@ -675,9 +738,8 @@ def _filter_relevant_milestones(
 
     filtered.sort(
         key=lambda item: (
-            0 if not _is_terminal_status(item.get("ipp_status", "")) else 1,
-            -_RAG_PRIORITY.get(item.get("rag_flag", "NS"), 0),
             item.get("planned_end") or "9999-12-31",
+            item.get("planned_start") or "9999-12-31",
             item.get("label") or "",
         )
     )
@@ -790,9 +852,9 @@ def _get_accomplished(
             scope_conditions.append(f"cur.release IN ({rp})")
             scope_params.extend(release_filter)
         if team_filter:
-            tp = ",".join("?" * len(team_filter))
-            scope_conditions.append(f"cur.team_responsible IN ({tp})")
-            scope_params.extend(team_filter)
+            team_clause, team_params = _team_scope_clause(team_filter)
+            scope_conditions.append(team_clause.replace("team_responsible", "cur.team_responsible"))
+            scope_params.extend(team_params)
 
         scope_clause = " AND ".join(scope_conditions) if scope_conditions else "1=1"
 
@@ -917,9 +979,9 @@ def _get_planned(
             scope_conditions.append(f"release IN ({rp})")
             scope_params.extend(release_filter)
         if team_filter:
-            tp = ",".join("?" * len(team_filter))
-            scope_conditions.append(f"team_responsible IN ({tp})")
-            scope_params.extend(team_filter)
+            team_clause, team_params = _team_scope_clause(team_filter)
+            scope_conditions.append(team_clause)
+            scope_params.extend(team_params)
 
         ipp_sql = (
             "SELECT activity, end_date, activity_owner "
@@ -1147,6 +1209,43 @@ def gather_section_data(
 
     meeting_context = _get_meeting_context(conn, window_start, window_end)
 
+    # --- Delivery summary (all section types) ---
+    section_type = section.get("section_type", "release")
+    component_filter: list[str] = []
+    if section_type == "workstream" and not fix_versions:
+        component_filter = section.get("ipp_team_filter") or []
+
+    jira_issues = _load_jira_issue_rows(conn)
+
+    delivery_summary: Optional[dict] = None
+    if fix_versions:
+        # Release sections: scope by fix version via synthetic manifest
+        synthetic_manifest: dict = {
+            "anchor": section_label,
+            "resolved": {
+                "delivery": {
+                    "features": {"fix_version_in": fix_versions, "business_unit_in": [], "component_in": []},
+                    "bugs": {"fix_version_in": fix_versions, "business_unit_in": [], "component_in": []},
+                },
+                "raid": {"values": [], "match_on": []},
+            },
+        }
+        delivery_windows = {
+            "lookback_start": window_start,
+            "lookback_end": window_end,
+            "report_date": window_end,
+        }
+        delivery_summary = pull_delivery(jira_issues, {}, delivery_windows, synthetic_manifest)
+    elif component_filter:
+        # Workstream sections: scope by component prefix
+        scoped_issues = _filter_issues_by_component(jira_issues, component_filter)
+        delivery_windows = {
+            "lookback_start": window_start,
+            "lookback_end": window_end,
+            "report_date": window_end,
+        }
+        delivery_summary = pull_delivery(scoped_issues, {}, delivery_windows, {})
+
     # --- Prior delta ---
     # cycle_id is derived from window_end (used as a deterministic identifier)
     cycle_id = window_end
@@ -1179,6 +1278,7 @@ def gather_section_data(
         "data_flags": data_flags,
         "window_start": window_start,
         "window_end": window_end,
+        "delivery_summary": delivery_summary,
     }
 
 
@@ -1205,7 +1305,11 @@ def gather_anchor_section_data(
         windows["lookback_start"],
         windows["lookback_end"],
     )
-    milestones = _get_milestones(conn, section, milestone_end=windows.get("milestone_end"))
+    milestones = _get_milestones(
+        conn, section,
+        milestone_start=windows.get("milestone_start"),
+        milestone_end=windows.get("milestone_end"),
+    )
     milestones = _filter_relevant_milestones(milestones, recent_terminal_ids)
     if milestones:
         section_data["milestones"] = milestones

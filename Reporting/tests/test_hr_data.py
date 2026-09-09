@@ -22,8 +22,12 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "health_report" / "scripts
 from hr_data import (
     _compute_delta,
     _derive_rag,
+    _filter_issues_by_component,
+    _filter_relevant_milestones,
+    _get_milestones,
     _get_planned,
     _rollup_rag,
+    _team_scope_clause,
     filter_raid,
     gather_anchor_section_data,
     gather_section_data,
@@ -32,6 +36,8 @@ from hr_data import (
     get_prior_milestone_snapshot,
     save_milestone_snapshot,
 )
+
+# resolve_windows now returns 6-tuple with milestone_start as 5th element
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -642,7 +648,9 @@ class TestGetPlanned:
     def test_depth_level_1_rows_excluded(self):
         """Rows with depth_level=1 must not appear in planned activities."""
         conn = _make_db()
-        future = "2026-08-29"  # fixed date within WINDOW_END + 14d lookahead
+        # Use a fixed date within the default 14-day lookahead from WINDOW_END
+        # (avoid _today_plus which drifts outside the fixed WINDOW_END window over time)
+        future = "2026-09-01"
         # depth_level=1 row (header/parent) — should be excluded
         self._insert_ipp(conn, "d1", depth=1, status="In Progress", end_date=future)
         # depth_level=2 row — should be included
@@ -658,7 +666,9 @@ class TestGetPlanned:
     def test_archived_rows_excluded_from_planned(self):
         """Rows with archive='Y' or archive='Pending' must not appear in planned."""
         conn = _make_db()
-        future = "2026-08-29"  # fixed date within WINDOW_END + 14d lookahead
+        # Use a fixed date within the default 14-day lookahead from WINDOW_END
+        # (avoid _today_plus which drifts outside the fixed WINDOW_END window over time)
+        future = "2026-09-01"
         self._insert_ipp(conn, "a1", depth=2, status="In Progress", end_date=future, archive="Y")
         self._insert_ipp(conn, "a2", depth=2, status="In Progress", end_date=future, archive="Pending")
         self._insert_ipp(conn, "a3", depth=2, status="In Progress", end_date=future, archive=None)
@@ -694,12 +704,13 @@ class TestGetPlanned:
 
 class TestResolveWindows:
     def test_business_day_window_skips_us_holiday_and_weekend(self):
-        lookback_start, lookback_end, lookahead_start, lookahead_end, milestone_end = resolve_windows(
+        lookback_start, lookback_end, lookahead_start, lookahead_end, milestone_start, milestone_end = resolve_windows(
             "2026-07-06",
             {
                 "windows": {
                     "lookback": {"unit": "business_days", "value": 1},
                     "lookahead": {"unit": "business_days", "value": 1},
+                    "milestone_lookback": {"unit": "business_days", "value": 5},
                     "milestone_horizon": {"unit": "business_days", "value": 5},
                 }
             },
@@ -709,6 +720,7 @@ class TestResolveWindows:
         assert lookback_end == "2026-07-06"
         assert lookahead_start == "2026-07-06"
         assert lookahead_end == "2026-07-07"
+        assert milestone_start == "2026-06-26"
         assert milestone_end == "2026-07-13"
 
 
@@ -886,3 +898,378 @@ class TestPullDelivery:
         assert result["open_feature_count"] == 1
         assert result["open_bug_count"] == 0
         assert len(result["carryover_items"]) == 1
+
+
+class TestResolveWindowsSixTuple:
+    def test_returns_six_values(self):
+        cfg = {
+            "windows": {
+                "lookback": {"unit": "business_days", "value": 10},
+                "lookahead": {"unit": "business_days", "value": 10},
+                "milestone_lookback": {"unit": "business_days", "value": 30},
+                "milestone_horizon": {"unit": "business_days", "value": 30},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        assert len(result) == 6
+
+    def test_milestone_start_before_report_date(self):
+        cfg = {
+            "windows": {
+                "lookback": {"unit": "business_days", "value": 10},
+                "lookahead": {"unit": "business_days", "value": 10},
+                "milestone_lookback": {"unit": "business_days", "value": 30},
+                "milestone_horizon": {"unit": "business_days", "value": 30},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        # result[4] = milestone_start, result[0] = lookback_start
+        # milestone_start should be earlier than lookback_start
+        assert result[4] < "2026-09-09"
+        assert result[4] < result[0]
+
+    def test_milestone_start_defaults_to_30bd_lookback(self):
+        cfg = {}  # uses defaults
+        result = resolve_windows("2026-01-05", cfg)
+        # With 30 bd lookback from 2026-01-05 (Mon), milestone_start should be ~42 calendar days earlier
+        from datetime import date
+        milestone_start = date.fromisoformat(result[4])
+        report = date.fromisoformat("2026-01-05")
+        assert (report - milestone_start).days >= 40  # 30 business days ≈ 42+ calendar days
+
+    def test_milestone_start_respects_config_value(self):
+        cfg = {
+            "windows": {
+                "milestone_lookback": {"unit": "calendar_days", "value": 10},
+                "milestone_horizon": {"unit": "calendar_days", "value": 10},
+            }
+        }
+        result = resolve_windows("2026-09-09", cfg)
+        assert result[4] == "2026-08-30"  # 10 calendar days before 2026-09-09
+
+
+# ===========================================================================
+# _get_milestones window bounds
+# ===========================================================================
+
+class TestGetMilestonesWindowBounds:
+    """Tests require _get_milestones to be importable."""
+
+    def _make_db_with_milestones(self) -> sqlite3.Connection:
+        conn = _make_db()
+        rows = [
+            # (row_id, activity, release, team, depth, status, start_date, end_date, archive)
+            ("M1", "Past milestone",  "Nov 2026", None, 2, "Not Started", "2025-01-01", "2025-06-01", None),
+            ("M2", "In window early", "Nov 2026", None, 2, "In Progress", "2026-08-01", "2026-08-15", None),
+            ("M3", "In window late",  "Nov 2026", None, 2, "Not Started", "2026-09-01", "2026-10-15", None),
+            ("M4", "Future far",      "Nov 2026", None, 2, "Not Started", "2026-12-01", "2027-03-01", None),
+            ("M5", "NULL end terminal","Nov 2026",None, 2, "Complete",    "2025-01-01", None,         None),
+            ("M6", "NULL end active", "Nov 2026", None, 2, "In Progress", "2026-09-01", None,         None),
+            ("M7", "Archived",        "Nov 2026", None, 2, "Not Started", "2026-08-01", "2026-10-01", "Y"),
+        ]
+        conn.executemany(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, start_date, end_date, archive) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            rows,
+        )
+        conn.commit()
+        return conn
+
+    def test_excludes_milestones_before_start(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Past milestone" not in labels
+
+    def test_excludes_milestones_after_end(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Future far" not in labels
+
+    def test_includes_milestones_in_window(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "In window early" in labels
+        assert "In window late" in labels
+
+    def test_null_end_terminal_excluded(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "NULL end terminal" not in labels
+
+    def test_null_end_active_included(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "NULL end active" in labels
+
+    def test_archived_excluded(self):
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section, milestone_start="2026-08-01", milestone_end="2026-10-31")
+        labels = [r["label"] for r in results]
+        assert "Archived" not in labels
+
+    def test_no_bounds_returns_all_non_archived(self):
+        """When milestone_start/end are None, behaviour matches original (end_date IS NULL OR end_date <= milestone_end)."""
+        conn = self._make_db_with_milestones()
+        section = {"ipp_release_filter": ["Nov 2026"], "ipp_team_filter": []}
+        results = _get_milestones(conn, section)  # no window args
+        labels = [r["label"] for r in results]
+        assert "Archived" not in labels
+        # All non-archived rows returned when no bounds
+        assert len(results) >= 5
+
+
+# ===========================================================================
+# _team_scope_clause
+# ===========================================================================
+
+class TestTeamScopeClause:
+    def test_empty_filter_returns_empty(self):
+        clause, params = _team_scope_clause([])
+        assert clause == ""
+        assert params == []
+
+    def test_single_team_exact_and_prefix(self):
+        clause, params = _team_scope_clause(["C&T"])
+        assert "team_responsible = ?" in clause
+        assert "team_responsible LIKE ?" in clause
+        assert "C&T" in params
+        assert "C&T:%" in params
+
+    def test_multiple_teams_or_joined(self):
+        clause, params = _team_scope_clause(["C&T", "Data"])
+        # Both teams present
+        assert params.count("C&T") == 1
+        assert params.count("C&T:%") == 1
+        assert params.count("Data") == 1
+        assert params.count("Data:%") == 1
+
+    def test_clause_wrapped_in_parens(self):
+        clause, _ = _team_scope_clause(["C&T"])
+        assert clause.startswith("(")
+        assert clause.endswith(")")
+
+
+class TestTeamScopeClauseIntegration:
+    """Verify prefix matching works against real in-memory DB."""
+
+    def _make_db_with_teams(self) -> sqlite3.Connection:
+        conn = _make_db()
+        rows = [
+            ("T1", "Parent team task",    "Nov 2026", "C&T",               2, "In Progress", None, "2026-10-01", None),
+            ("T2", "Sub-team comm task",  "Nov 2026", "C&T: Communications",2, "Not Started", None, "2026-10-15", None),
+            ("T3", "Sub-team ECE task",   "Nov 2026", "C&T: ECE",           2, "In Progress", None, "2026-10-10", None),
+            ("T4", "Unrelated Data task", "Nov 2026", "Data",               2, "Not Started", None, "2026-10-20", None),
+        ]
+        conn.executemany(
+            "INSERT INTO ss_ipp_row_current "
+            "(row_id, activity, release, team_responsible, depth_level, status, start_date, end_date, archive) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            rows,
+        )
+        conn.commit()
+        return conn
+
+    def test_prefix_matches_parent_and_subtypes(self):
+        conn = self._make_db_with_teams()
+        section = {"ipp_release_filter": [], "ipp_team_filter": ["C&T"]}
+        results = _get_milestones(conn, section)
+        labels = [r["label"] for r in results]
+        assert "Parent team task" in labels
+        assert "Sub-team comm task" in labels
+        assert "Sub-team ECE task" in labels
+        assert "Unrelated Data task" not in labels
+
+    def test_exact_subteam_filter_excludes_others(self):
+        conn = self._make_db_with_teams()
+        section = {"ipp_release_filter": [], "ipp_team_filter": ["C&T: Communications"]}
+        results = _get_milestones(conn, section)
+        labels = [r["label"] for r in results]
+        assert "Sub-team comm task" in labels
+        assert "Parent team task" not in labels
+        assert "Sub-team ECE task" not in labels
+
+
+# ===========================================================================
+# _filter_relevant_milestones — chronological sort
+# ===========================================================================
+
+class TestChronologicalMilestoneSort:
+    def _make_milestone(self, label, planned_end, rag_flag, planned_start=None, row_id=None, ipp_status="In Progress"):
+        return {
+            "row_id": row_id or label,
+            "label": label,
+            "planned_start": planned_start,
+            "planned_end": planned_end,
+            "ipp_status": ipp_status,
+            "rag_flag": rag_flag,
+        }
+
+    def test_sorted_by_planned_end_ascending(self):
+        milestones = [
+            self._make_milestone("C", "2026-10-15", "G"),
+            self._make_milestone("A", "2026-08-01", "R"),
+            self._make_milestone("B", "2026-09-01", "Y"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert [m["label"] for m in result] == ["A", "B", "C"]
+
+    def test_rag_does_not_override_date_order(self):
+        # Red milestone with later date should come AFTER green milestone with earlier date
+        milestones = [
+            self._make_milestone("Early-Green", "2026-08-01", "G"),
+            self._make_milestone("Late-Red",    "2026-10-01", "R"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert result[0]["label"] == "Early-Green"
+        assert result[1]["label"] == "Late-Red"
+
+    def test_null_end_dates_sorted_last(self):
+        milestones = [
+            self._make_milestone("No-end",   None,         "G"),
+            self._make_milestone("Has-end",  "2026-08-01", "R"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())
+        assert result[0]["label"] == "Has-end"
+        assert result[1]["label"] == "No-end"
+
+    def test_terminal_milestone_excluded_if_not_recent(self):
+        milestones = [
+            self._make_milestone("Done-old", "2026-07-01", "C", ipp_status="Complete", row_id="OLD"),
+            self._make_milestone("Active",   "2026-09-01", "G"),
+        ]
+        result = _filter_relevant_milestones(milestones, set())  # OLD not in recent set
+        labels = [m["label"] for m in result]
+        assert "Done-old" not in labels
+        assert "Active" in labels
+
+    def test_terminal_milestone_included_if_recent(self):
+        milestones = [
+            self._make_milestone("Done-recent", "2026-07-01", "C", ipp_status="Complete", row_id="REC"),
+            self._make_milestone("Active",      "2026-09-01", "G"),
+        ]
+        result = _filter_relevant_milestones(milestones, {"REC"})
+        labels = [m["label"] for m in result]
+        assert "Done-recent" in labels
+
+    def test_terminal_recent_in_chronological_slot(self):
+        # Done-recent (Jul) should sort before Active (Sep)
+        milestones = [
+            self._make_milestone("Active",      "2026-09-01", "G"),
+            self._make_milestone("Done-recent", "2026-07-01", "C", ipp_status="Complete", row_id="REC"),
+        ]
+        result = _filter_relevant_milestones(milestones, {"REC"})
+        assert result[0]["label"] == "Done-recent"
+        assert result[1]["label"] == "Active"
+
+
+# ===========================================================================
+# _filter_issues_by_component
+# ===========================================================================
+
+class TestFilterIssuesByComponent:
+    def _make_issue(self, key: str, components: list) -> dict:
+        return {
+            "issue_key": key,
+            "issue_type": "Feature",
+            "summary": f"Feature {key}",
+            "priority": "High",
+            "status": "In Progress",
+            "assignee": "",
+            "updated_at": "",
+            "resolved_at": "",
+            "due_date": "",
+            "fix_versions": [],
+            "business_unit": "",
+            "components": components,
+        }
+
+    def test_exact_match(self):
+        issues = [self._make_issue("F1", ["C&T: Communications"]), self._make_issue("F2", ["Data"])]
+        result = _filter_issues_by_component(issues, ["C&T: Communications"])
+        assert len(result) == 1
+        assert result[0]["issue_key"] == "F1"
+
+    def test_prefix_match(self):
+        issues = [
+            self._make_issue("F1", ["C&T: Communications"]),
+            self._make_issue("F2", ["C&T: ECE"]),
+            self._make_issue("F3", ["Data"]),
+        ]
+        result = _filter_issues_by_component(issues, ["C&T"])
+        keys = [i["issue_key"] for i in result]
+        assert "F1" in keys
+        assert "F2" in keys
+        assert "F3" not in keys
+
+    def test_empty_filter_returns_all(self):
+        issues = [self._make_issue("F1", ["C&T"]), self._make_issue("F2", ["Data"])]
+        result = _filter_issues_by_component(issues, [])
+        assert len(result) == 2
+
+    def test_issue_with_no_components_excluded(self):
+        issues = [self._make_issue("F1", [])]
+        result = _filter_issues_by_component(issues, ["C&T"])
+        assert len(result) == 0
+
+
+# ===========================================================================
+# gather_section_data — delivery_summary on all section types
+# ===========================================================================
+
+class TestGatherSectionDataDelivery:
+    """pull_delivery called on all section types."""
+
+    def _make_full_db(self) -> sqlite3.Connection:
+        conn = _make_db()
+        # Recreate issue_current with extras_json column
+        conn.execute("DROP TABLE IF EXISTS issue_current")
+        conn.execute("""
+            CREATE TABLE issue_current (
+              issue_key   TEXT PRIMARY KEY,
+              issue_type  TEXT,
+              summary     TEXT,
+              priority    TEXT,
+              status      TEXT,
+              assignee    TEXT,
+              updated_at  TEXT,
+              resolved_at TEXT,
+              due_date    TEXT,
+              extras_json TEXT
+            )
+        """)
+        import json
+        # A feature resolved today for C&T: Communications
+        conn.execute(
+            "INSERT INTO issue_current VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ("F-1", "Feature", "Comms feature", "High", "Done", "",
+             "", date.today().isoformat(), "", json.dumps({"components": ["C&T: Communications"]})),
+        )
+        conn.commit()
+        return conn
+
+    def test_workstream_section_has_delivery_summary(self):
+        conn = self._make_full_db()
+        section = {
+            "id": "ws_ct_comm",
+            "label": "C&T: Communications",
+            "section_type": "workstream",
+            "ipp_release_filter": [],
+            "ipp_team_filter": ["C&T"],
+            "jira_fix_versions": [],
+            "jira_components": [],
+        }
+        data = gather_section_data(conn, section, _today_minus(14), date.today().isoformat())
+        assert "delivery_summary" in data
+        assert data["delivery_summary"] is not None
