@@ -6114,6 +6114,32 @@ async function _loadRisksTab(name) {
       ${renderItems(data.crs)}
     </div>`;
 }
+function _deriveDefectInsights(v2) {
+  if (!v2 || !v2.summary) return null;
+  const s = v2.summary;
+  const dist = v2.distributions || {};
+  const impact = v2.feature_impact || [];
+  const findings = [];
+
+  if (s.critical_open > 0)
+    findings.push({id:'crit', title:`${s.critical_open} critical/blocker defect(s) open`, evidence:`Oldest critical: ${s.oldest_critical_age_days ?? '?'}d`, severity:'critical'});
+  if (s.new_7d > 0)
+    findings.push({id:'new', title:`${s.new_7d} new defect(s) in the last 7 days`, evidence:'Monitor for acceleration', severity:'warning'});
+  if (impact.length > 0)
+    findings.push({id:'feat', title:`${impact.length} feature(s) linked to open defects`, evidence:impact.slice(0,3).map(f=>f.feature_key).join(', '), severity:'warning'});
+  const byPhase = s.by_phase || {};
+  const dominant = Object.entries(byPhase).sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>0)[0];
+  if (dominant)
+    findings.push({id:'phase', title:`${dominant[1]} open defect(s) concentrated in ${dominant[0]}`, evidence:'Phase-specific risk signal', severity:'info'});
+
+  const topPriority = (dist.by_priority || [])[0];
+  const brief = s.open > 0
+    ? `${s.open} open defect(s) across this release — ${topPriority ? topPriority.label + ' is the most common priority' : 'review distribution below'}.${s.new_7d > 0 ? ` ${s.new_7d} new in the past 7 days.` : ''}`
+    : 'No open defects for this release.';
+
+  return {brief, findings, actions: [], is_fallback: true};
+}
+
 let _originalKPIHTML = null;
 
 async function _loadDefectsTab(release) {
@@ -6134,9 +6160,12 @@ async function _loadDefectsTab(release) {
   // Swap KPI bar to defect-specific metrics
   _swapDefectKPIs(v2?.summary ?? null, release);
 
+  // Build "so what" insights — use AI result if available, else derive from v2 data
+  const insights = intel ?? _deriveDefectInsights(v2);
+
   // Render So What panel + view toggle + chart/table area
   panel.innerHTML = `
-    ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
+    ${renderSoWhatPanel(insights, intel == null || (intel?.is_fallback ?? false))}
     <div class="defect-view-toggle">
       <button class="defect-view-btn active" id="dvbtn-analytics" onclick="_setDefectView('analytics','${release.replace(/'/g,"\\'")}')">Analytics</button>
       <button class="defect-view-btn" id="dvbtn-table" onclick="_setDefectView('table','${release.replace(/'/g,"\\'")}')">Table</button>

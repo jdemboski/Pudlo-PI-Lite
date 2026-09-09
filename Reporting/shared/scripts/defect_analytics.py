@@ -21,16 +21,19 @@ def _normalize_phase(raw: str | None) -> str:
     return "Unknown"
 
 
-def _extract_product_group(components_raw: str | None) -> str:
-    if not components_raw:
+def _extract_product_group(raw: str | None) -> str:
+    if not raw:
         return "Unknown"
     try:
-        comps = json.loads(components_raw)
-        if isinstance(comps, list) and comps:
-            return str(comps[0])
-        return str(comps)
+        obj = json.loads(raw)
+        if isinstance(obj, dict):
+            return str(obj.get("value", "Unknown"))
+        if isinstance(obj, list) and obj:
+            first = obj[0]
+            return str(first.get("value", "Unknown")) if isinstance(first, dict) else str(first)
+        return str(obj)
     except (json.JSONDecodeError, TypeError):
-        return str(components_raw).split(",")[0].strip() or "Unknown"
+        return str(raw).split(",")[0].strip() or "Unknown"
 
 
 def _to_date(s: str | None) -> date | None:
@@ -56,7 +59,7 @@ def get_release_defects(
             ic.resolved_at,
             ifv.is_multi_release,
             json_extract(ic.extras_json, '$."jira_field::Environments"') AS environment,
-            json_extract(ic.extras_json, '$."jira_field::Component/s"') AS components_raw,
+            json_extract(ic.extras_json, '$."jira_field::Product Group"') AS components_raw,
             MIN(ih.valid_from_utc) AS first_seen_utc
         FROM issue_current ic
         JOIN issue_fix_version ifv
