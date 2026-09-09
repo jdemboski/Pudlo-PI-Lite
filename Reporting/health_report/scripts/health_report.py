@@ -43,8 +43,10 @@ from hr_data import (  # noqa: E402
     gather_section_data,
     resolve_windows,
     save_milestone_snapshot,
+    _rollup_rag,
 )
 from hr_render import render_report  # noqa: E402
+from hr_intelligence import build_section_intelligence  # noqa: E402
 
 _SCRIPT_NAME = "health_report"
 _CONFIG_DEFAULTS = {
@@ -257,6 +259,13 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
             if anchor_mode
             else [s for s in (cfg.get("sections") or []) if s.get("enabled", True)]
         )
+        # Derive active release names for cross-section intelligence context
+        active_releases = [
+            s.get("ipp_release_filter", [""])[0]
+            for s in (cfg.get("sections") or [])
+            if s.get("enabled") and s.get("section_type", "release") == "release"
+            and s.get("ipp_release_filter")
+        ]
         print(
             f"[{_SCRIPT_NAME}] {len(enabled_sections)} enabled section(s)",
             flush=True,
@@ -301,6 +310,20 @@ def generate(root: Path, cfg: dict, dry_run: bool = False) -> int:
                 section_data = gather_anchor_section_data(conn, section_with_raid, windows, manifest, cfg)
             else:
                 section_data = gather_section_data(conn, section_with_raid, window_start, window_end)
+                # Apply milestone window bounds to non-anchor path
+                if "milestones" in section_data:
+                    from hr_data import _get_milestones as _hrdata_get_milestones
+                    section_data["milestones"] = _hrdata_get_milestones(
+                        conn, section_with_raid,
+                        milestone_start=windows.get("milestone_start"),
+                        milestone_end=windows.get("milestone_end"),
+                    )
+                    section_data["track_rag"] = _rollup_rag(section_data["milestones"])
+
+            # Pre-process intelligence signals
+            section_data["evidence_blocks"] = build_section_intelligence(
+                conn, section_with_raid, section_data, windows, active_releases
+            )
 
             dry_run_counts.append(
                 {
