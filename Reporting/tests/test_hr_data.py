@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "health_report" / "scripts
 from hr_data import (
     _compute_delta,
     _derive_rag,
+    _filter_issues_by_component,
     _filter_relevant_milestones,
     _get_milestones,
     _get_planned,
@@ -1167,3 +1168,104 @@ class TestChronologicalMilestoneSort:
         result = _filter_relevant_milestones(milestones, {"REC"})
         assert result[0]["label"] == "Done-recent"
         assert result[1]["label"] == "Active"
+
+
+# ===========================================================================
+# _filter_issues_by_component
+# ===========================================================================
+
+class TestFilterIssuesByComponent:
+    def _make_issue(self, key: str, components: list) -> dict:
+        return {
+            "issue_key": key,
+            "issue_type": "Feature",
+            "summary": f"Feature {key}",
+            "priority": "High",
+            "status": "In Progress",
+            "assignee": "",
+            "updated_at": "",
+            "resolved_at": "",
+            "due_date": "",
+            "fix_versions": [],
+            "business_unit": "",
+            "components": components,
+        }
+
+    def test_exact_match(self):
+        issues = [self._make_issue("F1", ["C&T: Communications"]), self._make_issue("F2", ["Data"])]
+        result = _filter_issues_by_component(issues, ["C&T: Communications"])
+        assert len(result) == 1
+        assert result[0]["issue_key"] == "F1"
+
+    def test_prefix_match(self):
+        issues = [
+            self._make_issue("F1", ["C&T: Communications"]),
+            self._make_issue("F2", ["C&T: ECE"]),
+            self._make_issue("F3", ["Data"]),
+        ]
+        result = _filter_issues_by_component(issues, ["C&T"])
+        keys = [i["issue_key"] for i in result]
+        assert "F1" in keys
+        assert "F2" in keys
+        assert "F3" not in keys
+
+    def test_empty_filter_returns_all(self):
+        issues = [self._make_issue("F1", ["C&T"]), self._make_issue("F2", ["Data"])]
+        result = _filter_issues_by_component(issues, [])
+        assert len(result) == 2
+
+    def test_issue_with_no_components_excluded(self):
+        issues = [self._make_issue("F1", [])]
+        result = _filter_issues_by_component(issues, ["C&T"])
+        assert len(result) == 0
+
+
+# ===========================================================================
+# gather_section_data — delivery_summary on all section types
+# ===========================================================================
+
+class TestGatherSectionDataDelivery:
+    """pull_delivery called on all section types."""
+
+    def _make_full_db(self) -> sqlite3.Connection:
+        conn = _make_db()
+        # Recreate issue_current with extras_json column
+        conn.execute("DROP TABLE IF EXISTS issue_current")
+        conn.execute("""
+            CREATE TABLE issue_current (
+              issue_key   TEXT PRIMARY KEY,
+              issue_type  TEXT,
+              summary     TEXT,
+              priority    TEXT,
+              status      TEXT,
+              assignee    TEXT,
+              updated_at  TEXT,
+              resolved_at TEXT,
+              due_date    TEXT,
+              extras_json TEXT
+            )
+        """)
+        import json
+        # A feature resolved today for C&T: Communications
+        conn.execute(
+            "INSERT INTO issue_current VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ("F-1", "Feature", "Comms feature", "High", "Done", "",
+             "", date.today().isoformat(), "", json.dumps({"components": ["C&T: Communications"]})),
+        )
+        conn.commit()
+        return conn
+
+    def test_workstream_section_has_delivery_summary(self):
+        conn = self._make_full_db()
+        section = {
+            "id": "ws_ct_comm",
+            "label": "C&T: Communications",
+            "section_type": "workstream",
+            "ipp_release_filter": [],
+            "ipp_team_filter": ["C&T"],
+            "jira_fix_versions": [],
+            "jira_components": [],
+        }
+        data = gather_section_data(conn, section, _today_minus(14), date.today().isoformat())
+        assert "delivery_summary" in data
+        assert data["delivery_summary"] is not None

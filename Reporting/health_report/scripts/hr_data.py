@@ -265,6 +265,28 @@ def _dedupe_records(records: list[dict], key_fields: list[str]) -> list[dict]:
     return deduped
 
 
+def _filter_issues_by_component(issues: list[dict], component_filter: list[str]) -> list[dict]:
+    """Return issues where at least one component matches the filter (prefix or exact).
+
+    "C&T" matches "C&T" exactly and "C&T: Communications", "C&T: ECE", etc.
+    Empty component_filter returns all issues unchanged.
+    """
+    if not component_filter:
+        return issues
+    result = []
+    for issue in issues:
+        components = issue.get("components") or []
+        for comp in components:
+            for fv in component_filter:
+                if comp == fv or comp.startswith(f"{fv}:"):
+                    result.append(issue)
+                    break
+            else:
+                continue
+            break
+    return result
+
+
 def _priority_rank(priority: str) -> int:
     normalized = _normalize_text(priority)
     if "critical" in normalized or normalized.startswith("p0") or normalized.startswith("p1"):
@@ -1187,6 +1209,43 @@ def gather_section_data(
 
     meeting_context = _get_meeting_context(conn, window_start, window_end)
 
+    # --- Delivery summary (all section types) ---
+    section_type = section.get("section_type", "release")
+    component_filter: list[str] = []
+    if section_type == "workstream" and not fix_versions:
+        component_filter = section.get("ipp_team_filter") or []
+
+    jira_issues = _load_jira_issue_rows(conn)
+
+    delivery_summary: Optional[dict] = None
+    if fix_versions:
+        # Release sections: scope by fix version via synthetic manifest
+        synthetic_manifest: dict = {
+            "anchor": section_label,
+            "resolved": {
+                "delivery": {
+                    "features": {"fix_version_in": fix_versions, "business_unit_in": [], "component_in": []},
+                    "bugs": {"fix_version_in": fix_versions, "business_unit_in": [], "component_in": []},
+                },
+                "raid": {"values": [], "match_on": []},
+            },
+        }
+        delivery_windows = {
+            "lookback_start": window_start,
+            "lookback_end": window_end,
+            "report_date": window_end,
+        }
+        delivery_summary = pull_delivery(jira_issues, {}, delivery_windows, synthetic_manifest)
+    elif component_filter:
+        # Workstream sections: scope by component prefix
+        scoped_issues = _filter_issues_by_component(jira_issues, component_filter)
+        delivery_windows = {
+            "lookback_start": window_start,
+            "lookback_end": window_end,
+            "report_date": window_end,
+        }
+        delivery_summary = pull_delivery(scoped_issues, {}, delivery_windows, {})
+
     # --- Prior delta ---
     # cycle_id is derived from window_end (used as a deterministic identifier)
     cycle_id = window_end
@@ -1219,6 +1278,7 @@ def gather_section_data(
         "data_flags": data_flags,
         "window_start": window_start,
         "window_end": window_end,
+        "delivery_summary": delivery_summary,
     }
 
 
