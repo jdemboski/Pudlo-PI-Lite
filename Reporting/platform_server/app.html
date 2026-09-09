@@ -5348,10 +5348,10 @@ function showReleaseDetail(name) {
       </div>
 
       <div class="tab-bar">
-        <button class="tab-btn active" onclick="_relDetailTab('trends',this)">Delivery Artifact Trends</button>
-        <button class="tab-btn" onclick="_relDetailTab('features',this)">Release Features</button>
-        <button class="tab-btn" onclick="_relDetailTab('risks',this)">Risks &amp; CRs</button>
-        <button class="tab-btn" onclick="_relDetailTab('milestones',this)">Milestones</button>
+        <button class="tab-btn active" onclick="_restoreReleaseKPIs();_relDetailTab('trends',this)">Delivery Artifact Trends</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('features',this)">Release Features</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('risks',this)">Risks &amp; CRs</button>
+        <button class="tab-btn" onclick="_restoreReleaseKPIs();_relDetailTab('milestones',this)">Milestones</button>
         <button class="tab-btn" onclick="_relDetailTab('defects',this)">Defects (<span id="rel-defects-count">…</span>)</button>
       </div>
 
@@ -5673,67 +5673,60 @@ async function _loadRisksTab(name) {
       ${renderItems(data.crs)}
     </div>`;
 }
-async function _loadDefectsTab(name) {
-    const panel = document.getElementById('rel-tab-defects');
-    if (!panel) return;
-    panel.innerHTML = '<div class="rel-loading">Loading defects…</div>';
-    try {
-        const [defectData, trendData] = await Promise.all([
-            get('/api/data/release-defects?release=' + encodeURIComponent(name)),
-            get('/api/data/release-defect-trend?release=' + encodeURIComponent(name)),
-        ]);
-        // Update tab badge count
-        const badge = document.getElementById('rel-defects-count');
-        if (badge) badge.textContent = (defectData.summary && defectData.summary.open != null)
-            ? defectData.summary.open : '…';
+let _originalKPIHTML = null;
 
-        const s = defectData.summary || {};
-        const trendArrow = trendData.trend_direction === 'improving' ? '↓ improving'
-            : trendData.trend_direction === 'worsening' ? '↑ worsening' : '→ stable';
-        const trendColor = trendData.trend_direction === 'improving'
-            ? 'var(--green, oklch(0.55 0.15 142))'
-            : trendData.trend_direction === 'worsening'
-            ? 'var(--red, oklch(0.52 0.20 22))'
-            : 'oklch(0.5 0 0)';
+async function _loadDefectsTab(release) {
+  const panel = document.getElementById('rel-tab-defects');
+  if (!panel) return;
 
-        const exitText = s.criticals_total > 0
-            ? `Exit: ${s.criticals_resolved ?? 0} of ${s.criticals_total} criticals resolved`
-            : '';
-        const statsBar = [
-            s.open != null ? `${s.open} open` : null,
-            s.critical_open ? `${s.critical_open} critical` : null,
-            s.multi_release ? `${s.multi_release} carryover` : null,
-            s.late_breaking ? `${s.late_breaking} late` : null,
-        ].filter(Boolean).join('  ·  ');
+  // Fetch v2 defect data and AI insights in parallel
+  const [v2, intel] = await Promise.all([
+    fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(release)}`).then(r => r.json()).catch(() => null),
+    fetch('/api/testing/intelligence', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({releases: [release]})}).then(r => r.json()).catch(() => null),
+  ]);
 
-        panel.innerHTML = `
-            <div style="margin-bottom:8px">
-                <div style="font-size:11px;font-weight:700;text-transform:uppercase;
-                    letter-spacing:.08em;color:oklch(0.5 0 0);margin-bottom:6px">
-                    Defect Burn-Down
-                    <span style="float:right;color:${trendColor};font-weight:600;
-                        text-transform:none;letter-spacing:0">${esc(trendArrow)}</span>
-                </div>
-                <div class="defect-chart-wrap">
-                    <canvas id="defect-chart-${esc(name.replace(/\s+/g,'-'))}"></canvas>
-                </div>
-                <div style="font-size:10px;color:oklch(0.5 0 0);margin-bottom:4px">
-                    <span style="color:oklch(0.52 0.16 222)">■</span> SIT &nbsp;
-                    <span style="color:oklch(0.52 0.16 280)">■</span> UAT &nbsp;
-                    <span style="color:oklch(0.55 0.18 22)">■</span> Prod
-                </div>
-            </div>
-            <div style="font-size:12px;color:oklch(0.35 0 0);margin-bottom:4px">${esc(statsBar)}</div>
-            ${exitText ? `<div style="font-size:11px;color:oklch(0.45 0 0);margin-bottom:12px">${esc(exitText)}</div>` : ''}
-            ${_renderDefectList(defectData.defects || [])}
-        `;
-        _renderDefectChart(
-            `defect-chart-${name.replace(/\s+/g,'-')}`,
-            trendData.weeks || []
-        );
-    } catch (e) {
-        panel.innerHTML = `<div class="rel-empty">Could not load defect data.</div>`;
-    }
+  // Update tab badge count
+  const badge = document.getElementById('rel-defects-count');
+  if (badge) badge.textContent = (v2?.summary?.open != null) ? v2.summary.open : '…';
+
+  // Swap KPI bar to defect-specific metrics
+  _swapDefectKPIs(v2?.summary ?? null, release);
+
+  // Render So What panel + view toggle + chart/table area
+  panel.innerHTML = `
+    ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
+    <div class="defect-view-toggle">
+      <button class="defect-view-btn active" id="dvbtn-analytics" onclick="_setDefectView('analytics','${release.replace(/'/g,"\\'")}')">Analytics</button>
+      <button class="defect-view-btn" id="dvbtn-table" onclick="_setDefectView('table','${release.replace(/'/g,"\\'")}')">Table</button>
+    </div>
+    <div id="defect-view-analytics">${renderDefectAnalyticsGrid(v2)}</div>
+    <div id="defect-view-table" style="display:none">${renderDefectTable(v2?.defects ?? [], {jiraBase:'https://shw-agile.atlassian.net/browse/'})}</div>
+  `;
+}
+
+function _setDefectView(view, release) {
+  document.getElementById('defect-view-analytics').style.display = view === 'analytics' ? '' : 'none';
+  document.getElementById('defect-view-table').style.display = view === 'table' ? '' : 'none';
+  document.getElementById('dvbtn-analytics').classList.toggle('active', view === 'analytics');
+  document.getElementById('dvbtn-table').classList.toggle('active', view === 'table');
+}
+
+function _swapDefectKPIs(summary, release) {
+  const kpiRow = document.querySelector('.rel-detail-wrap .rel-health-row');
+  if (!kpiRow) return;
+  if (_originalKPIHTML === null) _originalKPIHTML = kpiRow.innerHTML;
+  if (summary) {
+    kpiRow.innerHTML = renderDefectKPIBar(summary);
+  }
+}
+
+function _restoreReleaseKPIs() {
+  const kpiRow = document.querySelector('.rel-detail-wrap .rel-health-row');
+  if (kpiRow && _originalKPIHTML !== null) {
+    kpiRow.innerHTML = _originalKPIHTML;
+    _originalKPIHTML = null;
+  }
 }
 
 function _renderDefectList(defects) {
