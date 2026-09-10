@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -72,18 +73,62 @@ _HS_PAGES = 4      # HierarchyScope.hsPages — pages within a node
 _PF_HTML = 7       # PublishFormat.pfHTML
 
 
-def _connect_onenote():
-    """Return a live OneNote COM object. Prints actionable error and exits on failure."""
-    try:
-        import win32com.client  # noqa: import-error
-    except ImportError:
-        print(
-            f"[{SCRIPT_NAME}] ERROR: pywin32 not installed. Run: pip install pywin32",
-            flush=True,
+class _OneNotePS:
+    """Proxy that delegates OneNote COM calls to PowerShell subprocess.
+
+    Python's win32com late-binding cannot resolve OneNote's [out] parameters
+    (GetHierarchy, etc.) without a pre-generated type library. PowerShell
+    handles these natively, so we shell out per call. Call volume is low
+    (one GetHierarchy + one Publish per new page) so the overhead is fine.
+    """
+
+    # UTF-8 preamble injected into every PS command so subprocess can decode stdout.
+    _UTF8 = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+
+    def _run_ps(self, cmd: str, timeout: int = 60) -> str:
+        """Run a PowerShell command, force UTF-8 output, return stdout as str."""
+        r = subprocess.run(
+            ["powershell", "-NonInteractive", "-Command", self._UTF8 + cmd],
+            capture_output=True, timeout=timeout,
         )
-        sys.exit(1)
+        stdout = (r.stdout or b"").decode("utf-8", errors="replace")
+        if r.returncode != 0 or not stdout.strip():
+            stderr = (r.stderr or b"").decode("utf-8", errors="replace").strip()
+            raise RuntimeError(stderr or "PowerShell returned no output")
+        return stdout
+
+    def GetHierarchy(self, node_id: str, scope: int, _filter: str) -> str:
+        cmd = (
+            f'$on = New-Object -ComObject OneNote.Application; '
+            f'$xml = ""; '
+            f'$on.GetHierarchy("{node_id}", {scope}, [ref]$xml); '
+            f'Write-Output $xml'
+        )
+        return self._run_ps(cmd)
+
+    def Publish(self, page_id: str, output_path: str, fmt: int, _extra: str) -> None:
+        safe_path = Path(output_path).resolve().as_posix()
+        cmd = (
+            f'$on = New-Object -ComObject OneNote.Application; '
+            f'$on.Publish("{page_id}", "{safe_path}", {fmt}, ""); '
+            f'Write-Output OK'
+        )
+        self._run_ps(cmd, timeout=60)
+
+
+def _connect_onenote() -> _OneNotePS:
+    """Verify OneNote is reachable via PowerShell and return the PS proxy."""
     try:
-        return win32com.client.Dispatch("OneNote.Application")
+        r = subprocess.run(
+            ["powershell", "-NonInteractive", "-Command",
+             "New-Object -ComObject OneNote.Application | Out-Null; Write-Output OK"],
+            capture_output=True, text=True, timeout=15, encoding="utf-8",
+        )
+        if r.returncode != 0 or "OK" not in r.stdout:
+            raise RuntimeError(r.stderr.strip() or "OneNote not reachable")
+    except FileNotFoundError:
+        print(f"[{SCRIPT_NAME}] ERROR: PowerShell not found on PATH.", flush=True)
+        sys.exit(1)
     except Exception as exc:
         print(
             f"[{SCRIPT_NAME}] ERROR: Cannot connect to OneNote: {exc}\n"
@@ -91,6 +136,7 @@ def _connect_onenote():
             flush=True,
         )
         sys.exit(1)
+    return _OneNotePS()
 
 
 def _find_section(onenote, notebook_name: str, section_names: list[str]) -> tuple[str, str]:
