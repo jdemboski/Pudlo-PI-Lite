@@ -638,21 +638,28 @@ def _format_brief(
     lines.append("")
 
     # ── Existing synthesised intelligence ─────────────────────────────────
+    lines.append("=" * 70)
+    lines.append("SECTION A — STANDING PROGRAM INTELLIGENCE (context, not this week's events)")
+    lines.append("Use this as background and business stakes. Do NOT report these as things")
+    lines.append("that happened this week. They describe the current programme state.")
+    lines.append("=" * 70)
+    lines.append("")
+
     if intel:
         headline = intel.get("headline", "")
         if headline:
-            lines.append(f"PLATFORM HEADLINE: {headline}")
+            lines.append(f"PROGRAM HEADLINE (standing): {headline}")
             lines.append("")
 
         eb = intel.get("executive_brief", "")
         if eb:
-            lines.append("EXECUTIVE BRIEF (existing synthesis):")
+            lines.append("EXECUTIVE BRIEF (standing — scope and state, not this week's events):")
             lines.append(eb[:2000])
             lines.append("")
 
         ktk = intel.get("key_things_to_know") or []
         if ktk:
-            lines.append("KEY FINDINGS (existing synthesis):")
+            lines.append("KEY FINDINGS (standing — these are the known risks, not new this week):")
             for k in ktk[:8]:
                 sev = (k.get("severity") or "").upper()
                 conclusion = k.get("conclusion", "")
@@ -694,6 +701,12 @@ def _format_brief(
         lines.append("PROGRAM OPS NARRATION (pre-meeting brief):")
         lines.append(prog_narration[:1000])
         lines.append("")
+
+    lines.append("=" * 70)
+    lines.append("SECTION B — THIS WEEK'S DELTA (what actually changed Sep 04–10)")
+    lines.append("These are the events. Progress bullets come FROM HERE.")
+    lines.append("=" * 70)
+    lines.append("")
 
     # ── This week's delta: JIRA features at risk ───────────────────────────
     for rel in releases:
