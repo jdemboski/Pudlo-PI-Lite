@@ -402,7 +402,11 @@ def query_raids_crs(
 def query_jira_features(
     db: sqlite3.Connection, days: list[date], releases: list[str], mapping_cfg: dict
 ) -> list[dict]:
-    """Return Feature-type issues that completed or moved to at-risk this week per release."""
+    """Return Feature and Change Request issues that moved this week per release.
+
+    Includes at-risk features AND recently completed/implemented change requests
+    so Opus can name what specifically changed rather than writing generic completions.
+    """
     window_start_str = min(days).isoformat()
     results = []
     for ipp_release in releases:
@@ -411,39 +415,57 @@ def query_jira_features(
         if not jira_fv:
             continue
         try:
-            rows = db.execute(
+            # At-risk Features (high priority, active this week, not done)
+            at_risk_rows = db.execute(
                 """
-                SELECT ic.issue_key, ic.summary, ic.status, ic.priority,
-                       ic.updated_at, ic.resolved_at
+                SELECT ic.issue_key, ic.issue_type, ic.summary, ic.status, ic.priority,
+                       ic.updated_at
                 FROM issue_current ic
                 JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
                 WHERE ic.issue_type = 'Feature'
                   AND ifv.fix_version_name = ?
                   AND ic.active_flag = 1
+                  AND ic.priority IN ('P1 Critical', 'P2 High')
+                  AND ic.updated_at >= ?
+                ORDER BY ic.priority, ic.updated_at DESC
+                LIMIT 20
+                """,
+                (jira_fv, window_start_str),
+            ).fetchall()
+
+            # Recently implemented Change Requests — name them so bullets aren't generic
+            cr_rows = db.execute(
+                """
+                SELECT ic.issue_key, ic.issue_type, ic.summary, ic.status, ic.priority,
+                       ic.updated_at
+                FROM issue_current ic
+                JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+                WHERE ic.issue_type = 'Change Request'
+                  AND ifv.fix_version_name = ?
+                  AND ic.status IN ('Done / Change Implemented', 'Done')
                   AND ic.updated_at >= ?
                 ORDER BY ic.updated_at DESC
-                LIMIT 50
+                LIMIT 10
                 """,
                 (jira_fv, window_start_str),
             ).fetchall()
         except sqlite3.OperationalError:
             continue
 
-        completed = [r for r in rows if r["status"] in _DONE_STATUSES]
-        at_risk = [r for r in rows if r["status"] not in _DONE_STATUSES
-                   and r["priority"] in _HIGH_PRIORITIES]
+        at_risk = [r for r in at_risk_rows if r["status"] not in _DONE_STATUSES]
+        completed_crs = list(cr_rows)
 
-        if completed or at_risk:
+        if at_risk or completed_crs:
             results.append({
                 "release": ipp_release,
-                "completed_features": [
-                    {"key": r["issue_key"], "summary": r["summary"], "priority": r["priority"]}
-                    for r in completed[:10]
-                ],
                 "at_risk_features": [
                     {"key": r["issue_key"], "summary": r["summary"], "status": r["status"],
                      "priority": r["priority"]}
                     for r in at_risk[:10]
+                ],
+                "completed_change_requests": [
+                    {"key": r["issue_key"], "summary": r["summary"]}
+                    for r in completed_crs[:8]
                 ],
             })
     return results
@@ -721,28 +743,29 @@ def _format_brief(
         lines.append("")
 
     lines.append("=" * 70)
-    lines.append("SECTION B — THIS WEEK'S DELTA (what actually changed Sep 04–10)")
-    lines.append("These are the events. Progress bullets come FROM HERE.")
+    lines.append(f"SECTION B — THIS WEEK'S DELTA ({week_start.strftime('%b %d')}–{week_end.strftime('%b %d, %Y')})")
+    lines.append("These are the events. Progress bullets MUST come from here.")
+    lines.append("If a fact below cannot be named specifically, do not write a bullet about it.")
     lines.append("=" * 70)
     lines.append("")
 
-    # ── This week's delta: JIRA features at risk ───────────────────────────
+    # ── This week's delta: JIRA features at risk + completed CRs with names ──
     for rel in releases:
         jf = next((f for f in jira_features_all if f["release"] == rel), None)
         if not jf:
             continue
         at_risk = jf.get("at_risk_features") or []
-        completed = jf.get("completed_features") or []
-        if at_risk or completed:
-            lines.append(f"JIRA FEATURES THIS WEEK — {rel}:")
+        completed_crs = jf.get("completed_change_requests") or []
+        if at_risk or completed_crs:
+            lines.append(f"JIRA ACTIVITY THIS WEEK — {rel}:")
             if at_risk:
-                lines.append("  At-risk (high priority, active this week):")
-                for f in at_risk[:8]:
-                    lines.append(f"    {f['key']} [{f['status']}] P={f['priority']}: {f['summary']}")
-            if completed:
-                lines.append("  Completed/moved-to-done this week:")
-                for f in completed[:5]:
-                    lines.append(f"    {f['key']} P={f['priority']}: {f['summary']}")
+                lines.append("  Features at-risk (high priority, active this week, not done):")
+                for f in at_risk[:10]:
+                    lines.append(f"    [{f['status']}] P={f['priority']}: {f['summary']}")
+            if completed_crs:
+                lines.append("  Change requests implemented this week (name these specifically in any Progress bullet):")
+                for cr in completed_crs[:8]:
+                    lines.append(f"    IMPLEMENTED: {cr['summary']}")
             lines.append("")
 
     # ── Defect delta ───────────────────────────────────────────────────────

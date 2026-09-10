@@ -97,10 +97,11 @@ LANGUAGE RULES — non-negotiable:
 - Business language only. No JIRA IDs, no field names, no system terminology.
 - Never begin a bullet body with the word "The". Lead with the subject directly.
   BAD: "The release is behind pace..." GOOD: "November is behind pace..."
-  BAD: "The closure pipeline is stalled..." GOOD: "Closure pipeline is stalled..."
-- Always capitalize Coil as a proper noun (Coil orgs, NOAM Coil, Coil batch manufacturing). Never write "coil" lowercase.
-- When naming a type of work item, always say what it is — "defects remain open", "features have not entered test", "change requests are pending". Never write "items remain open" — executives need to know the nature of the work.
-- No data metric comparisons as the substance of a bullet. "Reported completion is 26 points ahead of verified" is internal tracking, not an executive watch area. State the business consequence of that gap instead.
+- COIL is always written in ALL CAPS: COIL. NOAM COIL (both words capitalized). Never "Coil" or "coil". Examples: "NOAM COIL UAT", "COIL batch manufacturing", "COIL orgs", "COIL shipping documents", "NOAM COIL go-live".
+- When naming a type of work item, always say what it is — "defects remain open", "features have not entered test", "change requests are pending". Never write "items remain open".
+- No data metric comparisons as the substance of a bullet. "Reported completion is 26 points ahead of verified" is internal tracking — do not write it. State business consequence instead.
+- NEVER write a bullet about "change requests reached implemented status" or "cross-release change cluster cleared" without naming WHAT specific capabilities or decisions those changes represent. If the brief does not name the specific changes, do not write this bullet at all.
+- NEVER write a bullet whose body could have been written identically last week or next week — it must describe something that specifically happened this week.
 
 ---
 
@@ -139,12 +140,15 @@ FORMAT:
 WATCH AREAS — what's on fire or newly threatening this week.
 
 PROHIBITED PATTERNS:
-✗ "Reported readiness overstates verified: X-point gap" — data hygiene metric, not a watch area
-✗ "[Metric] remains elevated" — standing condition
+✗ ANY variant of "readiness signal diverging/overstating/misleading" — this is an internal data-quality observation. NEVER surface it. If there is a genuine readiness concern, name the specific governance failure or decision risk instead (e.g., "leadership is being asked to approve exit on criteria that have not been met").
+✗ "Reported readiness overstates verified" — forbidden. Same rule.
+✗ "Headline signal flipped" / "signal reclassified" — forbidden. Same rule.
+✗ "[Metric] remains elevated" — standing condition, not a watch area
+✗ "[Metric] outpacing [metric]" — metric comparison, not a watch area
 ✗ "Trajectory is steady, not escalating" — explicitly not a watch area
 ✗ Restating anything that appears in Progress
 ✗ Beginning body with "The"
-✗ Writing "items remain open" without naming what type (defects, features, change requests)
+✗ Writing "items remain open" without naming what type and what they block
 
 REQUIRED for every watch area:
 1. Name the specific thing at risk (capability, workflow, feature name, or governance concern)
