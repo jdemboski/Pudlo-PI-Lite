@@ -122,11 +122,11 @@ _NB_XML = """<?xml version="1.0"?>
 _PAGE_XML = """<?xml version="1.0"?>
 <one:Section xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote"
              name="Client Meetings" ID="SEC-001">
-  <one:Page name="9-10 BIOS Program Ops Update" ID="PAGE-001"
+  <one:Page name="BIOS Program Ops Update" ID="PAGE-001"
             dateTime="2026-09-10T14:30:00.000Z"/>
-  <one:Page name="9-8 BIOS Leadership Meeting" ID="PAGE-002"
+  <one:Page name="BIOS Leadership Meeting" ID="PAGE-002"
             dateTime="2026-09-08T09:00:00.000Z"/>
-  <one:Page name="8-20 Old Meeting" ID="PAGE-003"
+  <one:Page name="Old Meeting" ID="PAGE-003"
             dateTime="2026-08-20T10:00:00.000Z"/>
 </one:Section>"""
 
@@ -190,3 +190,86 @@ class TestGetNewPages:
         pages = _get_new_pages(onenote, "SEC-001", watermark)
         assert len(pages) == 1
         assert {"id", "name", "dateTime", "dt"} <= pages[0].keys()
+
+
+from meeting_minutes_fetch import _export_page, main  # noqa: E402
+
+
+class TestExportPage:
+    def test_returns_true_on_success(self):
+        with tempfile.TemporaryDirectory() as td:
+            onenote = MagicMock()
+            output_path = Path(td) / "9-10 Meeting.html"
+            result = _export_page(onenote, "PAGE-001", output_path)
+            assert result is True
+            onenote.Publish.assert_called_once_with("PAGE-001", str(output_path.resolve()), 7, "")
+
+    def test_returns_false_on_com_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            onenote = MagicMock()
+            onenote.Publish.side_effect = Exception("COM error")
+            result = _export_page(onenote, "PAGE-001", Path(td) / "out.html")
+            assert result is False
+
+
+class TestMain:
+    def _patch_connect(self, monkeypatch):
+        onenote = _make_onenote_mock()
+        monkeypatch.setattr("meeting_minutes_fetch._connect_onenote", lambda: onenote)
+        return onenote
+
+    def _make_config(self, root: Path):
+        config = {
+            "inputs": {"folder": "inputs", "file_pattern": "*.htm*"},
+            "com_api": {
+                "enabled": True,
+                "notebook_name": "Sherwin Williams BIOS BTO",
+                "section_names": ["Client Meetings"],
+            },
+        }
+        cfg_dir = root / "meeting_minutes" / "config"
+        cfg_dir.mkdir(parents=True)
+        (cfg_dir / "meeting_minutes_config.json").write_text(
+            json.dumps(config), encoding="utf-8"
+        )
+        (root / "meeting_minutes" / "inputs").mkdir(parents=True)
+        (root / "meeting_minutes" / "outputs").mkdir(parents=True)
+        (root / "shared" / "scripts").mkdir(parents=True)
+        return root
+
+    def test_dry_run_lists_pages_without_writing(self, monkeypatch, capsys):
+        with tempfile.TemporaryDirectory() as td:
+            root = self._make_config(Path(td))
+            self._patch_connect(monkeypatch)
+            # Set watermark before all pages so everything is "new"
+            wf = root / "meeting_minutes" / "outputs" / "fetch_watermark.json"
+            wf.write_text(
+                json.dumps({"watermark_date": "2026-01-01T00:00:00Z"}), encoding="utf-8"
+            )
+            monkeypatch.setattr(sys, "argv", ["fetch", "--root", str(root), "--dry-run"])
+            rc = main()
+            assert rc == 0
+            out = capsys.readouterr().out
+            assert "DRY-RUN" in out
+            # No HTML files written
+            assert list((root / "meeting_minutes" / "inputs").glob("*.html")) == []
+
+    def test_skips_existing_files(self, monkeypatch, capsys):
+        with tempfile.TemporaryDirectory() as td:
+            root = self._make_config(Path(td))
+            onenote = self._patch_connect(monkeypatch)
+            wf = root / "meeting_minutes" / "outputs" / "fetch_watermark.json"
+            wf.write_text(
+                json.dumps({"watermark_date": "2026-01-01T00:00:00Z"}), encoding="utf-8"
+            )
+            # Pre-create the file that would be derived from the most-recent page
+            existing = root / "meeting_minutes" / "inputs" / "9-10 BIOS Program Ops Update.html"
+            existing.write_text("<html/>", encoding="utf-8")
+            monkeypatch.setattr(sys, "argv", ["fetch", "--root", str(root)])
+            rc = main()
+            out = capsys.readouterr().out
+            assert rc == 0
+            assert "Skipping" in out
+            # Publish was never called for the already-existing file
+            for call in onenote.Publish.call_args_list:
+                assert "9-10 BIOS Program Ops Update" not in str(call)

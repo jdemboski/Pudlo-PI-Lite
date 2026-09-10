@@ -66,31 +66,6 @@ def _derive_filename(page_title: str, page_dt_str: str) -> str:
     return f"{date_prefix} {safe_title}.html"
 
 
-def main() -> int:
-    """Fetch new OneNote pages."""
-    parser = argparse.ArgumentParser(
-        description="Fetch new OneNote pages into meeting_minutes/inputs/"
-    )
-    parser.add_argument(
-        "--root",
-        type=Path,
-        default=None,
-        help="Path to Reporting/ root (auto-detected if omitted)"
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Preview mode (no files written)"
-    )
-    args = parser.parse_args()
-
-    if args.root is None:
-        args.root = shared_lib.find_root()
-
-    print(f"[{SCRIPT_NAME}] Starting OneNote fetch (root={args.root}, dry_run={args.dry_run})")
-    return 0
-
-
 _NS = "http://schemas.microsoft.com/office/onenote/2013/onenote"
 _HS_SECTIONS = 3   # HierarchyScope.hsSections — notebooks + sections, no pages
 _HS_PAGES = 4      # HierarchyScope.hsPages — pages within a node
@@ -167,5 +142,92 @@ def _get_new_pages(onenote, section_id: str, watermark_dt: datetime) -> list[dic
     return pages
 
 
+def _export_page(onenote, page_id: str, output_path: Path) -> bool:
+    """Export page as HTML via COM Publish. Returns True on success, False on failure."""
+    try:
+        onenote.Publish(page_id, str(output_path.resolve()), _PF_HTML, "")
+        return True
+    except Exception as exc:
+        print(
+            f"[{SCRIPT_NAME}] WARNING: Failed to export page {output_path.name}: {exc}",
+            flush=True,
+        )
+        return False
+
+
+def _find_root() -> Path:
+    return _REPORTING_ROOT
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Fetch new OneNote pages into inputs/ via COM.")
+    parser.add_argument("--root", help="Path to Reporting/ directory")
+    parser.add_argument("--dry-run", action="store_true", help="List pages without exporting")
+    args = parser.parse_args()
+
+    reporting_root = Path(args.root) if args.root else _find_root()
+    mm_root = reporting_root / "meeting_minutes"
+    inputs_dir = mm_root / "inputs"
+    config_path = mm_root / "config" / "meeting_minutes_config.json"
+    watermark_path = mm_root / "outputs" / "fetch_watermark.json"
+
+    inputs_dir.mkdir(parents=True, exist_ok=True)
+
+    config = shared_lib.load_json_config(str(config_path))
+    com_cfg = config.get("com_api", {})
+
+    if not com_cfg.get("enabled", False):
+        print(f"[{SCRIPT_NAME}] com_api.enabled is false — skipping fetch.", flush=True)
+        return 0
+
+    notebook_name = com_cfg["notebook_name"]
+    section_names = com_cfg["section_names"]
+
+    watermark_dt = _resolve_watermark(inputs_dir, watermark_path)
+    print(
+        f"[{SCRIPT_NAME}] Watermark: {watermark_dt.strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        flush=True,
+    )
+
+    onenote = _connect_onenote()
+    _, section_id = _find_section(onenote, notebook_name, section_names)
+    new_pages = _get_new_pages(onenote, section_id, watermark_dt)
+
+    if not new_pages:
+        print(
+            f"[{SCRIPT_NAME}] No new pages since {watermark_dt.strftime('%Y-%m-%dT%H:%M:%SZ')}.",
+            flush=True,
+        )
+        return 0
+
+    print(f"[{SCRIPT_NAME}] Found {len(new_pages)} new page(s).", flush=True)
+
+    if args.dry_run:
+        for p in new_pages:
+            filename = _derive_filename(p["name"], p["dateTime"])
+            print(f"[{SCRIPT_NAME}] DRY-RUN: {filename}", flush=True)
+        return 0
+
+    fetched = 0
+    newest_dt = watermark_dt
+    for p in new_pages:
+        filename = _derive_filename(p["name"], p["dateTime"])
+        output_path = inputs_dir / filename
+        if output_path.exists():
+            print(f"[{SCRIPT_NAME}] Skipping (exists): {filename}", flush=True)
+            continue
+        ok = _export_page(onenote, p["id"], output_path)
+        if ok:
+            print(f"[{SCRIPT_NAME}] Exported: {filename}", flush=True)
+            fetched += 1
+            if p["dt"] > newest_dt:
+                newest_dt = p["dt"]
+
+    print(f"[{SCRIPT_NAME}] Fetched {fetched} new page(s).", flush=True)
+    if fetched > 0:
+        _save_watermark(watermark_path, newest_dt, fetched)
+    return 0
+
+
 if __name__ == "__main__":
-    exit(main())
+    sys.exit(main())
