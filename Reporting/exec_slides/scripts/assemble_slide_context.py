@@ -184,40 +184,47 @@ def query_qualification(
 
 def query_release_pressure(root: Path, releases: list[str]) -> list[dict]:
     """Read cs_jira_release_pressure CSV and return per-release pressure data."""
-    cross_dir = root / "cross_source" / "outputs" / "consumer"
+    consumer_dir = root / "cross_source" / "outputs" / "consumer"
     pattern = "cs_jira_release_pressure_"
     candidates = sorted(
-        [f for f in cross_dir.glob(f"{pattern}*.csv") if f.is_file()],
+        [f for f in consumer_dir.glob(f"{pattern}*.csv") if f.is_file()],
         key=lambda f: f.stat().st_mtime,
         reverse=True,
     )
     if not candidates:
         return []
-    results = []
-    cross_release_items = []
+
+    canonical_rows: dict[str, dict] = {}
+    cross_release_items: list[dict] = []
+
     with open(candidates[0], encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
             release = row.get("ipp_release", "")
-            if release not in releases:
-                # collect cross-release items (non_canonical_fix_versions)
-                if row.get("non_canonical_fix_versions"):
-                    cross_release_items.append({
-                        "source_release": release,
-                        "cross_version": row["non_canonical_fix_versions"],
-                        "feature": row.get("summary", ""),
-                        "status": row.get("status", ""),
-                    })
-                continue
-            results.append({
-                "release": release,
-                "open_count": row.get("open_count", ""),
-                "blocked_count": row.get("blocked_count", ""),
-                "at_risk_count": row.get("at_risk_count", ""),
-                "done_count": row.get("done_count", ""),
-                "total_count": row.get("total_count", ""),
-                "non_canonical_count": row.get("non_canonical_count", ""),
-                "cross_release_items": list(cross_release_items),
-            })
+            if release in releases:
+                canonical_rows[release] = row
+            elif row.get("non_canonical_fix_versions"):
+                cross_release_items.append({
+                    "source_release": release,
+                    "cross_version": row["non_canonical_fix_versions"],
+                    "feature": row.get("summary", ""),
+                    "status": row.get("status", ""),
+                })
+
+    results = []
+    for release in releases:
+        row = canonical_rows.get(release)
+        if row is None:
+            continue
+        results.append({
+            "release": release,
+            "open_count": row.get("open_count", ""),
+            "blocked_count": row.get("blocked_count", ""),
+            "at_risk_count": row.get("at_risk_count", ""),
+            "done_count": row.get("done_count", ""),
+            "total_count": row.get("total_count", ""),
+            "non_canonical_count": row.get("non_canonical_count", ""),
+            "cross_release_items": list(cross_release_items),
+        })
     return results
 
 

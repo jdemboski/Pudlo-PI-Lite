@@ -1,5 +1,5 @@
 # Reporting/tests/test_exec_slides_pptx.py
-import sys, os, tempfile
+import sys, os
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "exec_slides", "scripts"))
