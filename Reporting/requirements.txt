@@ -25,3 +25,5 @@ httpx2==2.12.0
 uvicorn==0.52.3
 python-pptx>=1.0.2
 #   python-pptx  — exec_slides/scripts/ PPTX generation
+pywin32>=306; sys_platform == "win32"
+#   pywin32  — meeting_minutes/scripts/meeting_minutes_fetch.py (OneNote COM automation)

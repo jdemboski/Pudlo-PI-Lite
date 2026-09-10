@@ -1,7 +1,8 @@
 {
   "_comment": "PI Enablement Lite â€” Pipeline orchestrator configuration. Edit 'enabled' and 'args' to control each step. Do not edit 'id' values â€” they are used by --run/--skip CLI flags.",
-  "version": "2.9.1",
+  "version": "3.0.0",
   "_changelog": {
+    "3.0.0": "MM-FETCH: meeting_minutes_fetch (order 0) added as Stage 0. Pulls new OneNote pages via Windows COM into inputs/ using a persisted watermark. No Azure AD required.",
     "2.9.1": "QA-1: Removed POST-INGEST gate from ss_pipeline (low value — batch mode auto-proceeded, interactive mode showed no substantive data). POST-QUALIFY gate on qualify step retained as the meaningful checkpoint before AI brief generation begins. Ingest step output (row counts, timestamps) already visible in streamed stdout logs before the qualify gate fires.",
     "2.9.0": "RAID-1: RAID Hygiene Console. raid_hygiene (order 4.1, depends_on jira) reads the JIRA canonical tables (issue_current/issue_change/issue_history, route_bucket='raid') that the jira ingestion step already populates, detects mutually exclusive Action Queue assignment (owner_action/decision_required/pmo_remediation), a status-based cohort, an Action Priority independent of Jira Priority, and cross-cutting Data Hygiene findings (duplicate/duplicate_physical_row, unparseable dates, negative age, insufficient history, missing required fields) into raid_hygiene_finding (migration 0014_raid_hygiene.sql), and writes raid_hygiene_findings_*/raid_hygiene_queue_summary_* consumer CSVs. Runs on every daily pipeline execution (no weekly cutoff or scheduler); enabled by default. signal_exit_codes [2] surfaces any open CRITICAL Action Priority finding as a pipeline SIGNAL, not a FAILED step. raid_hygiene_pov (order 4.2, depends_on raid_hygiene, disabled by default) drafts a cached, tentative AI point-of-view per actionable (pending/acknowledged) finding via ai_models.json's 'raid_hygiene_pov' task, using the same optional Reporting/.env ANTHROPIC_API_KEY pattern as ss_hygiene_pov/exec_report; never writes Jira or routing decisions. Human approve/reject and exception-reserved workflow live in platform_server.py's /api/raid-hygiene/* endpoints.",
     "2.8.3": "GH-03: B8 resolved. Meeting Minutes action items now use session-agnostic identity plus a session junction table, so reruns are idempotent and Pattern A recurrence can be re-enabled safely. Also re-number steps so Meeting Minutes stages are enabled with deterministic ordering.",
@@ -38,6 +39,20 @@
     "EXEC_REPORT_ROOT": "Expands to {{REPORTING_ROOT}}/exec_report"
   },
   "steps": [
+    {
+      "id": "meeting_minutes_fetch",
+      "label": "Meeting Minutes — OneNote Fetch",
+      "enabled": true,
+      "order": 0,
+      "script": "meeting_minutes/scripts/meeting_minutes_fetch.py",
+      "args": [
+        "--root",
+        "{{REPORTING_ROOT}}"
+      ],
+      "env_file": "",
+      "depends_on": [],
+      "_notes": "Stage 0: pull new pages from OneNote via Windows COM into meeting_minutes/inputs/. Watermark-driven — only pages newer than the last successful fetch are exported. OneNote must be open and the notebook synced before running."
+    },
     {
       "id": "meeting_minutes_ingest",
       "label": "Meeting Minutes â€” Ingest",

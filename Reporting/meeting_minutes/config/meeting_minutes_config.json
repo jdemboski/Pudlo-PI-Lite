@@ -4,7 +4,7 @@
   "source": "meeting_minutes",
   "inputs": {
     "folder": "inputs",
-    "file_pattern": "*.html"
+    "file_pattern": "*.htm*"
   },
   "outputs": {
     "consumer_dir": "outputs/consumer",
@@ -18,6 +18,11 @@
     "client_id_env_var": "M365_CLIENT_ID",
     "notebook_id": "",
     "section_filter": ""
+  },
+  "com_api": {
+    "enabled": true,
+    "notebook_name": "Sherwin Williams BIOS BTO",
+    "section_names": ["Client Meetings"]
   },
   "pattern_detection": {
     "lookback_days": 90,
