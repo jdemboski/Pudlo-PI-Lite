@@ -472,6 +472,109 @@ def query_jira_features(
 
 
 # ---------------------------------------------------------------------------
+# Source 5c: IPP milestone completions this week (Progress fodder)
+# ---------------------------------------------------------------------------
+
+def query_ipp_completions(
+    db: sqlite3.Connection, days: list[date], releases: list[str]
+) -> list[dict]:
+    """Return IPP activities that reached Complete/100% this week, grouped by release."""
+    day_strs = tuple(d.isoformat() for d in days)
+    placeholders = ",".join("?" * len(day_strs))
+    try:
+        rows = db.execute(
+            f"""
+            SELECT c.row_id, c.changed_at_utc, c.field_name, c.old_value, c.new_value,
+                   h.payload_json
+            FROM ss_ipp_row_change c
+            LEFT JOIN ss_ipp_row_history h ON c.row_id = h.row_id AND h.is_current = 1
+            WHERE c.field_name IN ('status', 'percent_complete')
+              AND (
+                  (c.field_name = 'status' AND c.new_value IN ('Complete', 'Done', 'Completed'))
+                  OR (c.field_name = 'percent_complete' AND c.new_value = '100')
+              )
+              AND substr(c.changed_at_utc, 1, 10) IN ({placeholders})
+            ORDER BY c.changed_at_utc DESC
+            """,
+            day_strs,
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+
+    results = []
+    seen = set()
+    for row in rows:
+        payload = {}
+        try:
+            payload = json.loads(row["payload_json"] or "{}")
+        except (json.JSONDecodeError, TypeError):
+            pass
+        release = payload.get("release", "")
+        if release not in releases:
+            continue
+        activity = payload.get("activity", "").strip()
+        if not activity or row["row_id"] in seen:
+            continue
+        seen.add(row["row_id"])
+        results.append({
+            "activity": activity,
+            "release": release,
+            "team": payload.get("team_responsible", ""),
+            "changed_at": row["changed_at_utc"][:10],
+            "milestone": payload.get("project_milestone", ""),
+        })
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Source 5d: RAID recurring themes (Watch Area context)
+# ---------------------------------------------------------------------------
+
+def query_raid_themes(db: sqlite3.Connection) -> list[dict]:
+    """Return recurring/critical RAID theme clusters for tracked releases.
+
+    Joins raid_hygiene_finding with issue_fix_version to scope to relevant releases,
+    then groups by theme to surface patterns (e.g. printer readiness, deployment gaps).
+    """
+    try:
+        rows = db.execute(
+            """
+            SELECT DISTINCT rhf.issue_key, rhf.issue_type, rhf.theme, rhf.summary,
+                   rhf.severity, rhf.action_priority, rhf.status,
+                   rhf.age_business_days, rhf.pov_text, rhf.last_seen_date
+            FROM raid_hygiene_finding rhf
+            WHERE rhf.status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
+              AND rhf.action_priority IN ('CRITICAL', 'HIGH')
+            ORDER BY rhf.action_priority, rhf.age_business_days DESC
+            LIMIT 50
+            """,
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+
+    # Group by theme to surface patterns
+    themes: dict[str, list] = {}
+    for row in rows:
+        theme = row["theme"] or "Unthemed"
+        if theme not in themes:
+            themes[theme] = []
+        if len(themes[theme]) < 4:
+            themes[theme].append({
+                "issue_key": row["issue_key"],
+                "issue_type": row["issue_type"],
+                "summary": row["summary"],
+                "severity": row["severity"],
+                "age_business_days": row["age_business_days"],
+                "pov_text": (row["pov_text"] or "")[:200] if row["pov_text"] else "",
+            })
+
+    return [
+        {"theme": theme, "items": items, "count": len(items)}
+        for theme, items in themes.items()
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Source 6: Meeting minutes (meeting_session table, last 30 days, non-PMO)
 # ---------------------------------------------------------------------------
 

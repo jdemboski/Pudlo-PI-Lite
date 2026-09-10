@@ -25,6 +25,8 @@ from release_normalizer import load_release_mapping_config
 from assemble_slide_context import (
     query_meeting_minutes,
     query_jira_features,
+    query_ipp_completions,
+    query_raid_themes,
     load_prior_week,
 )
 from slide_renderer_pptx import render_pptx
@@ -91,11 +93,13 @@ Focus areas are near-term and action-oriented. They name the action, the timelin
 
 NOAM COIL is always all-caps. COIL is always all-caps.
 
-━━━ RULES (four only) ━━━
+━━━ RULES ━━━
 1. Write only from facts present in the input. Do not invent.
 2. Every Progress bullet must describe something that happened this week — not a standing condition.
 3. Every Watch Area must name what is at risk and what it blocks.
 4. No metric comparisons (reported vs verified, arrivals vs closures, etc.) anywhere in the slide.
+5. Be concise — each bullet body is 1–2 sentences. Cut any word that doesn't add meaning.
+6. Aim for 4–5 Progress bullets and 4 Watch Areas. Use all the JIRA events, IPP completions, and RAID themes in the input — do not leave significant events out.
 """
 
 
@@ -107,6 +111,31 @@ def _load_intelligence(root: Path) -> dict:
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     except (json.JSONDecodeError, OSError):
         return {}
+
+
+_FV_MAP = {
+    "2026.Nov": "November 2026", "2026.Q4.Nov": "Q4 November 2026",
+    "2026.Oct": "October 2026", "2026.Aug": "August 2026",
+    "2026.Q3.Aug": "Q3 August 2026", "2027.Q1.Feb": "Q1 February 2027",
+    "2027.Feb": "February 2027",
+}
+
+
+def _clean(text: str) -> str:
+    """Normalize casing and fix version names before sending to Opus."""
+    import re
+    for fv, human in _FV_MAP.items():
+        text = text.replace(fv, human)
+    # Normalize all NOAM Coil variants → NOAM COIL
+    text = re.sub(r'\bNOAM\s+[Cc]oil\b', 'NOAM COIL', text)
+    text = re.sub(r'\bNoam\s+[Cc]oil\b', 'NOAM COIL', text)
+    # Normalize coil/Coil → COIL when followed by known program nouns or location codes
+    _coil_contexts = r'(orgs|batch|batch manufacturing|UAT|Sample Website|operations|manufacturing|shipping|GAR|BG|KNK|GLA|subinventory|label|formula)'
+    text = re.sub(rf'\b[Cc]oil\s+{_coil_contexts}\b',
+                  lambda m: 'COIL ' + m.group(1), text, flags=re.IGNORECASE)
+    # Also catch Coil before slash-joined site codes: Coil GAR/BG/KNK
+    text = re.sub(r'\b[Cc]oil\b(?=\s+[A-Z]{2,})', 'COIL', text)
+    return text
 
 
 def _build_context(
@@ -122,6 +151,8 @@ def _build_context(
     intel = _load_intelligence(root)
     meetings = query_meeting_minutes(db, as_of)
     jira = query_jira_features(db, days, releases, mapping_cfg)
+    ipp_completions = query_ipp_completions(db, days, releases)
+    raid_themes = query_raid_themes(db)
     prior = load_prior_week(root)
     db.close()
 
@@ -176,6 +207,25 @@ def _build_context(
                 lines.append(f"    DONE: {cr['summary']}")
     lines.append("")
 
+    # ── IPP milestone completions this week (Progress fodder) ─────────────
+    if ipp_completions:
+        lines.append("IPP MILESTONES COMPLETED THIS WEEK (use as Progress bullet material):")
+        for c in ipp_completions[:15]:
+            team = f" [{c['team']}]" if c["team"] else ""
+            milestone = f" — {c['milestone']}" if c["milestone"] else ""
+            lines.append(f"  COMPLETE{team}: {c['activity']}{milestone} ({c['release']})")
+        lines.append("")
+
+    # ── RAID recurring themes (Watch Area context) ─────────────────────────
+    if raid_themes:
+        lines.append("RAID RECURRING THEMES (recurring risks and issues — surface where relevant to Watch Areas):")
+        for t in raid_themes[:6]:
+            lines.append(f"  Theme: {t['theme']} ({t['count']} open items)")
+            for item in t["items"][:3]:
+                pov = f" — {item['pov_text']}" if item["pov_text"] else ""
+                lines.append(f"    [{item['issue_type']}] {item['summary'][:100]}{pov}")
+        lines.append("")
+
     # ── Prior week for open-loop continuity ────────────────────────────────
     if prior:
         lines.append("PRIOR WEEK FOCUS AREAS (close any loops that resolved or persist):")
@@ -186,7 +236,7 @@ def _build_context(
                 lines.append(f"  Watch was: {wa.get('bold_lead', '')}: {wa.get('body', '')[:120]}")
         lines.append("")
 
-    return "\n".join(lines)
+    return _clean("\n".join(lines))
 
 
 # ── Helper functions ──────────────────────────────────────────────────────
@@ -327,6 +377,8 @@ def main() -> int:
         print(f"[exec_slides] Generation failed: {exc}", flush=True)
         return 1
 
+    # Normalise casing in output text (same rules as context builder)
+    slide = json.loads(_clean(json.dumps(slide)))
     slide = _apply_overrides([slide], _load_overrides(root))[0]
     _save_prior_week(root, [slide])
 
