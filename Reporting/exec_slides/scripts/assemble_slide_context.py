@@ -593,8 +593,186 @@ def load_prior_week(root: Path) -> Optional[dict]:
 # Top-level bundle assembler
 # ---------------------------------------------------------------------------
 
+def _load_intelligence(root: Path) -> dict:
+    """Load intelligence_latest.json — the platform's primary synthesised intelligence."""
+    p = root / "exec_report" / "outputs" / "payloads" / "intelligence_latest.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def _load_program_ops(root: Path) -> dict:
+    """Load program_ops_payload_latest.json — per-release delivery narration."""
+    p = root / "program_ops" / "outputs" / "program_ops_payload_latest.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def _format_brief(
+    intel: dict,
+    program_ops: dict,
+    releases: list[str],
+    jira_features_all: list[dict],
+    defects_all: list[dict],
+    qualification_all: list[dict],
+    scope_churn_all: list[dict],
+    prior_week: Optional[dict],
+    week_start: date,
+    week_end: date,
+) -> str:
+    """Produce a concise pre-formatted analyst brief from synthesised intelligence sources.
+
+    This is what gets sent to Opus Pass 1 instead of a raw 200KB JSON blob.
+    Leading with the platform's existing intelligence, supplemented by this week's delta.
+    """
+    lines: list[str] = []
+    lines.append(f"BIOS PROGRAM — ANALYST BRIEF")
+    lines.append(f"Week: {week_start.strftime('%b %d')} – {week_end.strftime('%b %d, %Y')}")
+    lines.append("")
+
+    # ── Existing synthesised intelligence ─────────────────────────────────
+    if intel:
+        headline = intel.get("headline", "")
+        if headline:
+            lines.append(f"PLATFORM HEADLINE: {headline}")
+            lines.append("")
+
+        eb = intel.get("executive_brief", "")
+        if eb:
+            lines.append("EXECUTIVE BRIEF (existing synthesis):")
+            lines.append(eb[:2000])
+            lines.append("")
+
+        ktk = intel.get("key_things_to_know") or []
+        if ktk:
+            lines.append("KEY FINDINGS (existing synthesis):")
+            for k in ktk[:8]:
+                sev = (k.get("severity") or "").upper()
+                conclusion = k.get("conclusion", "")
+                stakes = k.get("business_stakes", "")
+                cause = k.get("causal_explanation", "")
+                lines.append(f"  [{sev}] {conclusion}")
+                if stakes:
+                    lines.append(f"    Business stakes: {stakes[:250]}")
+                if cause:
+                    lines.append(f"    Cause: {cause[:200]}")
+            lines.append("")
+
+        fh = intel.get("feature_highlights") or []
+        if fh:
+            lines.append("FEATURE HIGHLIGHTS BY DOMAIN (existing synthesis):")
+            for f in fh[:6]:
+                domain = f.get("domain", "")
+                outcome = f.get("business_outcome", "")
+                release = f.get("release", "")
+                count = f.get("uat_count", f.get("count", ""))
+                lines.append(f"  [{release}] {domain} ({count} features in UAT/SIT):")
+                lines.append(f"    {outcome[:300]}")
+            lines.append("")
+
+        mbr = intel.get("momentum_by_release") or {}
+        if mbr:
+            lines.append("MOMENTUM BY RELEASE (existing synthesis):")
+            for rel in releases:
+                m = mbr.get(rel, {})
+                if m:
+                    verdict = m.get("trajectory_verdict", "")
+                    summary = m.get("one_line_summary", "")
+                    lines.append(f"  {rel} [{verdict}]: {summary}")
+            lines.append("")
+
+    # ── Program ops narration ──────────────────────────────────────────────
+    prog_narration = (program_ops.get("program") or {}).get("narration", "")
+    if prog_narration:
+        lines.append("PROGRAM OPS NARRATION (pre-meeting brief):")
+        lines.append(prog_narration[:1000])
+        lines.append("")
+
+    # ── This week's delta: JIRA features at risk ───────────────────────────
+    for rel in releases:
+        jf = next((f for f in jira_features_all if f["release"] == rel), None)
+        if not jf:
+            continue
+        at_risk = jf.get("at_risk_features") or []
+        completed = jf.get("completed_features") or []
+        if at_risk or completed:
+            lines.append(f"JIRA FEATURES THIS WEEK — {rel}:")
+            if at_risk:
+                lines.append("  At-risk (high priority, active this week):")
+                for f in at_risk[:8]:
+                    lines.append(f"    {f['key']} [{f['status']}] P={f['priority']}: {f['summary']}")
+            if completed:
+                lines.append("  Completed/moved-to-done this week:")
+                for f in completed[:5]:
+                    lines.append(f"    {f['key']} P={f['priority']}: {f['summary']}")
+            lines.append("")
+
+    # ── Defect delta ───────────────────────────────────────────────────────
+    for d in defects_all:
+        rel = d["release"]
+        lines.append(f"DEFECT STATUS — {rel}:")
+        lines.append(f"  Open P1/P2: {d['open_critical_count']} (total open bugs: {d['total_open_bugs']})")
+        lines.append(f"  Active/changed this week: {d['active_this_week']}, closed: {d['closed_this_week']}")
+        if d.get("sample_summaries"):
+            lines.append("  Sample open defect titles:")
+            for s in d["sample_summaries"][:6]:
+                lines.append(f"    - {s[:100]}")
+        lines.append("")
+
+    # ── Qualification delta ────────────────────────────────────────────────
+    for q in qualification_all:
+        rel = q["release"]
+        ipp_pct = q.get("ipp_completion_pct") or 0
+        jira_pct = q.get("jira_done_pct") or 0
+        delta = q.get("delta_pct") or 0
+        week_change = q.get("ipp_week_change")
+        sig = q.get("latest_signal", "")
+        sig_chg = q.get("signal_changed")
+        lines.append(f"QUALIFICATION — {rel}:")
+        lines.append(f"  IPP: {ipp_pct:.1f}% | JIRA verified: {jira_pct:.1f}% | Gap: {delta:.1f}pts | Signal: {sig}")
+        if week_change is not None:
+            lines.append(f"  IPP moved {week_change:+.1f}pp this week")
+        if sig_chg:
+            lines.append(f"  Signal changed: {sig_chg['from']} → {sig_chg['to']}")
+        lines.append("")
+
+    # ── Scope churn ────────────────────────────────────────────────────────
+    if scope_churn_all:
+        lines.append(f"SCOPE CHURN (multi-release items): {len(scope_churn_all)} items span tracked releases")
+        for s in scope_churn_all[:5]:
+            lines.append(f"  {s['issue_key']} [{s['issue_type']}] {s['status']}: fix_versions={s['fix_versions']}")
+        lines.append("")
+
+    # ── Prior week context ─────────────────────────────────────────────────
+    if prior_week:
+        lines.append("PRIOR WEEK SLIDE (for open-loop continuity):")
+        for slide in (prior_week.get("slides") or []):
+            title = slide.get("slide_title", "")
+            lines.append(f"  [{title}] watch areas last week:")
+            for w in (slide.get("watch_areas") or [])[:3]:
+                lines.append(f"    - {w.get('bold_lead','')}: {w.get('body','')[:120]}")
+            lines.append(f"  [{title}] focus areas last week:")
+            for f in (slide.get("focus_areas") or [])[:2]:
+                lines.append(f"    - {f.get('body','')[:120]}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
 def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
-    """Assemble the full 9-source analyst bundle for exec slide synthesis."""
+    """Assemble analyst brief from synthesised intelligence + this week's delta.
+
+    Returns a dict with a single 'brief' key containing a pre-formatted text
+    document that is sent directly to Pass 1 as the user message. This replaces
+    the previous raw-JSON bundle approach.
+    """
     db_path = str(root / "shared" / "db" / "reporting.db")
     db = open_db(db_path)
     db.row_factory = sqlite3.Row
@@ -605,60 +783,39 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
 
     mapping_cfg = load_release_mapping_config(str(root))
 
-    # Resolve fix versions for each release
     release_fix_versions = {}
     for rel in releases:
         fv = _resolve_fix_version(rel, mapping_cfg)
         if fv:
             release_fix_versions[rel] = fv
 
-    feature_activity_all = query_feature_activity(db, days, releases)
-    qualification_all = query_qualification(db, days, releases)
-    release_pressure_all = query_release_pressure(root, releases)
     defects_all = query_defects(db, days, releases, mapping_cfg)
-    fix_versions_tracked = [fv for fv in release_fix_versions.values() if fv]
-    raids_all = query_raids_crs(db, days, fix_versions_tracked)
     jira_features_all = query_jira_features(db, days, releases, mapping_cfg)
-    meetings_all = query_meeting_minutes(db, as_of)
+    qualification_all = query_qualification(db, days, releases)
     scope_churn_all = query_scope_churn(root, releases, mapping_cfg)
-    restructuring = query_release_restructuring(root, days)
     prior_week = load_prior_week(root)
 
-    release_contexts = {}
-    for rel in releases:
-        qual = next((q for q in qualification_all if q["release"] == rel), None)
-        pressure = next((p for p in release_pressure_all if p["release"] == rel), None)
-        defects = next((d for d in defects_all if d["release"] == rel), None)
-        jira_features = next((f for f in jira_features_all if f["release"] == rel), None)
-        release_contexts[rel] = {
-            "fix_version": release_fix_versions.get(rel),
-            "jira_features": jira_features,
-            "feature_activity": [a for a in feature_activity_all if a.get("release") == rel],
-            "qualification": qual,
-            "release_pressure": pressure,
-            "defects": defects,
-            "raids_crs": raids_all,
-            "meeting_minutes": meetings_all,
-            "scope_churn": [s for s in scope_churn_all if s.get("release") == rel],
-        }
+    intel = _load_intelligence(root)
+    program_ops = _load_program_ops(root)
 
     db.close()
+
+    brief = _format_brief(
+        intel=intel,
+        program_ops=program_ops,
+        releases=releases,
+        jira_features_all=jira_features_all,
+        defects_all=defects_all,
+        qualification_all=qualification_all,
+        scope_churn_all=scope_churn_all,
+        prior_week=prior_week,
+        week_start=week_start,
+        week_end=week_end,
+    )
+
     return {
         "as_of": as_of.isoformat(),
         "week_start": week_start.isoformat(),
         "week_end": week_end.isoformat(),
-        "biz_days": [d.isoformat() for d in days],
-        "headline_context": {
-            "jira_features": jira_features_all,
-            "feature_activity": feature_activity_all,
-            "qualification": qualification_all,
-            "release_pressure": release_pressure_all,
-            "defects": defects_all,
-            "raids_crs": raids_all,
-            "meeting_minutes": meetings_all,
-            "scope_churn": scope_churn_all,
-            "release_restructuring": restructuring,
-            "prior_week": prior_week,
-        },
-        "release_contexts": release_contexts,
+        "brief": brief,
     }

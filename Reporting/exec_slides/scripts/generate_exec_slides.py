@@ -271,11 +271,13 @@ def main() -> int:
         return 0
 
     # ── Pass 1: deck-level analyst brief ─────────────────────────────────
+    # Send the pre-formatted text brief, not a raw JSON blob
     print("[exec_slides] Running Pass 1 (deck-level analyst brief)...", flush=True)
+    print(f"[exec_slides] Brief input size: {len(bundle['brief']):,} chars", flush=True)
     try:
         pass1_result = ai_call(
             task="exec_slide_synthesis_brief",
-            messages=[{"role": "user", "content": json.dumps(bundle, indent=2, default=str)}],
+            messages=[{"role": "user", "content": bundle["brief"]}],
             system=_PASS1_SYSTEM,
         )
         brief = pass1_result.content
@@ -299,22 +301,7 @@ def main() -> int:
         print(f"[exec_slides] Failed generating Headlines slide: {exc}", flush=True)
         return 1
 
-    # Deep-dive slides — only for releases with active open defects or feature movement
-    active_releases = []
     for rel in NEAR_TERM_RELEASES:
-        rel_ctx = bundle.get("release_contexts", {}).get(rel, {})
-        defect_data = rel_ctx.get("defects") or {}
-        qual_data = rel_ctx.get("qualification") or {}
-        has_open_defects = (defect_data.get("total_open_bugs", 0) or 0) > 0
-        has_feature_activity = len(rel_ctx.get("feature_activity", [])) > 0
-        ipp_pct = qual_data.get("ipp_completion_pct") or 0
-        # Skip releases that are 100% IPP-complete with no defects or feature movement
-        if ipp_pct >= 100 and not has_open_defects and not has_feature_activity:
-            print(f"[exec_slides] Skipping {rel} — IPP complete, no open defects", flush=True)
-            continue
-        active_releases.append(rel)
-
-    for rel in active_releases:
         display_name = _RELEASE_SLIDE_NAMES.get(rel, rel)
         slide_title = f"BIOS | {display_name}"
         layer_hint = f"{rel} Layer"
