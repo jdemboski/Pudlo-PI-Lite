@@ -26,6 +26,7 @@ from slide_renderer_pptx import render_pptx
 from slide_renderer_html import render_html
 
 NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026"]
+_SINGLE_SLIDE_MODE = True  # Only generate Program Headlines; no per-release breakouts
 
 # ── Release display names (IPP release → slide title suffix) ──────────────
 _RELEASE_SLIDE_NAMES = {
@@ -356,7 +357,7 @@ def main() -> int:
         print(f"[exec_slides] Failed generating Headlines slide: {exc}", flush=True)
         return 1
 
-    for rel in NEAR_TERM_RELEASES:
+    for rel in ([] if _SINGLE_SLIDE_MODE else NEAR_TERM_RELEASES):
         display_name = _RELEASE_SLIDE_NAMES.get(rel, rel)
         slide_title = f"BIOS | {display_name}"
         layer_hint = f"{rel} Layer"

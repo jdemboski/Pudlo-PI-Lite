@@ -245,7 +245,8 @@ def query_defects(
         if not jira_fv:
             continue
         try:
-            # Primary: bugs tagged via affects_version (defect_analytics.py pattern)
+            # Primary: bugs tagged via affects_version — no active_flag filter so
+            # closed bugs (active_flag=0) are included for this-week velocity calc
             rows = db.execute(
                 """
                 SELECT ic.issue_key, ic.priority, ic.status, ic.summary,
@@ -254,7 +255,6 @@ def query_defects(
                 JOIN issue_affects_version iav ON ic.issue_key = iav.issue_key
                 WHERE ic.issue_type = 'Bug'
                   AND iav.affects_version_name = ?
-                  AND ic.active_flag = 1
                 """,
                 (jira_fv,),
             ).fetchall()
@@ -268,7 +268,6 @@ def query_defects(
                     JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
                     WHERE ic.issue_type = 'Bug'
                       AND ifv.fix_version_name = ?
-                      AND ic.active_flag = 1
                     """,
                     (jira_fv,),
                 ).fetchall()
@@ -470,19 +469,24 @@ def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
         ).fetchall()
     except sqlite3.OperationalError:
         return []
-    return [
-        {
+    results = []
+    for row in rows:
+        if (row["meeting_type"] or "") in _SKIP_MEETING_TYPES:
+            continue
+        brief = row["brief_text"] or ""
+        # Skip placeholder extraction failures
+        if brief.strip() in ("`ipp_detail_insufficient`", "ipp_detail_insufficient", ""):
+            brief = ""
+        results.append({
             "session_id": row["id"],
             "session_title": row["session_title"],
             "session_date": row["session_date"],
-            "brief_text": row["brief_text"] or "",
+            "brief_text": brief,
             "takeaways": row["takeaways"] or "",
             "decisions": row["decisions"] or "",
             "risks": row["risks"] or "",
-        }
-        for row in rows
-        if (row["meeting_type"] or "") not in _SKIP_MEETING_TYPES
-    ]
+        })
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -623,6 +627,7 @@ def _format_brief(
     defects_all: list[dict],
     qualification_all: list[dict],
     scope_churn_all: list[dict],
+    meeting_minutes_all: list[dict],
     prior_week: Optional[dict],
     week_start: date,
     week_end: date,
@@ -781,6 +786,25 @@ def _format_brief(
             lines.append(f"  {s['issue_key']} [{s['issue_type']}] {s['status']}: fix_versions={s['fix_versions']}")
         lines.append("")
 
+    # ── Meeting intelligence ───────────────────────────────────────────────
+    substantive = [m for m in (meeting_minutes_all or []) if m.get("brief_text")]
+    if substantive:
+        lines.append("MEETING INTELLIGENCE (recent sessions with substance):")
+        for m in substantive[:8]:
+            title = m["session_title"] or ""
+            lines.append(f"  [{m['session_date']}] {title}")
+            if m["brief_text"]:
+                lines.append(f"    Brief: {m['brief_text'][:300]}")
+            # Surface decisions and governance-relevant risks
+            decisions = m.get("decisions", "")
+            if decisions and decisions.strip() not in ("[]", "", "null"):
+                lines.append(f"    Decisions: {decisions[:200]}")
+            risks = m.get("risks", "")
+            if risks and risks.strip() not in ("[]", "", "null") and len(risks) > 10:
+                # Pull out key governance/risk items — truncate if too long
+                lines.append(f"    Key context: {risks[:400]}")
+        lines.append("")
+
     # ── Prior week context ─────────────────────────────────────────────────
     if prior_week:
         lines.append("PRIOR WEEK SLIDE (for open-loop continuity):")
@@ -824,6 +848,7 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
     jira_features_all = query_jira_features(db, days, releases, mapping_cfg)
     qualification_all = query_qualification(db, days, releases)
     scope_churn_all = query_scope_churn(root, releases, mapping_cfg)
+    meetings_all = query_meeting_minutes(db, as_of)
     prior_week = load_prior_week(root)
 
     intel = _load_intelligence(root)
@@ -839,6 +864,7 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
         defects_all=defects_all,
         qualification_all=qualification_all,
         scope_churn_all=scope_churn_all,
+        meeting_minutes_all=meetings_all,
         prior_week=prior_week,
         week_start=week_start,
         week_end=week_end,
