@@ -50,7 +50,7 @@ class TestResolveWatermark:
         new = inputs_dir / "9-1 New Meeting.html"
         old.write_text("<html/>", encoding="utf-8")
         new.write_text("<html/>", encoding="utf-8")
-        import os, time
+        import os
         os.utime(old, (1_000_000, 1_000_000))
         os.utime(new, (2_000_000, 2_000_000))
         wf = tmp_path / "fetch_watermark.json"
@@ -86,10 +86,9 @@ class TestDeriveFilename:
         assert result.startswith("8-5 ")
 
     def test_strips_illegal_chars(self):
-        result = _derive_filename('Test: A/B "Review"', "2026-09-10T00:00:00.000Z")
-        assert "/" not in result
-        assert ":" not in result
-        assert '"' not in result
+        result = _derive_filename('Test: A/B "Review" *?<>|\\', "2026-09-10T00:00:00.000Z")
+        for ch in ['/', ':', '"', '*', '?', '<', '>', '|', '\\']:
+            assert ch not in result
 
     def test_collapses_whitespace(self):
         result = _derive_filename("Too   Many   Spaces", "2026-09-10T00:00:00.000Z")
