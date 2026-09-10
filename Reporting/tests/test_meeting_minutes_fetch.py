@@ -136,6 +136,7 @@ def _make_onenote_mock():
     mock.GetHierarchy.side_effect = lambda node_id, scope, _: (
         _NB_XML if node_id == "" else _PAGE_XML
     )
+    mock.GetPageContent.return_value = _MINIMAL_PAGE_XML
     return mock
 
 
@@ -195,19 +196,34 @@ class TestGetNewPages:
 from meeting_minutes_fetch import _export_page, main  # noqa: E402
 
 
+_MINIMAL_PAGE_XML = """<?xml version="1.0"?>
+<one:Page xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote"
+          name="Test Meeting" ID="PAGE-001">
+  <one:QuickStyleDef index="0" name="PageTitle" fontSize="20.0"/>
+  <one:Outline>
+    <one:OEChildren>
+      <one:OE quickStyleIndex="0"><one:T>Test Meeting</one:T></one:OE>
+      <one:OE><one:T>Some content</one:T></one:OE>
+    </one:OEChildren>
+  </one:Outline>
+</one:Page>"""
+
+
 class TestExportPage:
     def test_returns_true_on_success(self):
         with tempfile.TemporaryDirectory() as td:
             onenote = MagicMock()
+            onenote.GetPageContent.return_value = _MINIMAL_PAGE_XML
             output_path = Path(td) / "9-10 Meeting.html"
             result = _export_page(onenote, "PAGE-001", output_path)
             assert result is True
-            onenote.Publish.assert_called_once_with("PAGE-001", str(output_path.resolve()), 7, "")
+            assert output_path.exists()
+            onenote.GetPageContent.assert_called_once()
 
     def test_returns_false_on_com_error(self):
         with tempfile.TemporaryDirectory() as td:
             onenote = MagicMock()
-            onenote.Publish.side_effect = Exception("COM error")
+            onenote.GetPageContent.side_effect = Exception("COM error")
             result = _export_page(onenote, "PAGE-001", Path(td) / "out.html")
             assert result is False
 
@@ -267,11 +283,11 @@ class TestMain:
             out = capsys.readouterr().out
             assert rc == 0
             assert "Skipping" in out
-            # Publish was never called for the already-existing file
-            for call in onenote.Publish.call_args_list:
-                assert "9-10 BIOS Program Ops Update" not in str(call)
-            # 2 non-skipped pages (PAGE-002 and PAGE-003) should be published
-            assert onenote.Publish.call_count == 2
+            # GetPageContent was never called for the already-existing file
+            for call in onenote.GetPageContent.call_args_list:
+                assert "PAGE-001" not in str(call)
+            # 2 non-skipped pages (PAGE-002 and PAGE-003) fetched via GetPageContent
+            assert onenote.GetPageContent.call_count == 2
 
     def test_watermark_advances_even_when_all_pages_skipped(self, monkeypatch, capsys):
         with tempfile.TemporaryDirectory() as td:

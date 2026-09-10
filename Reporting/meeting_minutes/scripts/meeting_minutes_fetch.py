@@ -70,7 +70,7 @@ def _derive_filename(page_title: str, page_dt_str: str) -> str:
 _NS = "http://schemas.microsoft.com/office/onenote/2013/onenote"
 _HS_SECTIONS = 3   # HierarchyScope.hsSections — notebooks + sections, no pages
 _HS_PAGES = 4      # HierarchyScope.hsPages — pages within a node
-_PF_HTML = 7       # PublishFormat.pfHTML
+_PI_PAGE_SETTINGS = 3  # PageInfo.piPageSettings — includes QuickStyleDef needed for headings
 
 
 class _OneNotePS:
@@ -106,14 +106,14 @@ class _OneNotePS:
         )
         return self._run_ps(cmd)
 
-    def Publish(self, page_id: str, output_path: str, fmt: int, _extra: str) -> None:
-        safe_path = Path(output_path).resolve().as_posix()
+    def GetPageContent(self, page_id: str, _out: str, page_info: int) -> str:
         cmd = (
             f'$on = New-Object -ComObject OneNote.Application; '
-            f'$on.Publish("{page_id}", "{safe_path}", {fmt}, ""); '
-            f'Write-Output OK'
+            f'$xml = ""; '
+            f'$on.GetPageContent("{page_id}", [ref]$xml, {page_info}); '
+            f'Write-Output $xml'
         )
-        self._run_ps(cmd, timeout=60)
+        return self._run_ps(cmd, timeout=30)
 
 
 def _connect_onenote() -> _OneNotePS:
@@ -188,10 +188,106 @@ def _get_new_pages(onenote, section_id: str, watermark_dt: datetime) -> list[dic
     return pages
 
 
-def _export_page(onenote, page_id: str, output_path: Path) -> bool:
-    """Export page as HTML via COM Publish. Returns True on success, False on failure."""
+def _onenote_xml_to_html(page_xml: str, page_name: str) -> str:
+    """Convert OneNote page XML to HTML compatible with _OneNoteParser.
+
+    OneNote's Publish COM method fails on SharePoint-hosted notebooks.
+    GetPageContent returns XML instead; this converts it to HTML that the
+    existing ingest parser can handle.
+    """
+    import html as _html
+
     try:
-        onenote.Publish(page_id, str(output_path.resolve()), _PF_HTML, "")
+        root = ET.fromstring(page_xml)
+    except ET.ParseError:
+        return f"<html><head><title>{_html.escape(page_name)}</title></head><body></body></html>"
+
+    # QuickStyleDef index → {name, fontSize, bold}
+    styles: dict[str, dict] = {}
+    for qs in root.findall(f"{{{_NS}}}QuickStyleDef"):
+        idx = qs.get("index", "")
+        styles[idx] = {
+            "name": (qs.get("name") or "").lower(),
+            "fontSize": float(qs.get("fontSize") or "11.0"),
+            "bold": (qs.get("bold") or "false").lower() == "true",
+        }
+
+    parts = [
+        "<!DOCTYPE html>",
+        "<html>",
+        f"<head><title>{_html.escape(page_name)}</title></head>",
+        "<body>",
+    ]
+
+    def oe_style(oe: ET.Element) -> dict:
+        s = dict(styles.get(oe.get("quickStyleIndex", ""), {"name": "", "fontSize": 11.0, "bold": False}))
+        if (oe.get("bold") or "").lower() == "true":
+            s["bold"] = True
+        return s
+
+    def extract_text(el: ET.Element) -> str:
+        return " ".join(
+            (t.text or "").strip()
+            for t in el.findall(f".//{{{_NS}}}T")
+            if (t.text or "").strip()
+        )
+
+    def emit_table(tbl: ET.Element) -> str:
+        rows = ["<table>"]
+        for row in tbl.findall(f".//{{{_NS}}}Row"):
+            rows.append("<tr>")
+            for cell in row.findall(f"{{{_NS}}}Cell"):
+                rows.append(f"<td>{extract_text(cell)}</td>")
+            rows.append("</tr>")
+        rows.append("</table>")
+        return "\n".join(rows)
+
+    def emit_oe(oe: ET.Element) -> str:
+        tbl = oe.find(f"{{{_NS}}}Table")
+        if tbl is not None:
+            return emit_table(tbl)
+        s = oe_style(oe)
+        name, size, bold = s["name"], s["fontSize"], s["bold"]
+        children = oe.find(f"{{{_NS}}}OEChildren")
+        if children is not None:
+            sub = [emit_oe(c) for c in children.findall(f"{{{_NS}}}OE")]
+            text = extract_text(oe)
+            result = []
+            if text:
+                result.append(f"<li>{text}</li>")
+            result.extend(sub)
+            return "\n".join(result)
+        text = extract_text(oe)
+        if not text:
+            return ""
+        if "pagetitle" in name or size >= 18.0:
+            return f'<p style="font-size:{size}pt">{text}</p>'
+        if "h1" in name or size >= 16.0:
+            return f"<h1>{text}</h1>"
+        if "h2" in name or size >= 13.0:
+            return f"<h2>{text}</h2>"
+        if "h3" in name:
+            return f"<h3>{text}</h3>"
+        if bold or "heading" in name:
+            return f'<p><span style="font-weight:bold">{text}</span></p>'
+        return f"<p>{text}</p>"
+
+    for outline in root.findall(f".//{{{_NS}}}Outline"):
+        for oe in outline.findall(f"{{{_NS}}}OEChildren/{{{_NS}}}OE"):
+            line = emit_oe(oe)
+            if line:
+                parts.append(line)
+
+    parts += ["</body>", "</html>"]
+    return "\n".join(parts)
+
+
+def _export_page(onenote, page_id: str, output_path: Path) -> bool:
+    """Fetch page XML via GetPageContent, convert to HTML, write to disk."""
+    try:
+        page_xml = onenote.GetPageContent(page_id, "", _PI_PAGE_SETTINGS)
+        html = _onenote_xml_to_html(page_xml, output_path.stem)
+        output_path.write_text(html, encoding="utf-8")
         return True
     except Exception as exc:
         print(
