@@ -453,14 +453,23 @@ def query_jira_features(
 # Source 6: Meeting minutes (meeting_session table, last 30 days, non-PMO)
 # ---------------------------------------------------------------------------
 
+_IPP_INSUFFICIENT = ("`ipp_detail_insufficient`", "ipp_detail_insufficient")
+
+
 def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
-    """Return non-PMO meeting sessions from the last 30 calendar days."""
+    """Return meeting sessions from the last 30 calendar days.
+
+    Uses brief_text when available. Falls back to raw_text (first 800 chars)
+    when the extraction AI returned ipp_detail_insufficient — that flag means
+    the extractor couldn't find IPP milestone data, not that the meeting had
+    no useful content. Raw text often contains rich stakeholder language.
+    """
     cutoff = (as_of - timedelta(days=30)).isoformat()
     try:
         rows = db.execute(
             """
             SELECT id, session_title, session_date, brief_text,
-                   meeting_type, takeaways, decisions, risks
+                   meeting_type, takeaways, decisions, risks, raw_text
             FROM meeting_session
             WHERE session_date >= ?
             ORDER BY session_date DESC
@@ -473,10 +482,13 @@ def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
     for row in rows:
         if (row["meeting_type"] or "") in _SKIP_MEETING_TYPES:
             continue
-        brief = row["brief_text"] or ""
-        # Skip placeholder extraction failures
-        if brief.strip() in ("`ipp_detail_insufficient`", "ipp_detail_insufficient", ""):
-            brief = ""
+        brief = (row["brief_text"] or "").strip()
+        # If extraction returned the IPP-only placeholder, use raw_text instead —
+        # the meeting likely has stakeholder/decision content the extractor missed
+        if brief in _IPP_INSUFFICIENT or not brief:
+            raw = (row["raw_text"] or "").strip()
+            # Skip trivially short transcripts (title-only captures)
+            brief = raw[:800] if len(raw) > 80 else ""
         results.append({
             "session_id": row["id"],
             "session_title": row["session_title"],
@@ -486,7 +498,8 @@ def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
             "decisions": row["decisions"] or "",
             "risks": row["risks"] or "",
         })
-    return results
+    # Only return sessions with substantive content
+    return [r for r in results if r["brief_text"]]
 
 
 # ---------------------------------------------------------------------------
