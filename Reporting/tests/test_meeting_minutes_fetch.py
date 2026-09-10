@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,45 +36,52 @@ class TestParseOnenoteDt:
 
 
 class TestResolveWatermark:
-    def test_reads_watermark_file_when_present(self, tmp_path):
-        wf = tmp_path / "fetch_watermark.json"
-        wf.write_text(json.dumps({"watermark_date": "2026-09-01T00:00:00Z"}), encoding="utf-8")
-        inputs_dir = tmp_path / "inputs"
-        inputs_dir.mkdir()
-        result = _resolve_watermark(inputs_dir, wf)
-        assert result == datetime(2026, 9, 1, tzinfo=timezone.utc)
+    def test_reads_watermark_file_when_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            wf = tmp / "fetch_watermark.json"
+            wf.write_text(json.dumps({"watermark_date": "2026-09-01T00:00:00Z"}), encoding="utf-8")
+            inputs_dir = tmp / "inputs"
+            inputs_dir.mkdir()
+            result = _resolve_watermark(inputs_dir, wf)
+            assert result == datetime(2026, 9, 1, tzinfo=timezone.utc)
 
-    def test_uses_newest_mtime_on_first_run(self, tmp_path):
-        inputs_dir = tmp_path / "inputs"
-        inputs_dir.mkdir()
-        old = inputs_dir / "8-1 Old Meeting.html"
-        new = inputs_dir / "9-1 New Meeting.html"
-        old.write_text("<html/>", encoding="utf-8")
-        new.write_text("<html/>", encoding="utf-8")
+    def test_uses_newest_mtime_on_first_run(self):
         import os
-        os.utime(old, (1_000_000, 1_000_000))
-        os.utime(new, (2_000_000, 2_000_000))
-        wf = tmp_path / "fetch_watermark.json"
-        result = _resolve_watermark(inputs_dir, wf)
-        assert result == datetime.fromtimestamp(2_000_000, tz=timezone.utc)
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            inputs_dir = tmp / "inputs"
+            inputs_dir.mkdir()
+            old = inputs_dir / "8-1 Old Meeting.html"
+            new = inputs_dir / "9-1 New Meeting.html"
+            old.write_text("<html/>", encoding="utf-8")
+            new.write_text("<html/>", encoding="utf-8")
+            os.utime(old, (1_000_000, 1_000_000))
+            os.utime(new, (2_000_000, 2_000_000))
+            wf = tmp / "fetch_watermark.json"
+            result = _resolve_watermark(inputs_dir, wf)
+            assert result == datetime.fromtimestamp(2_000_000, tz=timezone.utc)
 
-    def test_returns_epoch_when_no_files_and_no_watermark(self, tmp_path):
-        inputs_dir = tmp_path / "inputs"
-        inputs_dir.mkdir()
-        wf = tmp_path / "fetch_watermark.json"
-        result = _resolve_watermark(inputs_dir, wf)
-        assert result == datetime(1970, 1, 1, tzinfo=timezone.utc)
+    def test_returns_epoch_when_no_files_and_no_watermark(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            inputs_dir = tmp / "inputs"
+            inputs_dir.mkdir()
+            wf = tmp / "fetch_watermark.json"
+            result = _resolve_watermark(inputs_dir, wf)
+            assert result == datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 class TestSaveWatermark:
-    def test_writes_json_with_expected_keys(self, tmp_path):
-        wf = tmp_path / "fetch_watermark.json"
-        dt = datetime(2026, 9, 10, 14, 30, 0, tzinfo=timezone.utc)
-        _save_watermark(wf, dt, fetched_count=3)
-        data = json.loads(wf.read_text(encoding="utf-8"))
-        assert data["watermark_date"] == "2026-09-10T14:30:00Z"
-        assert data["pages_fetched_last_run"] == 3
-        assert "last_fetch_at" in data
+    def test_writes_json_with_expected_keys(self):
+        with tempfile.TemporaryDirectory() as td:
+            wf = Path(td) / "fetch_watermark.json"
+            dt = datetime(2026, 9, 10, 14, 30, 0, tzinfo=timezone.utc)
+            _save_watermark(wf, dt, fetched_count=3)
+            data = json.loads(wf.read_text(encoding="utf-8"))
+            assert data["watermark_date"] == "2026-09-10T14:30:00Z"
+            assert data["pages_fetched_last_run"] == 3
+            assert "last_fetch_at" in data
 
 
 class TestDeriveFilename:
