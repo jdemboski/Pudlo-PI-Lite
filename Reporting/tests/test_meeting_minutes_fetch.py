@@ -103,7 +103,7 @@ class TestDeriveFilename:
         assert "  " not in result
 
 
-from unittest.mock import MagicMock, patch  # noqa: E402
+from unittest.mock import MagicMock  # noqa: E402
 
 from meeting_minutes_fetch import (  # noqa: E402
     _find_section,
@@ -213,12 +213,14 @@ class TestExportPage:
 
 
 class TestMain:
-    def _patch_connect(self, monkeypatch):
+    def _patch_connect(self, monkeypatch, root: Path):
         onenote = _make_onenote_mock()
         monkeypatch.setattr("meeting_minutes_fetch._connect_onenote", lambda: onenote)
-        return onenote
-
-    def _make_config(self, root: Path):
+        # Ensure config and dirs exist
+        cfg_dir = root / "meeting_minutes" / "config"
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        (root / "meeting_minutes" / "inputs").mkdir(parents=True, exist_ok=True)
+        (root / "meeting_minutes" / "outputs").mkdir(parents=True, exist_ok=True)
         config = {
             "inputs": {"folder": "inputs", "file_pattern": "*.htm*"},
             "com_api": {
@@ -227,20 +229,15 @@ class TestMain:
                 "section_names": ["Client Meetings"],
             },
         }
-        cfg_dir = root / "meeting_minutes" / "config"
-        cfg_dir.mkdir(parents=True)
         (cfg_dir / "meeting_minutes_config.json").write_text(
             json.dumps(config), encoding="utf-8"
         )
-        (root / "meeting_minutes" / "inputs").mkdir(parents=True)
-        (root / "meeting_minutes" / "outputs").mkdir(parents=True)
-        (root / "shared" / "scripts").mkdir(parents=True)
-        return root
+        return onenote
 
     def test_dry_run_lists_pages_without_writing(self, monkeypatch, capsys):
         with tempfile.TemporaryDirectory() as td:
-            root = self._make_config(Path(td))
-            self._patch_connect(monkeypatch)
+            root = Path(td)
+            self._patch_connect(monkeypatch, root)
             # Set watermark before all pages so everything is "new"
             wf = root / "meeting_minutes" / "outputs" / "fetch_watermark.json"
             wf.write_text(
@@ -256,8 +253,8 @@ class TestMain:
 
     def test_skips_existing_files(self, monkeypatch, capsys):
         with tempfile.TemporaryDirectory() as td:
-            root = self._make_config(Path(td))
-            onenote = self._patch_connect(monkeypatch)
+            root = Path(td)
+            onenote = self._patch_connect(monkeypatch, root)
             wf = root / "meeting_minutes" / "outputs" / "fetch_watermark.json"
             wf.write_text(
                 json.dumps({"watermark_date": "2026-01-01T00:00:00Z"}), encoding="utf-8"
@@ -273,3 +270,28 @@ class TestMain:
             # Publish was never called for the already-existing file
             for call in onenote.Publish.call_args_list:
                 assert "9-10 BIOS Program Ops Update" not in str(call)
+            # 2 non-skipped pages (PAGE-002 and PAGE-003) should be published
+            assert onenote.Publish.call_count == 2
+
+    def test_watermark_advances_even_when_all_pages_skipped(self, monkeypatch, capsys):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            onenote = self._patch_connect(monkeypatch, root)
+            inputs_dir = root / "meeting_minutes" / "inputs"
+            # Pre-create all three pages so every fetch is skipped
+            for fname in [
+                "9-10 BIOS Program Ops Update.html",
+                "9-8 BIOS Leadership Meeting.html",
+                "8-20 Old Meeting.html",
+            ]:
+                (inputs_dir / fname).write_text("<html/>", encoding="utf-8")
+            wf = root / "meeting_minutes" / "outputs" / "fetch_watermark.json"
+            wf.write_text(
+                json.dumps({"watermark_date": "2026-01-01T00:00:00Z"}), encoding="utf-8"
+            )
+            monkeypatch.setattr(sys, "argv", ["fetch", "--root", str(root)])
+            rc = main()
+            assert rc == 0
+            # Watermark must have advanced to the newest page's dateTime
+            data = json.loads(wf.read_text(encoding="utf-8"))
+            assert data["watermark_date"] == "2026-09-10T14:30:00Z"

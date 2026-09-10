@@ -215,6 +215,8 @@ def main() -> int:
         output_path = inputs_dir / filename
         if output_path.exists():
             print(f"[{SCRIPT_NAME}] Skipping (exists): {filename}", flush=True)
+            if p["dt"] > newest_dt:
+                newest_dt = p["dt"]
             continue
         ok = _export_page(onenote, p["id"], output_path)
         if ok:
@@ -224,7 +226,7 @@ def main() -> int:
                 newest_dt = p["dt"]
 
     print(f"[{SCRIPT_NAME}] Fetched {fetched} new page(s).", flush=True)
-    if fetched > 0:
+    if newest_dt > watermark_dt:
         _save_watermark(watermark_path, newest_dt, fetched)
     return 0
 
