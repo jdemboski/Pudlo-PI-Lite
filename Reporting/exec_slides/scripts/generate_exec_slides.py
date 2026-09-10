@@ -19,7 +19,7 @@ if _SHARED_SCRIPTS not in sys.path:
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from shared_lib import open_db, get_db_path
+from shared_lib import open_db
 from ai_client import call as ai_call, AIUnavailableError
 from assemble_slide_context import assemble_bundle
 from slide_renderer_pptx import render_pptx
@@ -244,7 +244,7 @@ def main() -> int:
         return 0
 
     # ── Pipeline readiness guard ──────────────────────────────────────────
-    db_path = get_db_path(str(root))
+    db_path = str(root / "shared" / "db" / "reporting.db")
     db = open_db(db_path)
     db.row_factory = sqlite3.Row
     if not _pipeline_is_ready(db, as_of) and not args.force:
@@ -330,10 +330,10 @@ def main() -> int:
     pptx_path = out_dir / f"bios_exec_update_{date_tag}.pptx"
     html_path = out_dir / f"bios_exec_update_{date_tag}.html"
 
-    print(f"[exec_slides] Rendering PPTX → {pptx_path.name}", flush=True)
+    print(f"[exec_slides] Rendering PPTX -> {pptx_path.name}", flush=True)
     render_pptx(slides_json, week_start, week_end, pptx_path)
 
-    print(f"[exec_slides] Rendering HTML → {html_path.name}", flush=True)
+    print(f"[exec_slides] Rendering HTML -> {html_path.name}", flush=True)
     render_html(slides_json, week_start, week_end, html_path)
 
     print(f"[exec_slides] Done. {len(slides_json)} slides written.", flush=True)

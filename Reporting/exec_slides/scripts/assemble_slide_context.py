@@ -16,7 +16,7 @@ if _SHARED_SCRIPTS not in sys.path:
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from shared_lib import open_db, get_db_path
+from shared_lib import open_db
 from _biz_days import biz_days
 from release_normalizer import normalize_ipp_release, load_release_mapping_config
 
@@ -452,7 +452,7 @@ def load_prior_week(root: Path) -> Optional[dict]:
 
 def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
     """Assemble the full 9-source analyst bundle for exec slide synthesis."""
-    db_path = get_db_path(str(root))
+    db_path = str(root / "shared" / "db" / "reporting.db")
     db = open_db(db_path)
     db.row_factory = sqlite3.Row
 
