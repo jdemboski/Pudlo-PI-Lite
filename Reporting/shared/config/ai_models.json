@@ -128,9 +128,24 @@
       "model": "claude-sonnet-4-6",
       "max_tokens": 900,
       "description": "Platform UI chat grounded in local reporting data domains"
+    },
+    "ccb_slide_generation": {
+      "model": "claude-opus-4-8",
+      "max_tokens": 2400,
+      "description": "CCB slide-input content — bullet-structured, executive-grade, Board Ask format"
+    },
+    "exec_slide_synthesis_brief": {
+      "model": "claude-opus-4-8",
+      "max_tokens": 2500,
+      "description": "Pass 1: deck-level analyst brief from 9-source bundle — internal reasoning only, never shown to stakeholders"
+    },
+    "exec_slide_synthesis_json": {
+      "model": "claude-opus-4-8",
+      "max_tokens": 1200,
+      "description": "Pass 2: per-slide executive JSON from analyst brief — Progress / Watch / Focus structure for VP-level stakeholders"
     }
   },
-  "opus_allowlist": ["ccb_selected_brief", "escalation_scoring"],
+  "opus_allowlist": ["ccb_selected_brief", "escalation_scoring", "ccb_slide_generation", "exec_slide_synthesis_brief", "exec_slide_synthesis_json"],
   "raid_verdict_routing": {
     "_comment": "Maps RAID verdict labels to task names.",
     "ESCALATE_TO_CCB": "escalation_scoring",
