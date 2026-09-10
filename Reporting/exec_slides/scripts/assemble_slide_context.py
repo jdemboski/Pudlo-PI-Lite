@@ -216,7 +216,7 @@ def query_release_pressure(root: Path, releases: list[str]) -> list[dict]:
                 "done_count": row.get("done_count", ""),
                 "total_count": row.get("total_count", ""),
                 "non_canonical_count": row.get("non_canonical_count", ""),
-                "cross_release_items": cross_release_items,
+                "cross_release_items": list(cross_release_items),
             })
     return results
 
