@@ -12,7 +12,7 @@ def test_five_days_ending_friday():
         date(2026, 9, 10),
         date(2026, 9, 9),
         date(2026, 9, 8),
-        date(2026, 9, 5),  # skips weekend
+        date(2026, 9, 7),  # Monday — no weekend to skip in this particular window
     ]
 
 def test_skips_weekend():
