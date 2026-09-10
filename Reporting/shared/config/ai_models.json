@@ -141,7 +141,7 @@
     },
     "exec_slide_synthesis_json": {
       "model": "claude-opus-4-8",
-      "max_tokens": 1200,
+      "max_tokens": 2000,
       "description": "Pass 2: per-slide executive JSON from analyst brief — Progress / Watch / Focus structure for VP-level stakeholders"
     }
   },

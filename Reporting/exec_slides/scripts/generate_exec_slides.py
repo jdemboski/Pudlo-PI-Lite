@@ -203,20 +203,21 @@ def _call_pass2(brief: str, slide_title: str, layer_hint: str,
             system=_PASS2_SYSTEM,
         )
         raw = result.content.strip()
-        # Strip accidental markdown fences
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
+        # Extract the outermost JSON object — handles preamble, fences, trailing text
+        start = raw.find("{")
+        end = raw.rfind("}") + 1
+        if start != -1 and end > start:
+            raw = raw[start:end]
         try:
             data = json.loads(raw)
-            data.setdefault("slide_title", slide_title)
+            data["slide_title"] = slide_title  # always enforce the title
             return data
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
             if attempt == 0:
-                print(f"[exec_slides] JSON parse failed on Pass 2 for {slide_title}, retrying...", flush=True)
+                print(f"[exec_slides] JSON parse failed on Pass 2 for {slide_title} ({exc}), retrying...", flush=True)
+                print(f"[exec_slides] Raw response preview: {result.content[:300]}", flush=True)
                 continue
-            raise RuntimeError(f"Pass 2 returned invalid JSON for {slide_title} after retry")
+            raise RuntimeError(f"Pass 2 returned invalid JSON for {slide_title} after retry: {exc}")
 
 
 # ── Main ──────────────────────────────────────────────────────────────────
@@ -300,8 +301,22 @@ def main() -> int:
         print(f"[exec_slides] Failed generating Headlines slide: {exc}", flush=True)
         return 1
 
-    # Deep-dive slides per active release (nearest go-live first)
+    # Deep-dive slides — only for releases with active open defects or feature movement
+    active_releases = []
     for rel in NEAR_TERM_RELEASES:
+        rel_ctx = bundle.get("release_contexts", {}).get(rel, {})
+        defect_data = rel_ctx.get("defects") or {}
+        qual_data = rel_ctx.get("qualification") or {}
+        has_open_defects = (defect_data.get("total_open_bugs", 0) or 0) > 0
+        has_feature_activity = len(rel_ctx.get("feature_activity", [])) > 0
+        ipp_pct = qual_data.get("ipp_completion_pct") or 0
+        # Skip releases that are 100% IPP-complete with no defects or feature movement
+        if ipp_pct >= 100 and not has_open_defects and not has_feature_activity:
+            print(f"[exec_slides] Skipping {rel} — IPP complete, no open defects", flush=True)
+            continue
+        active_releases.append(rel)
+
+    for rel in active_releases:
         display_name = _RELEASE_SLIDE_NAMES.get(rel, rel)
         slide_title = f"BIOS | {display_name}"
         layer_hint = f"{rel} Layer"

@@ -21,9 +21,6 @@ from _biz_days import biz_days
 from release_normalizer import normalize_ipp_release, load_release_mapping_config
 
 _SKIP_MEETING_TYPES = {"PMO Operations", "Administrative"}
-_OPEN_STATUSES = {"open", "in progress", "in-progress", "active", "not started"}
-_CRITICAL_PRIORITIES = {"p1", "p2", "critical", "blocker", "highest"}
-_RAID_FRESH_DAYS = 10  # RAIDs unchanged longer than this are background, not signal
 
 
 # ---------------------------------------------------------------------------
@@ -229,107 +226,141 @@ def query_release_pressure(root: Path, releases: list[str]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# Source 4: Defect analytics (DB query with WoW velocity)
+# Source 4: Defect analytics (issue_current + issue_affects_version)
 # ---------------------------------------------------------------------------
 
+_DONE_STATUSES = {"Done", "Abandoned", "Done / Change Implemented", "Resolved"}
+_HIGH_PRIORITIES = {"P1 Critical", "P2 High"}
+
+
 def query_defects(
-    db: sqlite3.Connection, days: list[date], releases: list[str]
+    db: sqlite3.Connection, days: list[date], releases: list[str], mapping_cfg: dict
 ) -> list[dict]:
-    """Return per-release defect counts with week-over-week velocity."""
+    """Return per-release Bug counts with week-over-week velocity from issue_current."""
+    window_start_str = min(days).isoformat()
     results = []
-    for release in releases:
+    for ipp_release in releases:
+        norm = normalize_ipp_release(ipp_release, mapping_cfg)
+        jira_fv = norm.get("jira_fix_version")
+        if not jira_fv:
+            continue
         try:
-            all_rows = db.execute(
+            # Primary: bugs tagged via affects_version (defect_analytics.py pattern)
+            rows = db.execute(
                 """
-                SELECT priority, status, category, created_date, resolved_date, release
-                FROM defect
-                WHERE release = ?
+                SELECT ic.issue_key, ic.priority, ic.status, ic.summary,
+                       ic.updated_at, ic.resolved_at
+                FROM issue_current ic
+                JOIN issue_affects_version iav ON ic.issue_key = iav.issue_key
+                WHERE ic.issue_type = 'Bug'
+                  AND iav.affects_version_name = ?
+                  AND ic.active_flag = 1
                 """,
-                (release,),
+                (jira_fv,),
             ).fetchall()
-        except sqlite3.OperationalError:
-            # defect table may not exist; skip gracefully
+            if not rows:
+                # Fallback: bugs tagged via fix_version
+                rows = db.execute(
+                    """
+                    SELECT ic.issue_key, ic.priority, ic.status, ic.summary,
+                           ic.updated_at, ic.resolved_at
+                    FROM issue_current ic
+                    JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+                    WHERE ic.issue_type = 'Bug'
+                      AND ifv.fix_version_name = ?
+                      AND ic.active_flag = 1
+                    """,
+                    (jira_fv,),
+                ).fetchall()
+        except sqlite3.OperationalError as e:
+            print(f"[exec_slides] defect query failed for {ipp_release}: {e}", flush=True)
             continue
 
-        window_start = min(days)
-        current_open = [
-            r for r in all_rows
-            if (r["priority"] or "").lower() in _CRITICAL_PRIORITIES
-            and (r["status"] or "").lower() in _OPEN_STATUSES
-        ]
-        new_this_week = [
-            r for r in all_rows
-            if (r["priority"] or "").lower() in _CRITICAL_PRIORITIES
-            and _biz_day_filter(r["created_date"] or "", days)
+        open_bugs = [r for r in rows if r["status"] not in _DONE_STATUSES]
+        critical_open = [r for r in open_bugs if r["priority"] in _HIGH_PRIORITIES]
+        active_this_week = [
+            r for r in rows
+            if r["priority"] in _HIGH_PRIORITIES
+            and (r["updated_at"] or "") >= window_start_str
         ]
         closed_this_week = [
-            r for r in all_rows
-            if (r["priority"] or "").lower() in _CRITICAL_PRIORITIES
-            and _biz_day_filter(r["resolved_date"] or "", days)
+            r for r in rows
+            if r["priority"] in _HIGH_PRIORITIES
+            and r["status"] in _DONE_STATUSES
+            and (r["resolved_at"] or "") >= window_start_str
         ]
-        # Category breakdown for open criticals
-        by_category: dict[str, int] = {}
-        for r in current_open:
-            cat = (r["category"] or "Uncategorised").strip()
-            by_category[cat] = by_category.get(cat, 0) + 1
+
+        # Priority breakdown for open criticals
+        by_priority: dict[str, int] = {}
+        for r in critical_open:
+            p = r["priority"] or "Unknown"
+            by_priority[p] = by_priority.get(p, 0) + 1
 
         results.append({
-            "release": release,
-            "open_critical_count": len(current_open),
-            "new_this_week": len(new_this_week),
+            "release": ipp_release,
+            "jira_fix_version": jira_fv,
+            "total_open_bugs": len(open_bugs),
+            "open_critical_count": len(critical_open),
+            "active_this_week": len(active_this_week),
             "closed_this_week": len(closed_this_week),
-            "net_change": len(new_this_week) - len(closed_this_week),
-            "category_breakdown": by_category,
+            "net_critical_change": len(active_this_week) - len(closed_this_week),
+            "priority_breakdown": by_priority,
+            "sample_summaries": [r["summary"] for r in critical_open[:5]],
         })
     return results
 
 
 # ---------------------------------------------------------------------------
-# Source 5: Critical RAIDs / CRs (CCB response JSON files, freshness-gated)
+# Source 5: Critical RAIDs / CRs (raid_hygiene_finding DB table)
 # ---------------------------------------------------------------------------
 
-def query_raids_crs(root: Path, days: list[date]) -> list[dict]:
-    """Return ESCALATE_TO_CCB items, tagging freshness relative to the biz-day window."""
-    responses_dir = root / "JIRA" / "outputs" / "runs"
-    if not responses_dir.exists():
+def query_raids_crs(db: sqlite3.Connection, days: list[date]) -> list[dict]:
+    """Return critical open RAID/CR items from raid_hygiene_finding, freshness-tagged."""
+    window_start = min(days).isoformat()
+    try:
+        rows = db.execute(
+            """
+            SELECT issue_key, issue_type, summary, severity, action_priority,
+                   theme, queue, status, assignee, pov_text,
+                   first_detected_date, last_seen_date, due_date,
+                   age_business_days, overdue_flag, overdue_business_days
+            FROM raid_hygiene_finding
+            WHERE action_priority IN ('CRITICAL')
+              AND status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
+            ORDER BY overdue_business_days DESC
+            LIMIT 40
+            """,
+        ).fetchall()
+    except sqlite3.OperationalError as e:
+        print(f"[exec_slides] raid_hygiene_finding query failed: {e}", flush=True)
         return []
-    window_start = min(days)
-    fresh_cutoff = window_start - timedelta(days=_RAID_FRESH_DAYS)
+
     results = []
-    for run_dir in sorted(responses_dir.iterdir(), reverse=True)[:3]:
-        resp_dir = run_dir / "responses"
-        if not resp_dir.exists():
-            continue
-        for jf in resp_dir.glob("*_record.json"):
-            try:
-                data = json.loads(jf.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                continue
-            if data.get("recommended_posture") != "ESCALATE_TO_CCB":
-                continue
-            last_activity = data.get("last_activity_date") or data.get("updated_date", "")
-            try:
-                la_date = date.fromisoformat(last_activity[:10]) if last_activity else None
-            except ValueError:
-                la_date = None
-            is_fresh = la_date is not None and la_date >= fresh_cutoff
-            results.append({
-                "issue_key": data.get("issue_key", ""),
-                "title": data.get("change_intent", data.get("title", "")),
-                "blocking_fact": data.get("blocking_fact", ""),
-                "recommended_decision": data.get("recommended_decision", ""),
-                "cr_owner": data.get("cr_owner", ""),
-                "last_activity_date": last_activity[:10] if last_activity else None,
-                "is_fresh_this_week": is_fresh,
-            })
-    # deduplicate by issue_key (keep most recent)
-    seen: set[str] = set()
-    deduped = []
-    for r in results:
-        if r["issue_key"] not in seen:
-            seen.add(r["issue_key"])
-            deduped.append(r)
-    return deduped
+    for row in rows:
+        last_seen = (row["last_seen_date"] or "")[:10]
+        first_detected = (row["first_detected_date"] or "")[:10]
+        # Fresh = first detected this week OR seen/updated this week
+        is_fresh = last_seen >= window_start or first_detected >= window_start
+        results.append({
+            "issue_key": row["issue_key"],
+            "issue_type": row["issue_type"],
+            "title": row["summary"],
+            "blocking_fact": row["pov_text"] or row["summary"],
+            "severity": row["severity"],
+            "action_priority": row["action_priority"],
+            "theme": row["theme"],
+            "queue": row["queue"],
+            "status": row["status"],
+            "cr_owner": row["assignee"],
+            "last_seen_date": last_seen or None,
+            "first_detected_date": first_detected or None,
+            "due_date": row["due_date"],
+            "age_business_days": row["age_business_days"],
+            "overdue_flag": bool(row["overdue_flag"]),
+            "overdue_business_days": row["overdue_business_days"],
+            "is_fresh_this_week": is_fresh,
+        })
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -337,8 +368,8 @@ def query_raids_crs(root: Path, days: list[date]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
-    """Return non-PMO meeting sessions from the last 14 calendar days."""
-    cutoff = (as_of - timedelta(days=14)).isoformat()
+    """Return non-PMO meeting sessions from the last 30 calendar days."""
+    cutoff = (as_of - timedelta(days=30)).isoformat()
     try:
         rows = db.execute(
             """
@@ -371,8 +402,13 @@ def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
 # Source 7: Scope churn (cs_jira_fix_version_advisory CSV)
 # ---------------------------------------------------------------------------
 
-def query_scope_churn(root: Path, releases: list[str]) -> list[dict]:
-    """Return scope churn signals: features slipped between fix versions."""
+def query_scope_churn(root: Path, releases: list[str], mapping_cfg: dict) -> list[dict]:
+    """Return multi-release items touching our tracked releases — scope churn signals.
+
+    The advisory CSV has columns: issue_key, issue_type, status, status_class,
+    priority, fix_versions (semicolon-delimited JIRA versions), fix_version_count.
+    Items with fix_version_count > 1 span multiple releases and are the churn signal.
+    """
     consumer_dir = root / "cross_source" / "outputs" / "consumer"
     candidates = sorted(
         [f for f in consumer_dir.glob("cs_jira_fix_version_advisory_*.csv") if f.is_file()],
@@ -381,20 +417,40 @@ def query_scope_churn(root: Path, releases: list[str]) -> list[dict]:
     )
     if not candidates:
         return []
+
+    # Map each IPP release → JIRA fix version for membership testing
+    release_to_fv: dict[str, str] = {}
+    for ipp_rel in releases:
+        norm = normalize_ipp_release(ipp_rel, mapping_cfg)
+        fv = norm.get("jira_fix_version")
+        if fv:
+            release_to_fv[ipp_rel] = fv
+
     results = []
     with open(candidates[0], encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh):
-            canonical = row.get("canonical_release", "")
-            if canonical not in releases:
-                continue
-            results.append({
-                "release": canonical,
-                "issue_key": row.get("issue_key", ""),
-                "summary": row.get("summary", ""),
-                "churn_type": row.get("churn_type", row.get("advisory_type", "")),
-                "slipped_in": row.get("slipped_in", ""),
-                "non_canonical_fix_versions": row.get("non_canonical_fix_versions", ""),
-            })
+            try:
+                fv_count = int(row.get("fix_version_count") or "1")
+            except ValueError:
+                fv_count = 1
+            if fv_count < 2:
+                continue  # single-release items are not scope churn
+            fix_versions_raw = row.get("fix_versions", "")
+            # Find which tracked release(s) this item touches
+            for ipp_rel, jira_fv in release_to_fv.items():
+                if jira_fv in fix_versions_raw:
+                    results.append({
+                        "release": ipp_rel,
+                        "issue_key": row.get("issue_key", ""),
+                        "issue_type": row.get("issue_type", ""),
+                        "status": row.get("status", ""),
+                        "status_class": row.get("status_class", ""),
+                        "priority": row.get("priority", ""),
+                        "fix_versions": fix_versions_raw,
+                        "fix_version_count": fv_count,
+                        "churn_type": "multi_release",
+                    })
+                    break  # count once even if touching multiple tracked releases
     return results
 
 
@@ -472,10 +528,10 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
     feature_activity_all = query_feature_activity(db, days, releases)
     qualification_all = query_qualification(db, days, releases)
     release_pressure_all = query_release_pressure(root, releases)
-    defects_all = query_defects(db, days, releases)
-    raids_all = query_raids_crs(root, days)
+    defects_all = query_defects(db, days, releases, mapping_cfg)
+    raids_all = query_raids_crs(db, days)
     meetings_all = query_meeting_minutes(db, as_of)
-    scope_churn_all = query_scope_churn(root, releases)
+    scope_churn_all = query_scope_churn(root, releases, mapping_cfg)
     restructuring = query_release_restructuring(root, days)
     prior_week = load_prior_week(root)
 
