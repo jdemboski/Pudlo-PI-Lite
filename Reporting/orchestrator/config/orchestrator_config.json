@@ -541,10 +541,19 @@
       "_notes": "Generates a self-contained HTML dashboard (no server required) from the cross-source qualification and trend/drift consumer CSVs. Features: sortable table with Î” Trend column (IPP % change_pts), signal drift alert banner, ðŸ”´/ðŸŸ¡ drift badges per row, signal badges, IPP/JIRA progress bars, click-to-expand detail rows with at-risk milestones and drift detail, light/dark theme. Output: release_dashboard/outputs/release_dashboard_YYYYMMDD.html. Day-1 safe â€” renders correctly before snapshot_history has produced trend/drift CSVs."
     },
     {
+      "id": "exec_slides",
+      "label": "Weekly Executive Slides",
+      "script": "exec_slides/scripts/generate_exec_slides.py",
+      "enabled": true,
+      "order": 28,
+      "depends_on": ["signal_drift", "meeting_minutes_brief", "cs_jira_enrichment", "sentinel"],
+      "description": "Generates PPTX + HTML executive update from delivery intelligence (self-gates to Fridays unless --force)"
+    },
+    {
       "id": "orch_ui",
       "label": "Orchestrator Web UI",
       "enabled": true,
-      "order": 28,
+      "order": 28.5,
       "script": "orch_ui/scripts/orch_ui.py",
       "args": [
         "--root",
