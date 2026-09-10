@@ -739,21 +739,39 @@ def _format_brief(
                 lines.append(f"    - {s[:100]}")
         lines.append("")
 
-    # ── Qualification delta ────────────────────────────────────────────────
+    # ── Qualification delta (directional only — no raw percentages) ───────────
     for q in qualification_all:
         rel = q["release"]
+        sig = q.get("latest_signal", "")
+        sig_chg = q.get("signal_changed")
+        week_change = q.get("ipp_week_change")
         ipp_pct = q.get("ipp_completion_pct") or 0
         jira_pct = q.get("jira_done_pct") or 0
         delta = q.get("delta_pct") or 0
-        week_change = q.get("ipp_week_change")
-        sig = q.get("latest_signal", "")
-        sig_chg = q.get("signal_changed")
-        lines.append(f"QUALIFICATION — {rel}:")
-        lines.append(f"  IPP: {ipp_pct:.1f}% | JIRA verified: {jira_pct:.1f}% | Gap: {delta:.1f}pts | Signal: {sig}")
+
+        # Direction language — no raw percentages (prevents Opus copying them into bullets)
         if week_change is not None:
-            lines.append(f"  IPP moved {week_change:+.1f}pp this week")
+            if week_change > 2:
+                direction = "moved meaningfully forward"
+            elif week_change > 0:
+                direction = "moved slightly forward"
+            elif week_change < -2:
+                direction = "slipped"
+            else:
+                direction = "held flat"
+        else:
+            direction = "no week-over-week data"
+
+        gap_desc = "wide gap between reported and verified" if delta > 20 else \
+                   "moderate gap between reported and verified" if delta > 10 else \
+                   "reported and verified tracking closely"
+
+        lines.append(f"QUALIFICATION — {rel}:")
+        lines.append(f"  Signal: {sig} | IPP {direction} this week | {gap_desc}")
         if sig_chg:
-            lines.append(f"  Signal changed: {sig_chg['from']} → {sig_chg['to']}")
+            lines.append(f"  Signal changed this week: {sig_chg['from']} to {sig_chg['to']}")
+        if ipp_pct >= 100 and jira_pct < 50:
+            lines.append(f"  NOTE: IPP shows complete but JIRA verified is well below — readiness is not confirmed")
         lines.append("")
 
     # ── Scope churn ────────────────────────────────────────────────────────

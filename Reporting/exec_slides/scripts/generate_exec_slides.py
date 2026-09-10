@@ -231,7 +231,7 @@ def _load_overrides(root: Path) -> dict:
 
 def _call_pass2(brief: str, slide_title: str, layer_hint: str,
                 week_start: str, week_end: str, is_deep_dive: bool) -> dict:
-    """Call Opus Pass 2 for one slide. Retries once on JSON parse failure."""
+    """Call Opus Pass 2 with extended thinking for one slide."""
     elaboration = (
         " Go deeper than the Headlines slide: name specific capabilities and features, "
         "break down defect categories by affected workflow, attribute by workstream."
@@ -241,6 +241,8 @@ def _call_pass2(brief: str, slide_title: str, layer_hint: str,
         f"Using the analyst brief below, generate the slide JSON for: {slide_title}\n"
         f"Draw primarily from the '{layer_hint}' section of the brief.{elaboration}\n"
         f"Week: {week_start} to {week_end}\n\n"
+        f"Before writing any bullet, check it against every PROHIBITED PATTERN in the system prompt. "
+        f"Rewrite it if it matches any prohibition.\n\n"
         f"ANALYST BRIEF:\n{brief}"
     )
     for attempt in range(2):
@@ -248,6 +250,10 @@ def _call_pass2(brief: str, slide_title: str, layer_hint: str,
             task="exec_slide_synthesis_json",
             messages=[{"role": "user", "content": user_msg}],
             system=_PASS2_SYSTEM,
+            # Extended thinking (Claude 4.x adaptive mode): Opus reasons before committing
+            thinking={"type": "adaptive"},
+            output_config={"effort": "high"},
+            max_tokens=8000,
         )
         raw = result.content.strip()
         # Extract the outermost JSON object — handles preamble, fences, trailing text
