@@ -92,7 +92,14 @@ _PASS2_SYSTEM = """You are writing a weekly executive update for VP-level progra
 OUTPUT: Return ONLY valid JSON. No preamble, no markdown, no explanation.
 {"slide_title": "...", "subheader": "...", "progress": [{"bold_lead": "...", "body": "..."}], "watch_areas": [{"bold_lead": "...", "body": "..."}], "focus_areas": [{"body": "..."}]}
 
-LANGUAGE: Business language only. No JIRA IDs, no field names, no system terminology. No percentages as the main substance.
+LANGUAGE RULES — non-negotiable:
+- Business language only. No JIRA IDs, no field names, no system terminology.
+- Never begin a bullet body with the word "The". Lead with the subject directly.
+  BAD: "The release is behind pace..." GOOD: "November is behind pace..."
+  BAD: "The closure pipeline is stalled..." GOOD: "Closure pipeline is stalled..."
+- Always capitalize Coil as a proper noun (Coil orgs, NOAM Coil, Coil batch manufacturing). Never write "coil" lowercase.
+- When naming a type of work item, always say what it is — "defects remain open", "features have not entered test", "change requests are pending". Never write "items remain open" — executives need to know the nature of the work.
+- No data metric comparisons as the substance of a bullet. "Reported completion is 26 points ahead of verified" is internal tracking, not an executive watch area. State the business consequence of that gap instead.
 
 ---
 
@@ -131,22 +138,34 @@ FORMAT:
 WATCH AREAS — what's on fire or newly threatening this week.
 
 PROHIBITED PATTERNS:
-✗ "Reported readiness overstates verified: X-point gap" — data hygiene, not a watch area
+✗ "Reported readiness overstates verified: X-point gap" — data hygiene metric, not a watch area
 ✗ "[Metric] remains elevated" — standing condition
-✗ "Trajectory is steady, not escalating" — this is explicitly not a watch area
+✗ "Trajectory is steady, not escalating" — explicitly not a watch area
 ✗ Restating anything that appears in Progress
+✗ Beginning body with "The"
+✗ Writing "items remain open" without naming what type (defects, features, change requests)
 
-REQUIRED: Each watch area must name a specific thing that is at risk or wrong — a named workflow, a named feature, a governance failure, a stakeholder concern. Frame around consequence, not metric.
+REQUIRED for every watch area:
+1. Name the specific thing at risk (capability, workflow, feature name, or governance concern)
+2. State the consequence if not resolved — what milestone does it jeopardize? Who is blocked? What cannot ship?
+3. Give executives enough context to understand what kind of problem it is — is this a defect cluster, an untested feature, a governance gap, a stakeholder concern?
+
+For defect clusters specifically, always explain what the defect is blocking or preventing, not just that it exists.
+BAD: "Coil device security defects persist alongside label printing in manufacturing execution."
+GOOD: "iSafe device security defects on NOAM Coil manufacturing stations remain unresolved, blocking production login validation for Coil operations ahead of go-live."
+
+For at-risk features, state explicitly whether they are defects being worked, features not yet in test, or change requests pending decision.
+BAD: "High-severity items remain open in the Redwood pricing engine."
+GOOD: "Two Redwood pricing defects — pricing precedence in matrix adjustments and business-unit-driven site selection — remain unresolved in SIT, blocking clean pricing validation before the November exit gate."
 
 Examples:
-✓ "Three named features (net-weight editing, Astroshapes label mapping, Baycoat lot-fill) sit in backlog or analysis while the UAT exit window is open — they cannot ship without entering test"
-✓ "P1 defects were downgraded to P2 without required stakeholder alignment — governance tightened but the root reclassification rationale is unresolved"
-✓ "Business stakeholders are not yet comfortable declaring readiness, citing device security and label-printing defects in manufacturing workflows as unresolved"
-✓ "Shared testing capacity is under pressure from November acceleration — August-cycle release velocity is flat, and a cross-release prioritization decision has not been made"
+✓ "Three features (net-weight editing, Astroshapes label mapping, Baycoat lot-fill) remain in backlog or analysis with the UAT exit window open — none can ship without entering test before the gate closes"
+✓ "P1 defects were downgraded to P2 without required stakeholder alignment, leaving the reclassification rationale unresolved and the governance gap live"
+✓ "Business stakeholders are not yet comfortable declaring readiness, citing device security and label-printing defects as blocking validation sign-off in manufacturing workflows"
 
 FORMAT:
 - bold_lead: ≤6 words, Title Case
-- body: 1–2 sentences — name the specific risk, name the consequence if unresolved
+- body: 1–2 sentences — name the specific risk, state the consequence if unresolved
 
 ---
 
