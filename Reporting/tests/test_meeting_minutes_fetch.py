@@ -93,3 +93,92 @@ class TestDeriveFilename:
     def test_collapses_whitespace(self):
         result = _derive_filename("Too   Many   Spaces", "2026-09-10T00:00:00.000Z")
         assert "  " not in result
+
+
+from unittest.mock import MagicMock, patch  # noqa: E402
+
+from meeting_minutes_fetch import (  # noqa: E402
+    _find_section,
+    _get_new_pages,
+)
+
+_NB_XML = """<?xml version="1.0"?>
+<one:Notebooks xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote">
+  <one:Notebook name="Sherwin Williams BIOS BTO" ID="NB-001">
+    <one:Section name="Client Meetings" ID="SEC-001"/>
+    <one:Section name="Leadership" ID="SEC-002"/>
+  </one:Notebook>
+  <one:Notebook name="Other Notebook" ID="NB-002"/>
+</one:Notebooks>"""
+
+_PAGE_XML = """<?xml version="1.0"?>
+<one:Section xmlns:one="http://schemas.microsoft.com/office/onenote/2013/onenote"
+             name="Client Meetings" ID="SEC-001">
+  <one:Page name="9-10 BIOS Program Ops Update" ID="PAGE-001"
+            dateTime="2026-09-10T14:30:00.000Z"/>
+  <one:Page name="9-8 BIOS Leadership Meeting" ID="PAGE-002"
+            dateTime="2026-09-08T09:00:00.000Z"/>
+  <one:Page name="8-20 Old Meeting" ID="PAGE-003"
+            dateTime="2026-08-20T10:00:00.000Z"/>
+</one:Section>"""
+
+
+def _make_onenote_mock():
+    mock = MagicMock()
+    mock.GetHierarchy.side_effect = lambda node_id, scope, _: (
+        _NB_XML if node_id == "" else _PAGE_XML
+    )
+    return mock
+
+
+class TestFindSection:
+    def test_returns_ids_for_known_section(self):
+        onenote = _make_onenote_mock()
+        nb_id, sec_id = _find_section(onenote, "Sherwin Williams BIOS BTO", ["Client Meetings"])
+        assert nb_id == "NB-001"
+        assert sec_id == "SEC-001"
+
+    def test_exits_when_notebook_not_found(self):
+        onenote = _make_onenote_mock()
+        try:
+            _find_section(onenote, "Nonexistent Notebook", ["Client Meetings"])
+            assert False, "should have exited"
+        except SystemExit as exc:
+            assert exc.code == 1
+
+    def test_exits_when_section_not_found(self):
+        onenote = _make_onenote_mock()
+        try:
+            _find_section(onenote, "Sherwin Williams BIOS BTO", ["Missing Section"])
+            assert False, "should have exited"
+        except SystemExit as exc:
+            assert exc.code == 1
+
+    def test_matches_first_section_name_in_list(self):
+        onenote = _make_onenote_mock()
+        _, sec_id = _find_section(
+            onenote, "Sherwin Williams BIOS BTO", ["Missing", "Client Meetings"]
+        )
+        assert sec_id == "SEC-001"
+
+
+class TestGetNewPages:
+    def test_filters_pages_newer_than_watermark(self):
+        onenote = _make_onenote_mock()
+        watermark = datetime(2026, 9, 1, tzinfo=timezone.utc)
+        pages = _get_new_pages(onenote, "SEC-001", watermark)
+        assert len(pages) == 2
+        assert all(p["dt"] > watermark for p in pages)
+
+    def test_returns_empty_when_all_pages_old(self):
+        onenote = _make_onenote_mock()
+        watermark = datetime(2026, 9, 11, tzinfo=timezone.utc)
+        pages = _get_new_pages(onenote, "SEC-001", watermark)
+        assert pages == []
+
+    def test_page_dict_has_required_keys(self):
+        onenote = _make_onenote_mock()
+        watermark = datetime(2026, 9, 9, tzinfo=timezone.utc)
+        pages = _get_new_pages(onenote, "SEC-001", watermark)
+        assert len(pages) == 1
+        assert {"id", "name", "dateTime", "dt"} <= pages[0].keys()

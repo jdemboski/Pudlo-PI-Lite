@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -88,6 +89,82 @@ def main() -> int:
 
     print(f"[{SCRIPT_NAME}] Starting OneNote fetch (root={args.root}, dry_run={args.dry_run})")
     return 0
+
+
+_NS = "http://schemas.microsoft.com/office/onenote/2013/onenote"
+_HS_SECTIONS = 3   # HierarchyScope.hsSections — notebooks + sections, no pages
+_HS_PAGES = 4      # HierarchyScope.hsPages — pages within a node
+_PF_HTML = 7       # PublishFormat.pfHTML
+
+
+def _connect_onenote():
+    """Return a live OneNote COM object. Prints actionable error and exits on failure."""
+    try:
+        import win32com.client  # noqa: import-error
+    except ImportError:
+        print(
+            f"[{SCRIPT_NAME}] ERROR: pywin32 not installed. Run: pip install pywin32",
+            flush=True,
+        )
+        sys.exit(1)
+    try:
+        return win32com.client.Dispatch("OneNote.Application")
+    except Exception as exc:
+        print(
+            f"[{SCRIPT_NAME}] ERROR: Cannot connect to OneNote: {exc}\n"
+            f"  Open OneNote and ensure the notebook is synced, then retry.",
+            flush=True,
+        )
+        sys.exit(1)
+
+
+def _find_section(onenote, notebook_name: str, section_names: list[str]) -> tuple[str, str]:
+    """Walk COM hierarchy to find (notebook_id, section_id). Exits 1 if not found."""
+    xml_str = onenote.GetHierarchy("", _HS_SECTIONS, "")
+    root = ET.fromstring(xml_str)
+    notebooks = root.findall(f"{{{_NS}}}Notebook")
+    nb = next((n for n in notebooks if n.get("name") == notebook_name), None)
+    if nb is None:
+        available = [n.get("name", "") for n in notebooks]
+        print(
+            f"[{SCRIPT_NAME}] ERROR: Notebook '{notebook_name}' not found.\n"
+            f"  Available: {available}",
+            flush=True,
+        )
+        sys.exit(1)
+    nb_id = nb.get("ID", "")
+    sections = nb.findall(f"{{{_NS}}}Section")
+    for sec_name in section_names:
+        sec = next((s for s in sections if s.get("name") == sec_name), None)
+        if sec is not None:
+            return nb_id, sec.get("ID", "")
+    available_secs = [s.get("name", "") for s in sections]
+    print(
+        f"[{SCRIPT_NAME}] ERROR: None of {section_names} found in '{notebook_name}'.\n"
+        f"  Available sections: {available_secs}",
+        flush=True,
+    )
+    sys.exit(1)
+
+
+def _get_new_pages(onenote, section_id: str, watermark_dt: datetime) -> list[dict]:
+    """Return pages in section with dateTime strictly after watermark_dt."""
+    xml_str = onenote.GetHierarchy(section_id, _HS_PAGES, "")
+    root = ET.fromstring(xml_str)
+    pages = []
+    for page in root.findall(f"{{{_NS}}}Page"):
+        dt_str = page.get("dateTime", "")
+        if not dt_str:
+            continue
+        page_dt = _parse_onenote_dt(dt_str)
+        if page_dt > watermark_dt:
+            pages.append({
+                "id": page.get("ID", ""),
+                "name": page.get("name", "Untitled"),
+                "dateTime": dt_str,
+                "dt": page_dt,
+            })
+    return pages
 
 
 if __name__ == "__main__":
