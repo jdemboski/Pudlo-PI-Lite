@@ -25,14 +25,12 @@ from assemble_slide_context import assemble_bundle
 from slide_renderer_pptx import render_pptx
 from slide_renderer_html import render_html
 
-NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026", "Q3 Aug 2026", "August 2026"]
+NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026"]
 
 # ── Release display names (IPP release → slide title suffix) ──────────────
 _RELEASE_SLIDE_NAMES = {
     "November 2026": "NOAM Coil",
     "Q4 Nov 2026": "Nov Q4",
-    "Q3 Aug 2026": "Aug Q3",
-    "August 2026": "August 2026",
 }
 
 # ── Pass 1 system prompt ───────────────────────────────────────────────────
@@ -341,9 +339,10 @@ def main() -> int:
     # ── Render PPTX ───────────────────────────────────────────────────────
     out_dir = root / "exec_slides" / "outputs"
     out_dir.mkdir(parents=True, exist_ok=True)
-    date_tag = as_of.isoformat()
-    pptx_path = out_dir / f"bios_exec_update_{date_tag}.pptx"
-    html_path = out_dir / f"bios_exec_update_{date_tag}.html"
+    from datetime import datetime as _dt
+    run_tag = _dt.now().strftime("%Y-%m-%d_%H%M")
+    pptx_path = out_dir / f"bios_exec_update_{run_tag}.pptx"
+    html_path = out_dir / f"bios_exec_update_{run_tag}.html"
 
     print(f"[exec_slides] Rendering PPTX -> {pptx_path.name}", flush=True)
     render_pptx(slides_json, week_start, week_end, pptx_path)

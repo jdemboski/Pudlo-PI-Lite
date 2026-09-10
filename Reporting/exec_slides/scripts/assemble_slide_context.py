@@ -314,23 +314,50 @@ def query_defects(
 # Source 5: Critical RAIDs / CRs (raid_hygiene_finding DB table)
 # ---------------------------------------------------------------------------
 
-def query_raids_crs(db: sqlite3.Connection, days: list[date]) -> list[dict]:
-    """Return critical open RAID/CR items from raid_hygiene_finding, freshness-tagged."""
+def query_raids_crs(
+    db: sqlite3.Connection, days: list[date], fix_versions: list[str]
+) -> list[dict]:
+    """Return critical open RAID/CR items relevant to the given JIRA fix versions.
+
+    Joins raid_hygiene_finding → issue_fix_version so only items assigned to
+    the tracked releases are returned. Falls back to all critical items if no
+    fix_versions supplied.
+    """
     window_start = min(days).isoformat()
     try:
-        rows = db.execute(
-            """
-            SELECT issue_key, issue_type, summary, severity, action_priority,
-                   theme, queue, status, assignee, pov_text,
-                   first_detected_date, last_seen_date, due_date,
-                   age_business_days, overdue_flag, overdue_business_days
-            FROM raid_hygiene_finding
-            WHERE action_priority IN ('CRITICAL')
-              AND status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
-            ORDER BY overdue_business_days DESC
-            LIMIT 40
-            """,
-        ).fetchall()
+        if fix_versions:
+            placeholders = ",".join("?" * len(fix_versions))
+            rows = db.execute(
+                f"""
+                SELECT DISTINCT rhf.issue_key, rhf.issue_type, rhf.summary,
+                       rhf.severity, rhf.action_priority, rhf.theme, rhf.queue,
+                       rhf.status, rhf.assignee, rhf.pov_text,
+                       rhf.first_detected_date, rhf.last_seen_date, rhf.due_date,
+                       rhf.age_business_days, rhf.overdue_flag, rhf.overdue_business_days
+                FROM raid_hygiene_finding rhf
+                JOIN issue_fix_version ifv ON rhf.issue_key = ifv.issue_key
+                WHERE rhf.action_priority IN ('CRITICAL')
+                  AND rhf.status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
+                  AND ifv.fix_version_name IN ({placeholders})
+                ORDER BY rhf.overdue_business_days DESC
+                LIMIT 30
+                """,
+                fix_versions,
+            ).fetchall()
+        else:
+            rows = db.execute(
+                """
+                SELECT issue_key, issue_type, summary, severity, action_priority,
+                       theme, queue, status, assignee, pov_text,
+                       first_detected_date, last_seen_date, due_date,
+                       age_business_days, overdue_flag, overdue_business_days
+                FROM raid_hygiene_finding
+                WHERE action_priority IN ('CRITICAL')
+                  AND status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
+                ORDER BY overdue_business_days DESC
+                LIMIT 30
+                """,
+            ).fetchall()
     except sqlite3.OperationalError as e:
         print(f"[exec_slides] raid_hygiene_finding query failed: {e}", flush=True)
         return []
@@ -339,7 +366,6 @@ def query_raids_crs(db: sqlite3.Connection, days: list[date]) -> list[dict]:
     for row in rows:
         last_seen = (row["last_seen_date"] or "")[:10]
         first_detected = (row["first_detected_date"] or "")[:10]
-        # Fresh = first detected this week OR seen/updated this week
         is_fresh = last_seen >= window_start or first_detected >= window_start
         results.append({
             "issue_key": row["issue_key"],
@@ -360,11 +386,72 @@ def query_raids_crs(db: sqlite3.Connection, days: list[date]) -> list[dict]:
             "overdue_business_days": row["overdue_business_days"],
             "is_fresh_this_week": is_fresh,
         })
+    # Deduplicate by issue_key (DISTINCT in SQL doesn't help when joining multi-row fix_version)
+    seen: set[str] = set()
+    deduped = []
+    for r in results:
+        if r["issue_key"] not in seen:
+            seen.add(r["issue_key"])
+            deduped.append(r)
+    return deduped
+
+
+# ---------------------------------------------------------------------------
+# Source 5b: JIRA feature-level insight (completed/at-risk Features this week)
+# ---------------------------------------------------------------------------
+
+def query_jira_features(
+    db: sqlite3.Connection, days: list[date], releases: list[str], mapping_cfg: dict
+) -> list[dict]:
+    """Return Feature-type issues that completed or moved to at-risk this week per release."""
+    window_start_str = min(days).isoformat()
+    results = []
+    for ipp_release in releases:
+        norm = normalize_ipp_release(ipp_release, mapping_cfg)
+        jira_fv = norm.get("jira_fix_version")
+        if not jira_fv:
+            continue
+        try:
+            rows = db.execute(
+                """
+                SELECT ic.issue_key, ic.summary, ic.status, ic.priority,
+                       ic.updated_at, ic.resolved_at
+                FROM issue_current ic
+                JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+                WHERE ic.issue_type = 'Feature'
+                  AND ifv.fix_version_name = ?
+                  AND ic.active_flag = 1
+                  AND ic.updated_at >= ?
+                ORDER BY ic.updated_at DESC
+                LIMIT 50
+                """,
+                (jira_fv, window_start_str),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            continue
+
+        completed = [r for r in rows if r["status"] in _DONE_STATUSES]
+        at_risk = [r for r in rows if r["status"] not in _DONE_STATUSES
+                   and r["priority"] in _HIGH_PRIORITIES]
+
+        if completed or at_risk:
+            results.append({
+                "release": ipp_release,
+                "completed_features": [
+                    {"key": r["issue_key"], "summary": r["summary"], "priority": r["priority"]}
+                    for r in completed[:10]
+                ],
+                "at_risk_features": [
+                    {"key": r["issue_key"], "summary": r["summary"], "status": r["status"],
+                     "priority": r["priority"]}
+                    for r in at_risk[:10]
+                ],
+            })
     return results
 
 
 # ---------------------------------------------------------------------------
-# Source 6: Meeting minutes (meeting_session table, last 14 days, non-PMO)
+# Source 6: Meeting minutes (meeting_session table, last 30 days, non-PMO)
 # ---------------------------------------------------------------------------
 
 def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
@@ -529,7 +616,9 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
     qualification_all = query_qualification(db, days, releases)
     release_pressure_all = query_release_pressure(root, releases)
     defects_all = query_defects(db, days, releases, mapping_cfg)
-    raids_all = query_raids_crs(db, days)
+    fix_versions_tracked = [fv for fv in release_fix_versions.values() if fv]
+    raids_all = query_raids_crs(db, days, fix_versions_tracked)
+    jira_features_all = query_jira_features(db, days, releases, mapping_cfg)
     meetings_all = query_meeting_minutes(db, as_of)
     scope_churn_all = query_scope_churn(root, releases, mapping_cfg)
     restructuring = query_release_restructuring(root, days)
@@ -540,14 +629,16 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
         qual = next((q for q in qualification_all if q["release"] == rel), None)
         pressure = next((p for p in release_pressure_all if p["release"] == rel), None)
         defects = next((d for d in defects_all if d["release"] == rel), None)
+        jira_features = next((f for f in jira_features_all if f["release"] == rel), None)
         release_contexts[rel] = {
             "fix_version": release_fix_versions.get(rel),
+            "jira_features": jira_features,
             "feature_activity": [a for a in feature_activity_all if a.get("release") == rel],
             "qualification": qual,
             "release_pressure": pressure,
             "defects": defects,
-            "raids_crs": [r for r in raids_all],   # raids are cross-release; filter by title/key in Pass 1
-            "meeting_minutes": meetings_all,         # Pass 1 correlates by content
+            "raids_crs": raids_all,
+            "meeting_minutes": meetings_all,
             "scope_churn": [s for s in scope_churn_all if s.get("release") == rel],
         }
 
@@ -558,6 +649,7 @@ def assemble_bundle(root: Path, as_of: date, releases: list[str]) -> dict:
         "week_end": week_end.isoformat(),
         "biz_days": [d.isoformat() for d in days],
         "headline_context": {
+            "jira_features": jira_features_all,
             "feature_activity": feature_activity_all,
             "qualification": qualification_all,
             "release_pressure": release_pressure_all,

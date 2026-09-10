@@ -136,7 +136,7 @@
     },
     "exec_slide_synthesis_brief": {
       "model": "claude-opus-4-8",
-      "max_tokens": 2500,
+      "max_tokens": 4000,
       "description": "Pass 1: deck-level analyst brief from 9-source bundle — internal reasoning only, never shown to stakeholders"
     },
     "exec_slide_synthesis_json": {
