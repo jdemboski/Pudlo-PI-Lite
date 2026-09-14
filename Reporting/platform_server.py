@@ -85,6 +85,7 @@ try:
         get_defect_forecast,
         get_defect_density,
         get_feature_impact,
+        get_unversioned_uat_bugs,
     )
 except ImportError:
     get_release_defects = None  # type: ignore[assignment]
@@ -94,6 +95,7 @@ except ImportError:
     get_defect_forecast = None  # type: ignore[assignment]
     get_defect_density = None  # type: ignore[assignment]
     get_feature_impact = None  # type: ignore[assignment]
+    get_unversioned_uat_bugs = None  # type: ignore[assignment]
 
 # Public alias used by routes and patched in tests
 ai_call = _ai_call
@@ -325,6 +327,11 @@ def _read_exec_cfg(root: Path) -> dict:
         return {}
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+def _get_active_releases(root: Path) -> list:
+    """Return the active_releases.include list from exec_report_config.json."""
+    cfg = _read_exec_cfg(root)
+    return cfg.get("active_releases", {}).get("include", [])
 
 def _write_exec_cfg(root: Path, cfg: dict) -> None:
     path = root / _EXEC_CFG_REL
@@ -1072,21 +1079,32 @@ def _load_release_watch(root: Path) -> dict:
 
 
 def _load_release_narratives(root: Path) -> dict:
-    """Load per-release narrative bullets and key ask from the exec_report
-    release_narratives JSON (produced by exec_report pipeline).
+    """Load per-release narrative data from both pipeline outputs and merge them.
 
-    Returns a dict keyed by release name:
-      { "August 2026": { "at_risk_bullets": [...], "accomplished_bullets": [...],
-                         "key_ask": "...", "wtm": "..." }, ... }
+    release_narratives_*_latest.json  (release_hub.py)      → key_ask, wtm, at_risk_bullets, accomplished_bullets
+    intelligence_latest.json          (generate_structural_findings.py) → headline, business_value_bullets, release_summary_bullets
+
+    Both files are merged so the frontend receives the full field set.
     """
-    result = _read_release_narratives_file(root)
-    if not result:
-        # Fallback: check intelligence_latest.json written by generate_structural_findings.py
-        intel = _load_intelligence(root)
-        fallback = intel.get("release_narratives", {})
-        if fallback:
-            return fallback
-    return result
+    hub_data  = _read_release_narratives_file(root)
+    intel     = _load_intelligence(root)
+    intel_nar = intel.get("release_narratives", {})
+
+    if not hub_data and not intel_nar:
+        return {}
+
+    # Union of all release keys
+    all_releases = set(hub_data) | set(intel_nar)
+    merged: dict = {}
+    for rel in all_releases:
+        entry: dict = {}
+        entry.update(hub_data.get(rel, {}))
+        # Intelligence fields win for headline/bullets (richer AI output)
+        for k, v in (intel_nar.get(rel) or {}).items():
+            if v and (k not in entry or not entry[k]):
+                entry[k] = v
+        merged[rel] = entry
+    return merged
 
 
 _FUNNEL_STAGE_MAP = {
@@ -2638,6 +2656,154 @@ def _derive_takeaways_from_brief(brief_text: str, limit: int = 3) -> list[str]:
     return takeaways
 
 
+# Matches calendar-week / planner subheaders that aren't meeting records,
+# e.g. "9-8 Week Sep 7 to 11" or "Week of Aug 26"
+_NON_MEETING_TITLE_RE = re.compile(
+    r"(?:^\d{1,2}[-/]\d{1,2}\s+)?Week\s+(?:of\s+|[A-Za-z]|\d)",
+    re.IGNORECASE,
+)
+
+
+def _is_non_meeting_session(session_title: str) -> bool:
+    return bool(_NON_MEETING_TITLE_RE.search(session_title or ""))
+
+
+# Attendee role-note patterns ingested as action items — pipe-delimited where the
+# second segment starts with a past-tense verb describing what someone did.
+_ATTENDEE_NOTE_VERBS_RE = re.compile(
+    r"^(led|provided|participated|raised|identified|confirmed|attended|presented|"
+    r"facilitated|referenced|noted|reviewed|discussed|shared|served|managed|"
+    r"joined|summarized|reported|walked|described|highlighted|introduced)\b",
+    re.IGNORECASE,
+)
+
+# Sentinel strings set by the AI pipeline when input data was insufficient
+_BRIEF_SENTINELS: frozenset[str] = frozenset({
+    "ipp_detail_insufficient",
+    "`ipp_detail_insufficient`",
+})
+
+
+def _is_noise_action(description: str, owner: str = "") -> bool:
+    """Return True for table-header rows, attendee role-notes, and non-action statements."""
+    desc = (description or "").strip()
+    if not desc:
+        return True
+    # Standalone "Action Item", "Item", or very short single words with no context
+    if re.match(r"^action\s*items?$", desc, re.IGNORECASE):
+        return True
+    if re.match(r"^items?$", desc, re.IGNORECASE):
+        return True
+    # Single-word description that looks like a bare name (all alpha, short)
+    if re.match(r"^[A-Za-z]{2,20}$", desc) and not re.search(r"[^a-zA-Z]", desc):
+        return True
+    # "No further/additional action items identified..." — not an action
+    if re.match(r"^no\s+(further|additional|other|formal|new)\s+(action\s*items?|actions?)", desc, re.IGNORECASE):
+        return True
+    if re.match(r"^no\s+action\s*items?\s+(identified|raised|noted|recorded|captured)", desc, re.IGNORECASE):
+        return True
+    if re.match(r"^none\s+(identified|raised|noted|at\s+this\s+time)", desc, re.IGNORECASE):
+        return True
+    # Table header: "Action Item | Assigned To | Target Date"
+    if re.match(r"^action\s*item\s*[|:]", desc, re.IGNORECASE):
+        return True
+    # Higbee is a room AV system, not a person
+    if re.search(r"\bhigbee\b", (owner or ""), re.IGNORECASE):
+        return True
+    if re.search(r"\bhigbee\b", desc, re.IGNORECASE):
+        return True
+    if " | " in desc:
+        parts = desc.split(" | ", 1)
+        first, second = parts[0].strip(), parts[1].strip()
+        # First segment flags an attendee reference: "Sindi (Referenced) | ..."
+        if re.search(r"\(referenced", first, re.IGNORECASE):
+            return True
+        # First segment is a room/building/AV system location entry
+        if re.search(r"\b(building|room|floor|facilitator|presenter|higbee)\b", first, re.IGNORECASE):
+            return True
+        # Second segment starts with a past-tense activity verb
+        if _ATTENDEE_NOTE_VERBS_RE.match(second):
+            return True
+        # Second segment is a role description, not an action
+        if re.match(r"^(point of contact|assigned responsibility|responsible for)\b", second, re.IGNORECASE):
+            return True
+    return False
+
+
+def _is_valid_brief(text: str) -> bool:
+    """Return True if brief_text is substantive (not a sentinel or empty)."""
+    t = (text or "").strip().lower().strip("`")
+    return bool(t) and t not in _BRIEF_SENTINELS and not t.startswith("ipp_")
+
+
+# Maps known series keys → canonical meeting_type for sessions still labelled "Ad Hoc".
+# Exact match is tried first; then _SERIES_SUBSTR_TO_TYPE is checked via containment.
+_SERIES_TO_TYPE: dict[str, str] = {
+    "BIOS Solution Leads Meeting": "Delivery Sync",
+    "BIOS Business Readiness Connect": "Stakeholder Sync",
+    "BIOS Burndown Report Review": "Delivery Sync",
+    "BIOS Leadership Meeting": "Stakeholder Sync",
+    "BIOS Program Management Sync": "Program Operations",
+    "BIOS Program Management Sync - Working Group": "Program Operations",
+    "BIOS Program Operations": "Program Operations",
+    "Weekly BIOS PjM Standup Meeting": "Delivery Sync",
+    "Daily BIOS Support Team Leadership Sync": "Stakeholder Sync",
+    "Escalated RAID Input Alignment": "Stakeholder Sync",
+    "BIOS Escalated RAID": "Stakeholder Sync",
+    "BIOS Roadmap Workshop": "Delivery Sync",
+    "Monthly Release Schedule": "Delivery Sync",
+}
+
+# Substring-based fallback: checked when no exact series_key match exists.
+# Ordered from most-specific to least-specific.
+_SERIES_SUBSTR_TO_TYPE: list[tuple[str, str]] = [
+    ("ccb intake", "Program Operations"),
+    ("ccb", "Program Operations"),
+    ("pmo operations", "Program Operations"),
+    ("program ops", "Program Operations"),
+    ("program operations", "Program Operations"),
+    ("management sync", "Program Operations"),
+    ("testing operations", "Delivery Sync"),
+    ("burndown", "Delivery Sync"),
+    ("solution leads", "Delivery Sync"),
+    ("business readiness", "Stakeholder Sync"),
+    ("leadership meeting", "Stakeholder Sync"),
+    ("leadership sync", "Stakeholder Sync"),
+    ("health report", "Delivery Sync"),
+    ("release process", "Program Operations"),
+    ("uat", "Delivery Sync"),
+    ("cross-entity", "Stakeholder Sync"),
+    ("change request", "Program Operations"),
+    ("risk discussion", "Program Operations"),
+]
+
+
+def _derive_type_from_series(series_key: str) -> str | None:
+    """Return a meeting_type derived from series_key, or None if unknown."""
+    if not series_key:
+        return None
+    exact = _SERIES_TO_TYPE.get(series_key)
+    if exact:
+        return exact
+    lower = series_key.lower()
+    for substr, mtype in _SERIES_SUBSTR_TO_TYPE:
+        if substr in lower:
+            return mtype
+    return None
+
+# Strips leading date+number prefix from OneNote-exported titles:
+# "9-9 98 BIOS Solution Leads Meeting" → "BIOS Solution Leads Meeting"
+# "8-31 831 BIOS Program Ops Week Kick-off" → "BIOS Program Ops Week Kick-off"
+_TITLE_DATE_PREFIX_RE = re.compile(r"^\s*\d{1,2}[-/]\d{1,2}\s+\d*\s*")
+
+
+def _clean_display_title(title: str) -> str:
+    if not title:
+        return title
+    cleaned = _TITLE_DATE_PREFIX_RE.sub("", title).strip()
+    return cleaned or title
+
+
 _MINUTES_RECAP_RANGES = {
     "today": "Today",
     "yesterday": "Yesterday",
@@ -2958,17 +3124,31 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
                 preview = _format_minutes_action_preview(dict(action_row))
                 if preview:
                     action_map[session_id].append(preview)
+        # Bare-date or single-word titles that indicate broken OneNote pages
+        _BARE_TITLE_RE = re.compile(r"^\d{1,2}[-/]\d{1,2}$|^[A-Z]{2,6}$")
+
         result = []
         for r in rows:
-            brief = _sanitize_minutes_text(r["brief_text"] or "")
-            # First sentence as excerpt
-            excerpt = brief.split(".")[0].strip() + "." if "." in brief else brief[:120]
+            raw_title = r["session_title"] or ""
+            # Skip OneNote calendar subheaders
+            if _is_non_meeting_session(raw_title):
+                continue
+            display_title = _clean_display_title(raw_title)
+            # Skip bare-date or single-token titles that have no real content
+            if _BARE_TITLE_RE.match(display_title.strip()) or len(display_title.strip()) <= 4:
+                continue
+            brief_raw = r["brief_text"] or ""
+            brief = _sanitize_minutes_text(brief_raw) if _is_valid_brief(brief_raw) else ""
+            # First sentence as excerpt; suppress if brief is a sentinel
+            excerpt = (brief.split(".")[0].strip() + "." if "." in brief else brief[:120]) if brief else ""
             takeaways = _sanitize_minutes_list(_safe_json(r["takeaways"]))
-            if not takeaways:
+            # Strip sentinel values from takeaway list
+            takeaways = [t for t in takeaways if _is_valid_brief(t)]
+            if not takeaways and brief:
                 takeaways = _derive_takeaways_from_brief(brief)
             session_date = _coerce_minutes_date(
                 r["session_date"],
-                session_title=r["session_title"] or "",
+                session_title=raw_title,
                 source_ref=r["source_ref"] or "",
                 ingested_at=r["ingested_at"] or "",
                 extracted_at=r["extracted_at"] or "",
@@ -2979,11 +3159,17 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
                 attendee_count = 0
             series_key = _sanitize_minutes_text(r["series_key"] or "")
             normalized_themes = _normalize_minutes_themes(_safe_json(r["ai_themes"]))
+            # Derive meeting_type from series_key when ingest left it as Ad Hoc
+            stored_type = _sanitize_minutes_text(r["meeting_type"] or "")
+            meeting_type = stored_type
+            if (not meeting_type or meeting_type == "Ad Hoc") and series_key:
+                meeting_type = _derive_type_from_series(series_key) or meeting_type
             result.append({
                 "id": r["id"],
                 "session_date": session_date,
-                "meeting_type": _sanitize_minutes_text(r["meeting_type"] or ""),
-                "session_title": _sanitize_minutes_text(r["session_title"] or ""),
+                "meeting_type": meeting_type,
+                "session_title": _sanitize_minutes_text(raw_title),
+                "display_title": _sanitize_minutes_text(display_title),
                 "series_key": series_key,
                 "series_count": series_counts.get(r["series_key"], 0) if r["series_key"] else 0,
                 "brief_excerpt": excerpt,
@@ -3046,25 +3232,35 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
             ingested_at=row["ingested_at"] or "",
             extracted_at=row["extracted_at"] or "",
         )
+        raw_title = row["session_title"] or ""
+        series_key = _sanitize_minutes_text(row["series_key"] or "")
+        stored_type = _sanitize_minutes_text(row["meeting_type"] or "")
+        meeting_type = stored_type
+        if (not meeting_type or meeting_type == "Ad Hoc") and series_key:
+            meeting_type = _derive_type_from_series(series_key) or meeting_type
+        raw_brief = row["brief_text"] or ""
+        brief_text = _sanitize_minutes_text(raw_brief, collapse=False) if _is_valid_brief(raw_brief) else ""
         takeaways = _sanitize_minutes_list(_safe_json(row["takeaways"]))
-        if not takeaways:
-            takeaways = _derive_takeaways_from_brief(row["brief_text"] or "")
+        # Strip sentinel values from takeaways list
+        takeaways = [t for t in takeaways if _is_valid_brief(t)]
+        if not takeaways and brief_text:
+            takeaways = _derive_takeaways_from_brief(brief_text)
         return {
             "id": row["id"],
             "source_ref": row["source_ref"],
-            "session_title": _sanitize_minutes_text(row["session_title"] or ""),
+            "session_title": _sanitize_minutes_text(raw_title),
+            "display_title": _sanitize_minutes_text(_clean_display_title(raw_title)),
             "session_date": session_date,
-            "meeting_type": _sanitize_minutes_text(row["meeting_type"] or ""),
+            "meeting_type": meeting_type,
             "recurring_cadence": row["recurring_cadence"],
-            "series_key": _sanitize_minutes_text(row["series_key"] or ""),
+            "series_key": series_key,
             "series_count": series_count,
             "attendees_normalized": _sanitize_minutes_list(_safe_json(row["attendees_normalized"])),
             "takeaways": takeaways,
-            "takeaways_source": "extracted" if _sanitize_minutes_list(_safe_json(row["takeaways"])) else "derived_brief",
+            "brief_text": brief_text,
             "decisions": _sanitize_minutes_list(_safe_json(row["decisions"])),
             "risks": _sanitize_minutes_list(_safe_json(row["risks"])),
             "ai_themes": _normalize_minutes_themes(_safe_json(row["ai_themes"])),
-            "brief_text": _sanitize_minutes_text(row["brief_text"] or "", collapse=False),
             "ingested_at": row["ingested_at"],
             "extracted_at": row["extracted_at"],
             "action_items": [
@@ -3075,6 +3271,7 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
                    "linked_jira_key": _sanitize_minutes_text(a["linked_jira_key"] or ""),
                }
                for a in actions
+               if not _is_noise_action(a["description"] or "", a["owner"] or "")
             ],
         }
     except sqlite3.OperationalError:
@@ -3095,6 +3292,7 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                    ai.linked_jira_key, ai.linked_ss_row_id,
                    ai.closed_by, ai.closed_signal, ai.closed_date, ai.manual_override,
                    ai.validity,
+                   MIN(ms.id) AS session_id,
                    MIN(ms.session_title) AS session_title,
                    MIN(ms.session_date) AS session_date,
                    MIN(ms.source_ref) AS source_ref,
@@ -3123,6 +3321,10 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
         rows = conn.execute(sql, params).fetchall()
         result = []
         for r in rows:
+            desc = r["description"] or ""
+            owner_val = r["owner"] or ""
+            if _is_noise_action(desc, owner_val):
+                continue
             session_date = _coerce_minutes_date(
                 r["session_date"],
                 session_title=r["session_title"] or "",
@@ -3130,11 +3332,14 @@ def _load_minutes_actions(root: Path, owner: str = "", status: str = "") -> list
                 ingested_at=r["ingested_at"] or r["first_seen_date"] or "",
                 extracted_at=r["extracted_at"] or r["last_seen_date"] or "",
             )
+            raw_title = r["session_title"] or ""
             result.append({
                 **dict(r),
-                "owner": _sanitize_minutes_text(r["owner"] or ""),
-                "description": _sanitize_minutes_text(r["description"] or "", collapse=False),
-                "session_title": _sanitize_minutes_text(r["session_title"] or ""),
+                "owner": _sanitize_minutes_text(owner_val),
+                "description": _sanitize_minutes_text(desc, collapse=False),
+                "session_id": r["session_id"] or "",
+                "session_title": _sanitize_minutes_text(raw_title),
+                "display_session_title": _sanitize_minutes_text(_clean_display_title(raw_title)),
                 "session_date": session_date,
                 "linked_jira_key": _sanitize_minutes_text(r["linked_jira_key"] or ""),
             })
@@ -3949,14 +4154,25 @@ _ACTION_SYSTEM = (
 )
 
 
-def _build_testing_intel_context(db) -> str:
+def _build_testing_intel_context(db, active_releases: list) -> str:
     """Build a plain-text context string for the AI testing intelligence prompt."""
-    releases_rows = db.execute(
-        """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
-           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
-           WHERE ifv.client='SW' AND ifv.account='BIOS'
-             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
-    ).fetchall()
+    if active_releases:
+        ph = ",".join("?" * len(active_releases))
+        releases_rows = db.execute(
+            f"""SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL
+                 AND rm.ipp_release IN ({ph})""",
+            active_releases,
+        ).fetchall()
+    else:
+        releases_rows = db.execute(
+            """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
+        ).fetchall()
     release_names = [r[0] for r in releases_rows]
 
     lines = ["=== DEFECT INTELLIGENCE CONTEXT ===\n"]
@@ -3989,14 +4205,25 @@ def _build_testing_intel_context(db) -> str:
     return "\n".join(lines)
 
 
-def _testing_intel_fallback(db) -> dict:
+def _testing_intel_fallback(db, active_releases: list) -> dict:
     """Rule-based testing intelligence when AI is unavailable."""
-    releases_rows = db.execute(
-        """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
-           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
-           WHERE ifv.client='SW' AND ifv.account='BIOS'
-             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
-    ).fetchall()
+    if active_releases:
+        ph = ",".join("?" * len(active_releases))
+        releases_rows = db.execute(
+            f"""SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL
+                 AND rm.ipp_release IN ({ph})""",
+            active_releases,
+        ).fetchall()
+    else:
+        releases_rows = db.execute(
+            """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
+        ).fetchall()
     findings = []
     for r in releases_rows:
         rel = r[0]
@@ -4960,12 +5187,24 @@ def create_app(root: Path) -> FastAPI:
         if not conn:
             return JSONResponse({"error": "database not available"}, status_code=503)
         try:
-            releases_rows = conn.execute(
-                """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
-           JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
-           WHERE ifv.client='SW' AND ifv.account='BIOS'
-             AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
-            ).fetchall()
+            active_releases = _get_active_releases(root)
+            if active_releases:
+                ph = ",".join("?" * len(active_releases))
+                releases_rows = conn.execute(
+                    f"""SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL
+                 AND rm.ipp_release IN ({ph})""",
+                    active_releases,
+                ).fetchall()
+            else:
+                releases_rows = conn.execute(
+                    """SELECT DISTINCT rm.ipp_release FROM release_mapping rm
+               JOIN issue_fix_version ifv ON ifv.fix_version_name = rm.jira_fix_version
+               WHERE ifv.client='SW' AND ifv.account='BIOS'
+                 AND ifv.route_bucket='defect' AND rm.jira_fix_version IS NOT NULL"""
+                ).fetchall()
             release_names = [r[0] for r in releases_rows]
 
             per_release = []
@@ -5010,6 +5249,7 @@ def create_app(root: Path) -> FastAPI:
                     "trend": trend,
                     "dominant_phase": dominant_phase,
                     "oldest_critical_age_days": summary["oldest_critical_age_days"],
+                    "by_phase": summary.get("by_phase", {}),
                 })
 
             cross_release_kpis = {
@@ -5033,6 +5273,22 @@ def create_app(root: Path) -> FastAPI:
         finally:
             conn.close()
 
+    # ── /api/testing/unversioned-uat ─────────────────────────────────────────────
+
+    @app.get("/api/testing/unversioned-uat")
+    async def api_testing_unversioned_uat(days: int = 30, limit: int = 50):
+        """UAT bugs with no Affects Version and no Fix Version — 'trouble brewing' signal."""
+        if get_unversioned_uat_bugs is None:
+            return JSONResponse({"error": "defect_analytics module not available"}, status_code=503)
+        conn = _db_conn(root)
+        if not conn:
+            return JSONResponse({"error": "database not available"}, status_code=503)
+        try:
+            bugs = get_unversioned_uat_bugs(conn, days=min(days, 90), limit=min(limit, 200))
+            return {"bugs": bugs, "count": len(bugs), "days": days}
+        finally:
+            conn.close()
+
     # ── /api/testing/intelligence ────────────────────────────────────────────────
 
     @app.post("/api/testing/intelligence")
@@ -5046,7 +5302,8 @@ def create_app(root: Path) -> FastAPI:
         if not conn:
             return JSONResponse({"error": "database not available"}, status_code=503)
         try:
-            context = _build_testing_intel_context(conn)
+            active_releases = _get_active_releases(root)
+            context = _build_testing_intel_context(conn, active_releases)
             cache_key = hashlib.md5(context.encode()).hexdigest()
 
             if cache_key in _testing_intel_cache:
@@ -5085,7 +5342,7 @@ def create_app(root: Path) -> FastAPI:
                 print(f"[platform_server] testing_intelligence AI call failed: {exc}", flush=True)
 
             if result is None:
-                result = _testing_intel_fallback(conn)
+                result = _testing_intel_fallback(conn, active_releases)
 
             _testing_intel_cache[cache_key] = result
             return result
@@ -6224,6 +6481,86 @@ def create_app(root: Path) -> FastAPI:
     @app.post("/api/chat/query")
     async def api_chat_query(payload: dict):
         return _chat_query(root, payload)
+
+    # ── BIOS Executive Update ─────────────────────────────────────────────────
+
+    @app.get("/api/exec-slides/status")
+    async def api_exec_slides_status():
+        """Return metadata about the latest generated slide + its content."""
+        import json as _json
+        prior = root / "exec_slides" / "outputs" / "prior_week_slide.json"
+        out_dir = root / "exec_slides" / "outputs"
+        # Find latest PPTX
+        pptx_files = sorted(out_dir.glob("bios_exec_update_*.pptx"),
+                            key=lambda f: f.stat().st_mtime, reverse=True) if out_dir.exists() else []
+        has_pptx = bool(pptx_files)
+        generated_at = None
+        if pptx_files:
+            import datetime as _dt
+            ts = pptx_files[0].stat().st_mtime
+            generated_at = _dt.datetime.fromtimestamp(ts).strftime("%b %d, %Y at %I:%M %p")
+        slide = None
+        if prior.exists():
+            try:
+                data = _json.loads(prior.read_text(encoding="utf-8"))
+                slides = data.get("slides") or []
+                slide = slides[0] if slides else None
+            except Exception:
+                pass
+        return {"slide": slide, "generated_at": generated_at, "has_pptx": has_pptx}
+
+    @app.get("/api/exec-slides/download")
+    async def api_exec_slides_download():
+        """Serve the latest PPTX for download."""
+        from fastapi.responses import FileResponse
+        out_dir = root / "exec_slides" / "outputs"
+        pptx_files = sorted(out_dir.glob("bios_exec_update_*.pptx"),
+                            key=lambda f: f.stat().st_mtime, reverse=True) if out_dir.exists() else []
+        if not pptx_files:
+            return JSONResponse({"error": "No PPTX generated yet"}, status_code=404)
+        return FileResponse(
+            str(pptx_files[0]),
+            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            filename=pptx_files[0].name,
+        )
+
+    @app.post("/api/exec-slides/generate")
+    async def api_exec_slides_generate():
+        """Run the exec slides generator with SSE progress streaming."""
+        import asyncio, subprocess as _sp, sys as _sys
+        from fastapi.responses import StreamingResponse
+
+        async def _stream():
+            script = root / "exec_slides" / "scripts" / "generate_exec_slides.py"
+            if not script.exists():
+                yield 'data: {"line":"[exec_slides] Script not found","done":false}\n\n'
+                yield 'data: {"done":true,"error":"script not found"}\n\n'
+                return
+            # Resolve API key from .env
+            env = dict(__import__("os").environ)
+            try:
+                _sys.path.insert(0, str(root / "shared" / "scripts"))
+                from env_loader import find_env_value
+                from pathlib import Path as _P
+                key = find_env_value("ANTHROPIC_API_KEY", _P(str(root)))
+                if key:
+                    env["ANTHROPIC_API_KEY"] = key
+            except Exception:
+                pass
+            proc = await asyncio.create_subprocess_exec(
+                _sys.executable, str(script), "--force",
+                stdout=_sp.PIPE, stderr=_sp.STDOUT,
+                env=env,
+            )
+            async for raw in proc.stdout:
+                line = raw.decode("utf-8", errors="replace").rstrip()
+                yield f'data: {{"line":{__import__("json").dumps(line)},"done":false}}\n\n'
+            await proc.wait()
+            ok = proc.returncode == 0
+            yield f'data: {{"done":true,"ok":{str(ok).lower()}}}\n\n'
+
+        return StreamingResponse(_stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     return app
 

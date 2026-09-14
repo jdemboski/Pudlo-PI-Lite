@@ -41,6 +41,23 @@
   --green-border:    oklch(0.840 0.090 142);
   --grey:            oklch(0.500 0.015 var(--hue));
   --grey-bg:         oklch(0.940 0.008 var(--hue));
+  /* ── --pi-* aliases: map design-system names to this app's token set ─── */
+  --pi-accent:       var(--accent);
+  --pi-accent-subtle:var(--accent-dim);
+  --pi-danger:       var(--red);
+  --pi-warning:      var(--amber);
+  --pi-success:      var(--green);
+  --pi-text:         var(--text);
+  --pi-text-muted:   var(--text-m);
+  --pi-surface:      var(--surface);
+  --pi-surface-1:    var(--surface);
+  --pi-surface-2:    var(--surface-2);
+  --pi-border:       var(--border);
+  --pi-chrome-text:  var(--chrome-bright);
+  --pi-r-sm:         var(--r-sm);
+  --pi-r-pill:       999px;
+  --pi-chrome-bg:    var(--chrome-bg);
+  --pi-r-md:         var(--r);
   --sidebar-w:       212px;
   --header-h:        46px;
   --r:               8px;
@@ -202,6 +219,16 @@ a { color: var(--accent); }
 .kpi-label { font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); margin-bottom: 8px; }
 .kpi-value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
 .kpi-sub   { font-size: 11px; color: var(--text-m); margin-top: 5px; }
+/* ── pi-card (Testing Intelligence shared card primitive) ─────────────────── */
+.pi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; margin-bottom: 0; }
+.pi-card-title { font-size: 9px; font-weight: 800; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); margin-bottom: 12px; display: flex; align-items: center; }
+/* ── pi-kpi (Testing Intelligence cross-release KPI tile) ──────────────────── */
+.pi-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 16px; min-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.pi-kpi-val { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pi-kpi-label { font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); white-space: nowrap; }
+/* ── pi-badge variants ──────────────────────────────────────────────────────── */
+.pi-badge-accent  { background: var(--accent-dim); color: var(--accent); }
+.pi-badge-warning { background: var(--amber-bg); color: var(--amber); }
 .kpi-red   { color: var(--red); }
 .kpi-amber { color: var(--amber); }
 .kpi-green { color: var(--green); }
@@ -1354,11 +1381,62 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 .mm-recur-2 { background:rgba(245,158,11,0.15); color:var(--amber); }
 .mm-recur-3 { background:rgba(239,68,68,0.15); color:var(--red); }
 .mm-detail-overlay { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,0.5); display:flex; align-items:flex-start; justify-content:flex-end; }
-.mm-detail-panel { width:480px; max-width:92vw; height:100vh; overflow-y:auto; background:var(--surface); padding:28px 24px; box-shadow:-4px 0 32px rgba(0,0,0,0.18); }
-.mm-detail-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; }
-.mm-detail-title { font-size:16px; font-weight:700; color:var(--text); }
-.mm-detail-close { background:none; border:none; font-size:18px; color:var(--text-m); cursor:pointer; padding:4px; }
+.mm-detail-panel { width:680px; max-width:94vw; height:100vh; overflow-y:auto; background:var(--surface); padding:32px 28px; box-shadow:-4px 0 40px rgba(0,0,0,0.22); }
+.mm-detail-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; }
+.mm-detail-title { font-size:20px; font-weight:800; color:var(--text); line-height:1.25; }
+.mm-detail-close { background:none; border:none; font-size:20px; color:var(--text-m); cursor:pointer; padding:4px; flex-shrink:0; }
 .mm-detail-close:hover { color:var(--text); }
+.mm-detail-meta { font-size:12px; color:var(--text-m); margin-bottom:14px; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.mm-detail-signal-strip { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 0; margin-bottom:18px; border-bottom:1px solid var(--border); }
+.mm-detail-signal { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; color:var(--text-m); }
+.mm-so-what { background:var(--surface-2); border-radius:var(--r-md,10px); padding:18px 20px; margin-bottom:20px; border-left:4px solid var(--accent); }
+.mm-so-what-label { font-size:9px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); margin-bottom:10px; }
+.mm-so-what-text { font-size:14px; line-height:1.7; color:var(--text); }
+.mm-so-what-text p { margin:0 0 10px; }
+.mm-so-what-text p:last-child { margin-bottom:0; }
+.mm-detail-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+.mm-detail-grid-2 > div { background:var(--surface-2); border-radius:var(--r-sm,6px); padding:14px 16px; }
+.mm-action-row { display:flex; justify-content:space-between; align-items:flex-start; padding:9px 0; border-bottom:1px solid var(--border); font-size:12.5px; gap:10px; }
+.mm-action-row:last-child { border-bottom:none; }
+.mm-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.mm-table th { padding:9px 12px; text-align:left; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-m); border-bottom:2px solid var(--border); white-space:nowrap; cursor:pointer; user-select:none; }
+.mm-table th:hover { color:var(--pi-accent); }
+.mm-table th.sort-active { color:var(--pi-accent); }
+.mm-table th .sort-arrow { font-size:9px; margin-left:3px; opacity:0.7; }
+.mm-table td { padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.mm-table tr:last-child td { border-bottom:none; }
+.mm-table tr:hover td { background:var(--surface-2); cursor:pointer; }
+.mm-table .col-date { width:96px; white-space:nowrap; color:var(--text-m); font-size:12px; }
+.mm-table .col-type { width:140px; }
+.mm-table .col-title { min-width:180px; font-weight:600; color:var(--text); }
+.mm-table .col-series { color:var(--text-m); font-size:11.5px; }
+.mm-table .col-num { width:56px; text-align:right; color:var(--text-m); font-size:12px; }
+.mm-table .col-themes { max-width:180px; }
+.mm-view-toggle { display:inline-flex; border:1px solid var(--pi-border); border-radius:var(--pi-r-md); overflow:hidden; flex-shrink:0; }
+.mm-view-toggle button { background:none; border:none; padding:5px 10px; font-size:12px; cursor:pointer; color:var(--text-m); line-height:1; }
+.mm-view-toggle button.active { background:var(--pi-accent); color:#fff; }
+/* Patterns & Intelligence */
+.intel-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+.intel-card { background:var(--surface); border:1px solid var(--pi-border); border-radius:var(--r-md,10px); padding:18px 20px; }
+.intel-card-label { font-size:9px; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:var(--text-m); margin-bottom:12px; }
+.intel-bar-row { display:flex; align-items:center; gap:8px; margin-bottom:7px; font-size:12px; }
+.intel-bar-label { flex:0 0 150px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); font-size:11.5px; }
+.intel-bar-track { flex:1; height:8px; background:var(--surface-2,var(--pi-surface)); border-radius:99px; overflow:hidden; }
+.intel-bar-fill { height:100%; border-radius:99px; background:var(--pi-accent); transition:width .3s; }
+.intel-bar-val { flex:0 0 28px; text-align:right; color:var(--text-m); font-size:11px; font-variant-numeric:tabular-nums; }
+/* Heatmap */
+.intel-heatmap-wrap { overflow-x:auto; }
+.intel-heatmap { display:inline-grid; grid-template-columns:repeat(7,1fr); gap:3px; min-width:200px; width:100%; }
+.intel-heatmap-daylabel { font-size:9px; font-weight:700; text-align:center; color:var(--text-m); padding-bottom:2px; letter-spacing:.04em; }
+.intel-heatmap-cell { aspect-ratio:1; border-radius:3px; background:var(--surface-2,var(--pi-surface)); display:flex; align-items:center; justify-content:center; font-size:8px; font-weight:700; cursor:default; }
+.intel-heatmap-cell--out { opacity:0; pointer-events:none; }
+.intel-month-label { font-size:10px; font-weight:700; color:var(--text-m); margin:10px 0 6px; letter-spacing:.04em; text-transform:uppercase; }
+/* Pattern compact rows */
+.intel-pattern-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--pi-border); }
+.intel-pattern-row:last-child { border-bottom:none; }
+.intel-pattern-bar { flex:1; height:6px; background:var(--surface-2); border-radius:99px; overflow:hidden; }
+.intel-pattern-bar-fill { height:100%; border-radius:99px; }
+@media(max-width:700px) { .intel-grid-2 { grid-template-columns:1fr; } }
 .mm-section-label { font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-m); margin:18px 0 8px; }
 .mm-brief-box { background:var(--surface-2); border-radius:var(--r-sm); padding:12px 14px; font-size:13px; line-height:1.6; color:var(--text); border-left:3px solid var(--accent); }
 .mm-chip { display:inline-block; font-size:10px; font-weight:600; padding:2px 9px; border-radius:99px; background:var(--surface-2); color:var(--text-m); margin:2px; }
@@ -1519,6 +1597,9 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   <button class="nav-item" data-route="health_report" onclick="nav('health_report')">
     <span class="nav-icon">▤</span> Health Report
   </button>
+  <button class="nav-item" data-route="exec_slides" onclick="nav('exec_slides')">
+    <span class="nav-icon">▦</span> BIOS Executive Update
+  </button>
 
   <div class="nav-section">Platform</div>
   <button class="nav-item" data-route="provenance" onclick="nav('provenance')">
@@ -1604,21 +1685,19 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 
     <!-- ── TESTING INTELLIGENCE ── -->
     <div class="view" id="view-testing-intel">
-      <div id="section-testing-intel" class="section">
-        <div class="section-header">
-          <h2 class="section-title">Testing Intelligence</h2>
-        </div>
+      <div class="scroll-view">
+        <div id="section-testing-intel">
+          <!-- Tab bar -->
+          <div class="tab-bar" style="margin-bottom:16px">
+            <button class="tab-btn active" id="ti-tab-btn-overview" onclick="_tiSetTab('overview')">Overview</button>
+            <button class="tab-btn" id="ti-tab-btn-analytics" onclick="_tiSetTab('analytics')">Analytics</button>
+            <button class="tab-btn" id="ti-tab-btn-table" onclick="_tiSetTab('table')">Defect Table</button>
+          </div>
 
-        <!-- Tab bar -->
-        <div class="tab-bar" style="margin-bottom:16px">
-          <button class="tab-btn active" id="ti-tab-btn-overview" onclick="_tiSetTab('overview')">Overview</button>
-          <button class="tab-btn" id="ti-tab-btn-analytics" onclick="_tiSetTab('analytics')">Analytics</button>
-          <button class="tab-btn" id="ti-tab-btn-table" onclick="_tiSetTab('table')">Defect Table</button>
+          <div id="ti-tab-overview"></div>
+          <div id="ti-tab-analytics" style="display:none"></div>
+          <div id="ti-tab-table" style="display:none"></div>
         </div>
-
-        <div id="ti-tab-overview"></div>
-        <div id="ti-tab-analytics" style="display:none"></div>
-        <div id="ti-tab-table" style="display:none"></div>
       </div>
     </div>
 
@@ -2477,6 +2556,62 @@ details[open] .ccb-details-sum::before { content:'▼'; }
       </div>
     </div>
 
+    <!-- ── BIOS Executive Update ──────────────────────────────────────── -->
+    <div class="view" id="view-exec_slides">
+      <div class="scroll-view" style="padding:var(--sp-6);max-width:1200px;margin:0 auto">
+
+        <!-- Action bar -->
+        <div style="display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-5)">
+          <button class="pi-btn pi-btn-primary" id="es-generate-btn" onclick="esGenerate()">Generate New Slide</button>
+          <a id="es-download-btn" class="pi-btn" href="/api/exec-slides/download" download style="display:none">Download PPTX</a>
+          <span id="es-status-label" style="color:var(--pi-text-muted);font-size:var(--pi-text-sm)"></span>
+        </div>
+
+        <!-- Generation log (shown during / after generation) -->
+        <div id="es-log-wrap" style="display:none;margin-bottom:var(--sp-5)">
+          <div style="background:var(--pi-surface-2);border:1px solid var(--pi-border);border-radius:var(--pi-r-md);padding:var(--sp-4)">
+            <div style="font-size:var(--pi-text-sm);font-weight:700;color:var(--pi-text-muted);margin-bottom:var(--sp-2)">Generation Log</div>
+            <pre id="es-log" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--pi-text);white-space:pre-wrap;max-height:200px;overflow-y:auto;margin:0"></pre>
+          </div>
+        </div>
+
+        <!-- Slide preview -->
+        <div id="es-preview-wrap" style="display:none">
+          <div style="font-size:var(--pi-text-sm);font-weight:700;color:var(--pi-text-muted);margin-bottom:var(--sp-3);text-transform:uppercase;letter-spacing:.05em">Latest Slide</div>
+          <div id="es-slide-card" style="background:var(--pi-surface);border:1px solid var(--pi-border);border-radius:var(--pi-r-md);overflow:hidden;box-shadow:var(--pi-shadow-sm)">
+            <!-- Slide header -->
+            <div id="es-slide-header" style="background:#1F3648;padding:var(--sp-4) var(--sp-5)">
+              <div id="es-slide-title" style="color:#fff;font-size:20px;font-weight:700;margin-bottom:6px"></div>
+              <div id="es-slide-subheader" style="color:rgba(255,255,255,0.88);font-size:12px;line-height:1.5"></div>
+            </div>
+            <!-- Two-column body -->
+            <div style="display:flex;min-height:280px">
+              <div style="flex:1;border-right:1px solid var(--pi-border)">
+                <div style="background:#548135;color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;padding:6px 16px">PROGRESS</div>
+                <div id="es-progress" style="padding:var(--sp-4);font-size:13px;line-height:1.55"></div>
+              </div>
+              <div style="flex:1">
+                <div style="background:#C55A11;color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;padding:6px 16px">KEY WATCH AREAS</div>
+                <div id="es-watch" style="padding:var(--sp-4);font-size:13px;line-height:1.55"></div>
+              </div>
+            </div>
+            <!-- Focus band -->
+            <div style="background:#4472C4;display:flex;gap:var(--sp-4);padding:var(--sp-3) var(--sp-5);min-height:56px;align-items:flex-start">
+              <div style="color:#fff;font-size:10px;font-weight:700;letter-spacing:.05em;white-space:nowrap;padding-top:2px">FOCUS<br>AREAS</div>
+              <div id="es-focus" style="color:#fff;font-size:12px;line-height:1.5;flex:1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty state -->
+        <div id="es-empty" style="text-align:center;padding:var(--sp-12);color:var(--pi-text-muted)">
+          <div style="font-size:32px;margin-bottom:var(--sp-3)">▦</div>
+          <div style="font-size:var(--pi-text-sm)">No slide generated yet. Click <strong>Generate New Slide</strong> to create this week's update.</div>
+        </div>
+
+      </div>
+    </div>
+
   </div><!-- /content -->
 </div>
 
@@ -2493,6 +2628,7 @@ const state = {
   minutesSummary: null, minutesSessions: null, minutesActions: null, minutesPatterns: null, minutesRecaps: {},
   minutesRecapLoading: false, minutesRecapError: '',
   programConfig: null,
+  execSlides: null,
   hrConfig: null, hrCycles: null, hrLatest: null, hrManifests: null, hrActiveManifest: null,
   raidHygieneSummary: null, raidHygieneFindings: null, raidHygieneTrends: null,
   raidHygienePackage: null, raidHygieneLoading: false, raidHygieneError: '',
@@ -2543,6 +2679,7 @@ const TITLES = {
   ccb:'CCB Pipeline', ccb_session:'CCB Session', run:'Run Pipeline', orch:'Orchestrator',
   program_config:'Program Configuration',
   health_report:'Health Report',
+  exec_slides:'BIOS Executive Update',
 };
 
 async function nav(route, releaseTarget) {
@@ -2577,6 +2714,7 @@ async function loadView(route) {
     case 'orch':          loadOrch(); break;
     case 'program_config': await loadProgramConfig(); break;
     case 'health_report':  await loadHealthReport(); break;
+    case 'exec_slides':    await loadExecSlides(); break;
   }
 }
 
@@ -2588,99 +2726,113 @@ function _defectSignalColor(val, redThreshold, amberThreshold) {
   return 'var(--pi-success)';
 }
 
+function _niceMax(v) {
+  if (v <= 0) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)));
+  const nice = [1,2,5,10].map(f => f*mag).find(f => f >= v) || v;
+  return nice;
+}
+
 function renderDefectKPIBar(summary) {
-  const cards = [
-    { label: 'TOTAL OPEN', val: summary.open ?? '—',
-      color: _defectSignalColor(summary.open ?? 0, 30, 15) },
-    { label: 'CRITICAL / BLOCKER', val: summary.critical_open ?? '—',
-      color: _defectSignalColor(summary.critical_open ?? 0, 3, 1) },
-    { label: 'IN UAT', val: (summary.by_phase ?? {}).UAT ?? '—',
-      color: 'var(--pi-text)' },
-    { label: 'IN SIT', val: (summary.by_phase ?? {}).SIT ?? '—',
-      color: 'var(--pi-text)' },
-    { label: 'NEW (7d)', val: summary.new_7d ?? '—',
-      color: _defectSignalColor(summary.new_7d ?? 0, 10, 5) },
-    { label: 'AVG AGE CRITICAL', val: summary.oldest_critical_age_days
-        ? summary.oldest_critical_age_days + 'd' : '—',
+  const bp = summary.by_phase ?? {};
+  const stats = [
+    { label:'TOTAL OPEN',      val: summary.open ?? '—',          color: _defectSignalColor(summary.open ?? 0, 30, 15) },
+    { label:'CRITICAL',        val: summary.critical_open ?? '—', color: _defectSignalColor(summary.critical_open ?? 0, 3, 1) },
+    { label:'IN UAT',          val: bp.UAT != null ? bp.UAT : '—', color: 'var(--text)' },
+    { label:'IN SIT',          val: bp.SIT != null ? bp.SIT : '—', color: 'var(--text)' },
+    { label:'NEW (7d)',        val: summary.new_7d ?? '—',        color: _defectSignalColor(summary.new_7d ?? 0, 10, 5) },
+    { label:'OLDEST CRITICAL', val: summary.oldest_critical_age_days ? summary.oldest_critical_age_days+'d' : '—',
       color: _defectSignalColor(summary.oldest_critical_age_days ?? 0, 14, 7) },
   ];
-  return cards.map(c => `
-    <div style="display:flex;flex-direction:column;align-items:center;padding:4px 16px;gap:2px;min-width:72px;border-right:1px solid rgba(255,255,255,0.12)">
-      <span style="font-size:1.05rem;font-weight:800;color:${c.color};line-height:1.1">${c.val}</span>
-      <span style="font-size:0.58rem;font-weight:600;opacity:0.55;text-transform:uppercase;letter-spacing:.07em;white-space:nowrap">${c.label}</span>
+  return stats.map((s, i) => `
+    <div style="flex:1;min-width:80px;padding:14px 18px;${i < stats.length-1 ? 'border-right:1px solid var(--border)' : ''}">
+      <div style="font-size:2rem;font-weight:800;color:${s.color};line-height:1;font-variant-numeric:tabular-nums">${s.val}</div>
+      <div style="font-size:10px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.08em;margin-top:6px">${s.label}</div>
     </div>`).join('');
 }
 
-function renderSoWhatPanel(insights, isFallback = false) {
-  if (!insights) return '';
-  function _esc(s) { const d = document.createElement('div'); d.textContent = String(s || ''); return d.innerHTML; }
-  const badge = isFallback
-    ? `<span class="pi-badge pi-badge-warning" style="margin-left:8px">Rule-based</span>`
-    : `<span class="pi-badge pi-badge-accent" style="margin-left:8px">AI</span>`;
-  const findingsHtml = (insights.findings ?? []).slice(0, 5).map(f => {
-    const sevColor = f.severity === 'critical' ? 'var(--pi-danger)'
-      : f.severity === 'warning' ? 'var(--pi-warning)' : 'var(--pi-text-muted)';
-    return `<li style="margin-bottom:6px">
-      <span style="color:${sevColor};font-weight:600">${_esc(f.title)}</span>
-      ${f.evidence ? `<span style="color:var(--pi-text-muted);font-size:0.8em"> — ${_esc(f.evidence)}</span>` : ''}
-    </li>`;
-  }).join('');
-  return `
-    <div class="pi-card" id="defect-sowhat-panel" style="margin-bottom:16px">
-      <div class="pi-card-title" style="cursor:pointer;user-select:none"
-           onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-        KEY THINGS TO KNOW — DEFECTS ${badge}
-        <span style="margin-left:auto;font-size:0.9em;opacity:0.5">▾</span>
-      </div>
-      <div id="defect-sowhat-body">
-        <p style="margin:0 0 10px;color:var(--pi-text)">${_esc(insights.brief ?? '')}</p>
-        ${findingsHtml ? `<ul style="margin:0;padding-left:18px">${findingsHtml}</ul>` : ''}
-      </div>
-    </div>`;
+function renderReleaseHealthStrip(perRelease) {
+  if (!perRelease || !perRelease.length) return '<div style="color:var(--text-m);padding:16px">No release data.</div>';
+  const trendIcon = t => t === 'worsening' ? '↑' : t === 'improving' ? '↓' : '→';
+  const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--text-m)';
+  const trendLabel = t => t === 'worsening' ? 'Worsening' : t === 'improving' ? 'Improving' : 'Stable';
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:8px">` +
+    perRelease.map(r => {
+      const bp = r.by_phase || {};
+      const phaseParts = [
+        bp.UAT > 0 && `UAT: ${bp.UAT}`,
+        bp.SIT > 0 && `SIT: ${bp.SIT}`,
+        r.new_7d > 0 && `New: ${r.new_7d}`
+      ].filter(Boolean);
+      const phaseRow = phaseParts.length ? phaseParts.join(' · ') : (r.open === 0 ? 'No open defects' : 'No phase data');
+      return `
+        <div class="pi-card" style="cursor:pointer;padding:16px 18px"
+             onclick="nav('releases');setTimeout(()=>_jumpToRelease&&_jumpToRelease('${r.release.replace(/'/g,"\\'")}'),400)"
+             title="Click to view ${r.release} in Releases">
+          <div style="font-size:10px;font-weight:800;color:var(--text-m);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">${r.release}</div>
+          <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
+            <span style="font-size:2.6rem;font-weight:800;line-height:1;color:${trendColor(r.trend)};font-variant-numeric:tabular-nums">${r.open}</span>
+            <div style="display:flex;flex-direction:column;gap:2px">
+              <span style="font-size:13px;color:${trendColor(r.trend)};font-weight:700">${trendIcon(r.trend)} ${trendLabel(r.trend)}</span>
+              <span style="font-size:10px;color:var(--text-m)">open defects</span>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text-m);border-top:1px solid var(--border);padding-top:8px">${phaseRow}</div>
+          ${r.critical_open > 0 ? `<div style="font-size:11px;color:var(--pi-danger);font-weight:600;margin-top:5px">⚠ ${r.critical_open} critical open</div>` : ''}
+        </div>`;
+    }).join('') +
+  `</div>`;
 }
 
-// Stubs — implemented in Tasks 8–10
 function renderDefectChart(type, data, opts = {}) {
-  const W = opts.width || 320, H = opts.height || 180;
+  const W = opts.width || 340, H = opts.height || 220;
 
+  // ── density card ─────────────────────────────────────────────────────────────
   if (type === 'density_card') {
     const sig = data.signal === 'high' ? 'var(--pi-danger)' : data.signal === 'medium' ? 'var(--pi-warning)' : 'var(--pi-success)';
-    return `<div style="text-align:center;padding:24px 16px">
-      <div style="font-size:2rem;font-weight:800;color:${sig}">${data.density_ratio ?? '—'}</div>
-      <div style="font-size:0.75rem;color:var(--pi-text-muted);text-transform:uppercase;letter-spacing:.06em">Defects per Active Feature</div>
-      <div style="margin-top:8px;font-size:0.8rem;color:var(--pi-text-muted)">${data.open_defects ?? 0} open defects · ${data.active_features ?? 0} active features</div>
+    const sigLabel = data.signal === 'high' ? 'High Risk' : data.signal === 'medium' ? 'Medium Risk' : 'Low Risk';
+    const hasFeatures = (data.active_features ?? 0) > 0;
+    const ratioDisplay = hasFeatures ? (data.density_ratio ?? '0') : '—';
+    const explanation = hasFeatures
+      ? `${data.open_defects ?? 0} open defects across ${data.active_features} active features`
+      : `${data.open_defects ?? 0} open defects · no active features tracked`;
+    return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px;gap:8px;text-align:center">
+      <div style="font-size:3rem;font-weight:800;color:${sig};line-height:1;font-variant-numeric:tabular-nums">${ratioDisplay}</div>
+      <div style="font-size:10px;color:var(--text-m);text-transform:uppercase;letter-spacing:.08em">defects per active feature</div>
+      <div style="margin-top:4px;font-size:12px;font-weight:700;color:${sig}">${sigLabel}</div>
+      <div style="margin-top:8px;font-size:11px;color:var(--text-m);max-width:200px;line-height:1.5">${explanation}</div>
     </div>`;
   }
 
+  // ── priority horizontal bars ─────────────────────────────────────────────────
   if (type === 'priority_bar') {
-    // Horizontal stacked bar by priority
-    const priorities = ['Critical','Blocker','Highest','High','Medium','Low'];
     const items = (data.by_priority || []).slice(0, 6);
-    const total = items.reduce((s, i) => s + i.count, 0) || 1;
-    const colors = {'Critical':'var(--pi-danger)','Blocker':'var(--pi-danger)',
-      'Highest':'var(--pi-danger)','High':'var(--pi-warning)',
-      'Medium':'var(--pi-accent)','Low':'var(--pi-text-muted)'};
-    const bars = items.map(item => {
-      const w = Math.round(item.pct);
-      const col = colors[item.label] || 'var(--pi-text-muted)';
-      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <div style="width:90px;font-size:0.75rem;color:var(--pi-text-muted);text-align:right">${item.label}</div>
-        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
-          <div style="width:${w}%;background:${col};height:100%;border-radius:3px;transition:width .3s"></div>
+    const maxC = Math.max(...items.map(i => i.count), 1);
+    const colors = {Critical:'var(--pi-danger)',Blocker:'var(--pi-danger)',Highest:'var(--pi-danger)',
+      'P1 Critical':'var(--pi-danger)','P2 High':'var(--pi-warning)','P3 Medium':'var(--accent)',
+      'P4 Low':'var(--text-m)',High:'var(--pi-warning)',Medium:'var(--accent)',Low:'var(--text-m)'};
+    if (!items.length) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No data</div>`;
+    return `<div style="padding:8px 4px">` + items.map(item => {
+      const w = Math.max(2, Math.round((item.count / maxC) * 100));
+      const col = colors[item.label] || 'var(--accent)';
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <div style="width:96px;font-size:11px;color:var(--text-m);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${item.label}">${item.label}</div>
+        <div style="flex:1;background:var(--surface-2);border-radius:4px;height:16px;overflow:hidden;position:relative">
+          <div style="width:${w}%;background:${col};height:100%;border-radius:4px;transition:width .3s"></div>
         </div>
-        <div style="width:30px;font-size:0.75rem;color:var(--pi-text-muted)">${item.count}</div>
+        <div style="width:28px;font-size:11px;font-weight:700;color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums">${item.count}</div>
       </div>`;
-    }).join('');
-    return `<div style="padding:8px 0">${bars}</div>`;
+    }).join('') + `</div>`;
   }
 
+  // ── phase donut ───────────────────────────────────────────────────────────────
   if (type === 'phase_donut') {
     const items = data.by_phase || [];
     const total = items.reduce((s, i) => s + i.count, 0) || 1;
-    const phaseColors = {'UAT':'var(--pi-accent)','SIT':'var(--pi-warning)','Prod':'var(--pi-danger)','Unknown':'var(--pi-text-muted)'};
-    const cx = W / 2, cy = H / 2, r = Math.min(cx, cy) - 20, innerR = r * 0.55;
+    const phaseColors = {UAT:'var(--accent)',SIT:'var(--pi-warning)',Prod:'var(--pi-danger)',Unknown:'var(--border-strong)'};
+    const DW = 260, DH = 180, cx = 130, cy = 88, r = 68, innerR = r * 0.58;
     let paths = '', angle = -Math.PI / 2;
-    const legend = items.map(item => {
+    const segments = items.map(item => {
       const sweep = (item.count / total) * 2 * Math.PI;
       const x1 = cx + r * Math.cos(angle), y1 = cy + r * Math.sin(angle);
       angle += sweep;
@@ -2688,150 +2840,192 @@ function renderDefectChart(type, data, opts = {}) {
       const ix1 = cx + innerR * Math.cos(angle - sweep), iy1 = cy + innerR * Math.sin(angle - sweep);
       const ix2 = cx + innerR * Math.cos(angle), iy2 = cy + innerR * Math.sin(angle);
       const large = sweep > Math.PI ? 1 : 0;
-      const col = phaseColors[item.label] || 'var(--pi-text-muted)';
-      paths += `<path d="M${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} L${ix2},${iy2} A${innerR},${innerR} 0 ${large},0 ${ix1},${iy1} Z" style="fill:${col};opacity:0.85"/>`;
-      return `<div style="display:flex;align-items:center;gap:4px;font-size:0.72rem">
-        <div style="width:8px;height:8px;border-radius:50%;background:${col}"></div>
-        <span style="color:var(--pi-text-muted)">${item.label} (${item.count})</span>
-      </div>`;
-    }).join('');
-    return `<div style="display:flex;align-items:center;gap:16px;padding:8px">
-      <svg width="${W*0.6}" height="${H}" viewBox="0 0 ${W*0.6} ${H}">${paths}
-        <text x="${cx*0.6}" y="${cy}" text-anchor="middle" dominant-baseline="middle"
-          style="font-size:1.1rem;font-weight:700;fill:var(--pi-text)">${total}</text>
-        <text x="${cx*0.6}" y="${cy+16}" text-anchor="middle"
-          style="font-size:0.6rem;fill:var(--pi-text-muted)">TOTAL</text>
+      const midAngle = angle - sweep / 2;
+      const col = phaseColors[item.label] || 'var(--border-strong)';
+      paths += `<path d="M${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} L${ix2.toFixed(1)},${iy2.toFixed(1)} A${innerR},${innerR} 0 ${large},0 ${ix1.toFixed(1)},${iy1.toFixed(1)} Z" style="fill:${col};opacity:0.88"/>`;
+      const pct = Math.round(item.count / total * 100);
+      const labelR = (r + innerR) / 2;
+      if (pct >= 8) paths += `<text x="${(cx + labelR * Math.cos(midAngle)).toFixed(1)}" y="${(cy + labelR * Math.sin(midAngle) + 3).toFixed(1)}" text-anchor="middle" style="font-size:9px;font-weight:700;fill:#fff">${pct}%</text>`;
+      return {label: item.label, count: item.count, col};
+    });
+    const legend = segments.map(s => `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 8px 2px 0;font-size:11px;color:var(--text-m)"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.col}"></span>${s.label} (${s.count})</span>`).join('');
+    return `<div style="display:flex;flex-direction:column;align-items:center">
+      <svg width="100%" height="${DH}" viewBox="0 0 ${DW} ${DH}" preserveAspectRatio="xMidYMid meet">
+        ${paths}
+        <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" style="font-size:1.3rem;font-weight:800;fill:var(--text)">${total}</text>
+        <text x="${cx}" y="${cy+17}" text-anchor="middle" style="font-size:8px;fill:var(--text-m);letter-spacing:.08em">TOTAL</text>
       </svg>
-      <div style="display:flex;flex-direction:column;gap:6px">${legend}</div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;padding:6px 8px 4px">${legend}</div>
     </div>`;
   }
 
+  // ── product group bars ────────────────────────────────────────────────────────
   if (type === 'product_bar') {
     const items = (data.by_product_group || []).slice(0, 8);
-    const maxCount = Math.max(...items.map(i => i.count), 1);
-    const bars = items.map(item => {
-      const w = Math.round((item.count / maxCount) * 100);
-      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
-        <div style="width:100px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.label}</div>
-        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:12px;overflow:hidden">
-          <div style="width:${w}%;background:var(--pi-accent);height:100%;border-radius:3px"></div>
+    const maxC = Math.max(...items.map(i => i.count), 1);
+    if (!items.length) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No data</div>`;
+    return `<div style="padding:6px 4px">` + items.map(item => {
+      const w = Math.max(2, Math.round((item.count / maxC) * 100));
+      const lbl = item.label.length > 15 ? item.label.slice(0,14)+'…' : item.label;
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px">
+        <div style="width:96px;font-size:11px;color:var(--text-m);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${item.label}">${lbl}</div>
+        <div style="flex:1;background:var(--surface-2);border-radius:3px;height:12px;overflow:hidden">
+          <div style="width:${w}%;background:var(--accent);height:100%;border-radius:3px;transition:width .3s"></div>
         </div>
-        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.count}</div>
+        <div style="width:28px;font-size:11px;font-weight:700;color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums">${item.count}</div>
       </div>`;
-    }).join('');
-    return `<div style="padding:6px 0">${bars}</div>`;
+    }).join('') + `</div>`;
   }
 
+  // ── timeline dual (new vs closed) ────────────────────────────────────────────
   if (type === 'timeline_dual' || type === 'reopened_area') {
-    // Shared SVG line chart for timeline data
     const series = data || [];
-    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No data</div>`;
-    const pad = {t:12,r:8,b:28,l:36};
+    if (!series.length) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No data</div>`;
+    const pad = {t:32,r:14,b:34,l:32};
     const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
     const key1 = type === 'timeline_dual' ? 'new_count' : 'reopened_count';
-    const key2 = 'closed_count';
     const vals1 = series.map(p => p[key1] || 0);
-    const vals2 = series.map(p => p[key2] || 0);
-    const maxY = Math.max(...vals1, ...vals2, 1);
+    const vals2 = series.map(p => p.closed_count || 0);
+    const maxY = _niceMax(Math.max(...vals1, ...vals2, 1));
+    if (maxY === 0) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No ${type === 'timeline_dual' ? 'new or closed' : 'reopened'} defects in period</div>`;
     const step = cw / (series.length - 1 || 1);
-
-    function toSVGPath(vals) {
-      return vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${pad.l + i * step},${pad.t + ch - (v / maxY) * ch}`).join(' ');
-    }
-
-    const labels = [series[0]?.date?.slice(5), series[Math.floor(series.length/2)]?.date?.slice(5), series[series.length-1]?.date?.slice(5)];
-    const labelX = [pad.l, pad.l + cw/2, pad.l + cw];
-
-    const gridLines = [0, 0.5, 1].map(f =>
-      `<line x1="${pad.l}" y1="${pad.t + ch - f * ch}" x2="${pad.l+cw}" y2="${pad.t + ch - f * ch}" style="stroke:var(--pi-border);stroke-width:1"/>`
-    ).join('');
-
-    const areaPath = type === 'reopened_area'
-      ? `<path d="${toSVGPath(vals1)} L${pad.l + (series.length-1)*step},${pad.t+ch} L${pad.l},${pad.t+ch} Z" style="fill:var(--pi-warning);opacity:0.15"/>`
-      : '';
-
-    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-      ${gridLines}
-      ${areaPath}
-      <path d="${toSVGPath(vals1)}" style="fill:none;stroke:var(--pi-accent);stroke-width:2"/>
-      ${type === 'timeline_dual' ? `<path d="${toSVGPath(vals2)}" style="fill:none;stroke:var(--pi-success);stroke-width:2;stroke-dasharray:4,2"/>` : ''}
-      ${labelX.map((x,i) => `<text x="${x}" y="${H-4}" text-anchor="middle" style="font-size:0.6rem;fill:var(--pi-text-muted)">${labels[i]||''}</text>`).join('')}
-      ${type === 'timeline_dual' ? `<text x="${pad.l+4}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-accent)">● New</text><text x="${pad.l+40}" y="${pad.t+10}" style="font-size:0.6rem;fill:var(--pi-success)">– Closed</text>` : ''}
+    const py = v => (pad.t + ch - (v / maxY) * ch).toFixed(1);
+    const px = i => (pad.l + i * step).toFixed(1);
+    const toPath = vals => vals.map((v, i) => `${i===0?'M':'L'}${px(i)},${py(v)}`).join(' ');
+    const yTicks = [0, Math.round(maxY/2), maxY].map(v =>
+      `<line x1="${pad.l}" y1="${py(v)}" x2="${pad.l+cw}" y2="${py(v)}" style="stroke:var(--border);stroke-width:1;stroke-dasharray:3,3"/>
+       <text x="${pad.l-5}" y="${+py(v)+3}" text-anchor="end" style="font-size:9px;fill:var(--text-m);font-family:var(--mono)">${v}</text>`).join('');
+    const dateIdx = [0, Math.floor((series.length-1)/2), series.length-1];
+    const dates = [...new Set(dateIdx)].map(i =>
+      `<text x="${px(i)}" y="${H-6}" text-anchor="${i===0?'start':i===series.length-1?'end':'middle'}" style="font-size:9px;fill:var(--text-m)">${series[i]?.date?.slice(5)||''}</text>`).join('');
+    return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      ${yTicks}
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" style="stroke:var(--border);stroke-width:1"/>
+      ${type === 'reopened_area' ? `<path d="${toPath(vals1)} L${px(series.length-1)},${pad.t+ch} L${pad.l},${pad.t+ch} Z" style="fill:var(--pi-warning);opacity:0.12"/>` : ''}
+      <path d="${toPath(vals1)}" style="fill:none;stroke:var(--accent);stroke-width:2"/>
+      ${type === 'timeline_dual' ? `<path d="${toPath(vals2)}" style="fill:none;stroke:var(--pi-success);stroke-width:2;stroke-dasharray:4,2"/>` : ''}
+      ${dates}
+      <text x="${pad.l+cw}" y="${pad.t-8}" text-anchor="end" style="font-size:9px;fill:var(--accent)">● ${type==='timeline_dual'?'New':'Reopened'}</text>
+      ${type === 'timeline_dual' ? `<text x="${pad.l+cw-58}" y="${pad.t-8}" text-anchor="end" style="font-size:9px;fill:var(--pi-success)">— Closed</text>` : ''}
     </svg>`;
   }
 
+  // ── burn-down ─────────────────────────────────────────────────────────────────
   if (type === 'burndown') {
-    const series = (data.weeks || data.timeline || []);
-    const forecast = data.forecast;
-    if (!series.length) return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No trend data</div>`;
-    const pad = {t:12,r:8,b:28,l:36};
-    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const series = data.timeline || data.weeks || [];
+    const forecast = data.forecast || {};
+    if (!series.length) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No timeline data</div>`;
     const vals = series.map(p => p.open_total ?? p.open ?? 0);
-    const maxY = Math.max(...vals, 1);
-    const step = cw / (series.length - 1 || 1);
-    const linePath = vals.map((v, i) => `${i===0?'M':'L'}${pad.l+i*step},${pad.t+ch-(v/maxY)*ch}`).join(' ');
-    const dots = vals.map((v, i) => `<circle cx="${pad.l+i*step}" cy="${pad.t+ch-(v/maxY)*ch}" r="3" style="fill:var(--pi-danger)"/>`).join('');
-
-    let forecastPath = '';
-    if (forecast?.projected_zero_days && forecast.slope < 0) {
-      const lastX = pad.l + (series.length - 1) * step;
-      const extendSteps = Math.min(forecast.projected_zero_days, series.length);
-      const projX = lastX + extendSteps * step;
-      forecastPath = `<line x1="${lastX}" y1="${pad.t+ch-(vals[vals.length-1]/maxY)*ch}" x2="${projX}" y2="${pad.t+ch}" style="stroke:var(--pi-success);stroke-width:1.5;stroke-dasharray:5,3;opacity:0.6"/>`;
+    const maxY = _niceMax(Math.max(...vals, 1));
+    const minY = Math.min(...vals);
+    const slope = forecast.slope ?? 0;
+    if (Math.abs(slope) < 0.05 && maxY - minY <= 1) {
+      return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:${H}px;gap:6px">
+        <div style="font-size:3rem;font-weight:800;color:var(--pi-warning);line-height:1;font-variant-numeric:tabular-nums">${vals[vals.length-1]}</div>
+        <div style="font-size:10px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.08em">Open Defects</div>
+        <div style="font-size:11px;color:var(--text-m);margin-top:6px">→ Stable · no net change over ${series.length}d</div>
+      </div>`;
     }
-
-    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" style="stroke:var(--pi-border);stroke-width:1"/>
-      <line x1="${pad.l}" y1="${pad.t+ch}" x2="${pad.l+cw}" y2="${pad.t+ch}" style="stroke:var(--pi-border);stroke-width:1"/>
+    const pad = {t:22,r:16,b:34,l:34};
+    const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+    const step = cw / (series.length - 1 || 1);
+    const py = v => (pad.t + ch - (v / maxY) * ch).toFixed(1);
+    const px = i => (pad.l + i * step).toFixed(1);
+    const linePath = vals.map((v, i) => `${i===0?'M':'L'}${px(i)},${py(v)}`).join(' ');
+    const areaPath = `${linePath} L${px(series.length-1)},${pad.t+ch} L${pad.l},${pad.t+ch} Z`;
+    const yTicks = [0, Math.round(maxY/2), maxY].map(v =>
+      `<line x1="${pad.l}" y1="${py(v)}" x2="${pad.l+cw}" y2="${py(v)}" style="stroke:var(--border);stroke-width:1;${v===0?'':'stroke-dasharray:3,3'}"/>
+       <text x="${pad.l-6}" y="${+py(v)+3}" text-anchor="end" style="font-size:9px;fill:var(--text-m);font-family:var(--mono)">${v}</text>`).join('');
+    const dateIdx = [...new Set([0, Math.floor((series.length-1)/2), series.length-1])];
+    const dates = dateIdx.map(i =>
+      `<text x="${px(i)}" y="${H-6}" text-anchor="${i===0?'start':i===series.length-1?'end':'middle'}" style="font-size:9px;fill:var(--text-m)">${series[i]?.date?.slice(5)||''}</text>`).join('');
+    let forecastPath = '';
+    if (forecast.projected_zero_days && slope < 0) {
+      const lx = +px(series.length-1);
+      const extPx = Math.min(forecast.projected_zero_days * step, cw * 0.35);
+      forecastPath = `<line x1="${lx}" y1="${py(vals[vals.length-1])}" x2="${(lx+extPx).toFixed(1)}" y2="${py(0)}" style="stroke:var(--pi-success);stroke-width:1.5;stroke-dasharray:5,3;opacity:0.7"/>
+        <text x="${pad.l+cw}" y="${pad.t-6}" text-anchor="end" style="font-size:9px;fill:var(--pi-success)">Est. close: ${forecast.projected_close_date||''}</text>`;
+    }
+    return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      ${yTicks}
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t+ch}" style="stroke:var(--border);stroke-width:1"/>
+      <path d="${areaPath}" style="fill:var(--pi-danger);opacity:0.10"/>
       <path d="${linePath}" style="fill:none;stroke:var(--pi-danger);stroke-width:2"/>
       ${forecastPath}
-      ${dots}
-      ${forecast?.projected_close_date ? `<text x="${W-4}" y="${pad.t+10}" text-anchor="end" style="font-size:0.6rem;fill:var(--pi-success)">Proj. close: ${forecast.projected_close_date}</text>` : ''}
+      ${dates}
     </svg>`;
   }
 
+  // ── cross-release bar ─────────────────────────────────────────────────────────
   if (type === 'cross_release_bar') {
     const items = data || [];
+    if (!items.length) return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">No data</div>`;
     const maxVal = Math.max(...items.map(i => i.open), 1);
-    const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
-    const bars = items.map(item => {
-      const w = Math.round((item.open / maxVal) * 100);
-      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <div style="width:110px;font-size:0.72rem;color:var(--pi-text-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.release}</div>
-        <div style="flex:1;background:var(--pi-surface-2);border-radius:3px;height:14px;overflow:hidden">
-          <div style="width:${w}%;background:${trendColor(item.trend)};height:100%;border-radius:3px"></div>
+    const trendChip = t => {
+      if (t === 'worsening') return `<span style="font-size:11px;color:var(--pi-danger);font-weight:700">↑</span>`;
+      if (t === 'improving') return `<span style="font-size:11px;color:var(--pi-success);font-weight:700">↓</span>`;
+      return `<span style="font-size:11px;color:var(--text-m)">→</span>`;
+    };
+    return `<div style="padding:6px 4px">` + items.map(item => {
+      const w = Math.max(2, Math.round((item.open / maxVal) * 100));
+      return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <div style="width:110px;font-size:11px;color:var(--text-m);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${item.release}">${item.release}</div>
+        <div style="flex:1;background:var(--surface-2);border-radius:3px;height:14px;overflow:hidden">
+          <div style="width:${w}%;background:var(--accent);height:100%;border-radius:3px;transition:width .3s"></div>
         </div>
-        <div style="width:24px;font-size:0.72rem;color:var(--pi-text-muted)">${item.open}</div>
+        <div style="display:flex;align-items:center;gap:4px;min-width:40px">
+          <span style="font-size:11px;font-weight:700;color:var(--text-2);font-variant-numeric:tabular-nums">${item.open}</span>
+          ${trendChip(item.trend)}
+        </div>
       </div>`;
-    }).join('');
-    return `<div style="padding:6px 0">${bars}</div>`;
+    }).join('') + `<div style="font-size:9px;color:var(--text-m);margin-top:10px;text-align:right">↑ worsening · → stable · ↓ improving</div></div>`;
   }
 
-  return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Unknown chart type: ${type}</div>`;
+  return `<div style="padding:20px;color:var(--text-m);text-align:center;font-size:12px">Unknown chart type: ${type}</div>`;
 }
+
 function renderDefectAnalyticsGrid(v2) {
-  if (!v2) return '<div style="padding:24px;color:var(--pi-text-muted)">Loading…</div>';
+  if (!v2) return '<div style="padding:24px;color:var(--text-m)">No data available.</div>';
   const dist = v2.distributions || {};
   const timeline = v2.timeline || [];
   const forecast = v2.forecast || {};
+  const summary = v2.summary || {};
 
-  function card(title, content) {
-    return `<div class="pi-card" style="min-width:280px">
+  function card(title, content, opts = {}) {
+    return `<div class="pi-card" style="${opts.style||''}">
       <div class="pi-card-title">${title}</div>
       ${content}
     </div>`;
   }
 
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">
-    ${card('DEFECT BURN-DOWN', renderDefectChart('burndown', {timeline: timeline.slice(-30), forecast}))}
-    ${card('PRIORITY DISTRIBUTION', renderDefectChart('priority_bar', dist))}
-    ${card('PHASE BREAKDOWN', renderDefectChart('phase_donut', dist))}
-    ${card('DEFECT BY PRODUCT GROUP', renderDefectChart('product_bar', dist))}
-    ${card('NEW vs CLOSED PER DAY (30d)', renderDefectChart('timeline_dual', timeline.slice(-30)))}
-    ${card('REOPENED DEFECTS', renderDefectChart('reopened_area', timeline.slice(-30)))}
-    ${card('DEFECT DENSITY', renderDefectChart('density_card', v2.density || {}))}
-  </div>`;
+  const open30 = timeline.slice(-30);
+  const open90 = timeline;
+
+  const bp = summary.by_phase || {};
+  let dominant = 'Unknown', dmax = -1;
+  ['UAT','SIT','Prod'].forEach(k => { if ((bp[k]||0) > dmax) { dmax = bp[k]||0; dominant = k; } });
+  const summaryLine = `<div style="font-size:11px;color:var(--text-m);margin-bottom:16px;font-weight:600">${summary.open ?? 0} open · ${summary.total ?? 0} total · dominant: ${dominant}</div>`;
+
+  const phaseNote = summary.by_phase ? (() => {
+    const parts = [bp.UAT && `UAT: ${bp.UAT}`, bp.SIT && `SIT: ${bp.SIT}`, bp.Prod && `Prod: ${bp.Prod}`].filter(Boolean);
+    return parts.length ? `<div style="font-size:11px;color:var(--text-m);margin-top:8px">${parts.join(' · ')} open defects</div>` : '';
+  })() : '';
+
+  return summaryLine + `
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px;align-items:start">
+      ${card('PHASE BREAKDOWN — ALL DEFECTS', renderDefectChart('phase_donut', dist) + phaseNote)}
+      ${card('PRIORITY DISTRIBUTION', renderDefectChart('priority_bar', dist))}
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px;align-items:start">
+      ${card('DEFECT BURN-DOWN (90d)', renderDefectChart('burndown', {timeline: open90, forecast}))}
+      ${card('NEW vs CLOSED PER DAY (30d)', renderDefectChart('timeline_dual', open30))}
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px;align-items:start">
+      ${card('DEFECT BY PRODUCT GROUP', renderDefectChart('product_bar', dist))}
+      ${card('DEFECT DENSITY', renderDefectChart('density_card', v2.density || {}))}
+    </div>`;
 }
+
 function renderDefectTable(defects, opts = {}) {
   if (!defects || !defects.length) {
     return `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">No defects found.</div>`;
@@ -2839,7 +3033,6 @@ function renderDefectTable(defects, opts = {}) {
   const jiraBase = opts.jiraBase || 'https://shw-agile.atlassian.net/browse/';
   const showRelease = opts.showRelease || false;
 
-  // Build unique filter values
   const priorities = [...new Set(defects.map(d => d.priority || 'Unknown'))].sort();
   const phases = [...new Set(defects.map(d => d.phase || 'Unknown'))].sort();
   const statuses = [...new Set(defects.map(d => d.status_class || 'Unknown'))].sort();
@@ -2896,7 +3089,6 @@ function renderDefectTable(defects, opts = {}) {
 
   const relHeader = showRelease ? `<th style="padding:6px 8px">Release</th>` : '';
 
-  // Register filter function globally before innerHTML insertion (script tags in innerHTML don't execute)
   window[uid + '_applyFilters'] = function() {
     const pri = document.getElementById(uid + '_pri') ? document.getElementById(uid + '_pri').value.toLowerCase() : '';
     const phase = document.getElementById(uid + '_phase') ? document.getElementById(uid + '_phase').value.toLowerCase() : '';
@@ -2934,67 +3126,122 @@ function renderDefectTable(defects, opts = {}) {
       </table>
     </div>`;
 }
-function renderReleaseHealthStrip(perRelease) {
-  if (!perRelease || !perRelease.length) return '<div style="color:var(--pi-text-muted);padding:16px">No release data.</div>';
-  const trendIcon = t => t === 'worsening' ? '↑' : t === 'improving' ? '↓' : '→';
-  const trendColor = t => t === 'worsening' ? 'var(--pi-danger)' : t === 'improving' ? 'var(--pi-success)' : 'var(--pi-warning)';
-  return `<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px">` +
-    perRelease.map(r => `
-      <div class="pi-card" style="min-width:180px;max-width:220px;cursor:pointer;flex:1"
-           onclick="nav('releases');setTimeout(()=>_jumpToRelease&&_jumpToRelease('${r.release.replace(/'/g,"\\'")}'),400)"
-           title="Click to open ${r.release} Defects tab">
-        <div style="font-size:0.75rem;font-weight:700;color:var(--pi-text);margin-bottom:6px">${r.release}</div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:1.4rem;font-weight:800;color:${trendColor(r.trend)}">${r.open}</span>
-          <span style="font-size:1.1rem;color:${trendColor(r.trend)}">${trendIcon(r.trend)}</span>
-        </div>
-        <div style="font-size:0.68rem;color:var(--pi-text-muted);margin-top:4px">
-          ${r.critical_open > 0 ? `<span style="color:var(--pi-danger)">${r.critical_open} critical</span> · ` : ''}
-          Dominant: ${r.dominant_phase}
-        </div>
-      </div>`).join('') +
-  `</div>`;
+
+function _renderTroubleBrewing(data) {
+  const bugs = data?.bugs || [];
+  const count = data?.count ?? 0;
+  const days = data?.days ?? 30;
+  if (count === 0) {
+    return `<div class="pi-card" style="border-left:3px solid var(--pi-success)">
+      <div class="pi-card-title">TROUBLE BREWING — UNVERSIONED UAT BUGS (${days}d)</div>
+      <div style="font-size:12px;color:var(--pi-success);font-weight:600">No unversioned UAT bugs in the last ${days} days</div>
+    </div>`;
+  }
+  const priColor = p => {
+    const pl = (p||'').toLowerCase();
+    if (['critical','blocker','highest','p1 critical'].includes(pl)) return 'var(--pi-danger)';
+    if (['high','p2 high'].includes(pl)) return 'var(--pi-warning)';
+    return 'var(--text-m)';
+  };
+  const rows = bugs.slice(0, 15).map(b => `
+    <tr style="border-bottom:1px solid var(--border)">
+      <td style="padding:5px 8px;white-space:nowrap">
+        <a href="https://shw-agile.atlassian.net/browse/${b.issue_key}" target="_blank"
+           style="color:var(--accent);font-weight:600;font-size:0.82rem">${b.issue_key}</a>
+      </td>
+      <td style="padding:5px 8px;font-size:0.78rem;color:${priColor(b.priority)};font-weight:600">${b.priority || '—'}</td>
+      <td style="padding:5px 8px;font-size:0.78rem;color:var(--text-m)">${b.status || '—'}</td>
+      <td style="padding:5px 8px;font-size:0.78rem;color:var(--text-m)">${b.product_group || '—'}</td>
+      <td style="padding:5px 8px;font-size:0.78rem;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          title="${(b.summary||'').replace(/"/g,'&quot;')}">${(b.summary||'').slice(0,70)}</td>
+      <td style="padding:5px 8px;font-size:0.78rem;color:var(--text-m);text-align:right;white-space:nowrap">${b.days_since_update != null ? b.days_since_update+'d ago' : '—'}</td>
+    </tr>`).join('');
+  const moreNote = count > 15 ? `<div style="font-size:11px;color:var(--text-m);margin-top:8px;text-align:right">${count - 15} more not shown</div>` : '';
+  return `<div class="pi-card" style="border-left:3px solid var(--pi-warning)">
+    <div class="pi-card-title" style="gap:8px">
+      TROUBLE BREWING — UNVERSIONED UAT BUGS (${days}d)
+      <span class="pi-badge pi-badge-warning" style="margin-left:4px">${count}</span>
+      <span style="margin-left:auto;font-size:10px;font-weight:400;color:var(--text-m)">UAT bugs with no Affects Version or Fix Version set</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-family:inherit">
+        <thead>
+          <tr style="background:var(--surface-2)">
+            <th style="padding:5px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Key</th>
+            <th style="padding:5px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Priority</th>
+            <th style="padding:5px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Status</th>
+            <th style="padding:5px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Product Group</th>
+            <th style="padding:5px 8px;text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Summary</th>
+            <th style="padding:5px 8px;text-align:right;font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m)">Updated</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    ${moreNote}
+  </div>`;
 }
-
-// ─── END SHARED DEFECT RENDER PRIMITIVES ────────────────────────────────────
-
-// ── Testing Intelligence view ─────────────────────────────────────────────────
 
 let _tiLoaded = false;
 let _tiData = null;
 
 async function loadTestingIntel() {
-  if (_tiLoaded) return;  // already loaded this session
+  if (_tiLoaded) return;
 
-  const [overview, intel] = await Promise.all([
+  document.getElementById('ti-tab-overview').innerHTML = `
+    <div style="display:flex;gap:12px;margin-bottom:20px">
+      ${[1,2,3,4,5,6].map(() => `<div class="skeleton" style="flex:1;height:72px;border-radius:var(--r)"></div>`).join('')}
+    </div>
+    <div class="skeleton" style="height:140px;margin-bottom:16px;border-radius:var(--r)"></div>
+    <div class="skeleton" style="height:260px;border-radius:var(--r)"></div>`;
+
+  const activeSet = new Set(NEAR_TERM_RELEASES);
+
+  const [overview, intel, unversioned] = await Promise.all([
     fetch('/api/testing/overview').then(r => r.json()).catch(() => null),
     fetch('/api/testing/intelligence', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'}).then(r => r.json()).catch(() => null),
+    fetch('/api/testing/unversioned-uat?days=30').then(r => r.json()).catch(() => null),
   ]);
-  _tiData = {overview, intel};
+
+  if (overview?.per_release) {
+    overview.per_release = overview.per_release.filter(r => activeSet.has(r.release));
+  }
+  if (overview?.trend_comparison) {
+    overview.trend_comparison = overview.trend_comparison.filter(r => activeSet.has(r.release));
+  }
+
+  _tiData = {overview, intel, unversioned};
   _tiLoaded = true;
 
-  // Overview tab
   const kpis = overview?.cross_release_kpis || {};
+  const aggPhase = {UAT: 0, SIT: 0, Prod: 0, Unknown: 0};
+  (overview?.per_release || []).forEach(r => {
+    Object.entries(r.by_phase || {}).forEach(([k, v]) => { aggPhase[k] = (aggPhase[k] || 0) + v; });
+  });
   const kpiSummary = {
     open: kpis.total_open,
     critical_open: kpis.total_critical,
     new_7d: kpis.total_new_7d,
-    by_phase: {},
+    by_phase: aggPhase,
     oldest_critical_age_days: 0,
   };
+
+  const worseningColor = kpis.releases_worsening > 0 ? 'var(--pi-danger)' : 'var(--pi-success)';
+
   document.getElementById('ti-tab-overview').innerHTML = `
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">
+    <div style="display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:20px">
       ${renderDefectKPIBar(kpiSummary)}
-      <div class="pi-kpi">
-        <span class="pi-kpi-val" style="color:${kpis.releases_worsening > 0 ? 'var(--pi-danger)' : 'var(--pi-success)'}">${kpis.releases_worsening ?? '—'}</span>
-        <span class="pi-kpi-label">RELEASES WORSENING</span>
+      <div style="flex:1;min-width:80px;padding:14px 18px;border-left:1px solid var(--border)">
+        <div style="font-size:2rem;font-weight:800;color:${worseningColor};line-height:1;font-variant-numeric:tabular-nums">${kpis.releases_worsening ?? '—'}</div>
+        <div style="font-size:10px;font-weight:700;color:var(--text-m);text-transform:uppercase;letter-spacing:.08em;margin-top:6px">RELEASES WORSENING</div>
       </div>
     </div>
     ${renderSoWhatPanel(intel, intel?.is_fallback ?? false)}
-    <div class="pi-card">
-      <div class="pi-card-title">RELEASE HEALTH</div>
+    <div class="pi-card" style="margin-bottom:16px">
+      <div class="pi-card-title">RELEASE HEALTH — ${(overview?.per_release||[]).length} ACTIVE RELEASES</div>
       ${renderReleaseHealthStrip(overview?.per_release || [])}
-    </div>`;
+    </div>
+    ${_renderTroubleBrewing(unversioned)}`;
 }
 
 async function _tiSetTab(tab) {
@@ -3002,69 +3249,82 @@ async function _tiSetTab(tab) {
     document.getElementById('ti-tab-' + t).style.display = t === tab ? '' : 'none';
     document.getElementById('ti-tab-btn-' + t).classList.toggle('active', t === tab);
   });
-
-  if (tab === 'analytics' && _tiData) { if (typeof _tiRenderAnalytics === 'function') await _tiRenderAnalytics(); }
-  if (tab === 'table' && _tiData) { if (typeof _tiRenderTable === 'function') await _tiRenderTable(); }
+  if (tab === 'analytics' && _tiData) await _tiRenderAnalytics();
+  if (tab === 'table' && _tiData) await _tiRenderTable();
 }
 
 async function _tiRenderAnalytics() {
   const container = document.getElementById('ti-tab-analytics');
-  const perRelease = _tiData?.overview?.per_release || [];
-  const trendComparison = _tiData?.overview?.trend_comparison || [];
+  if (container.dataset.rendered) return;
 
-  // Release selector pills
-  const releases = perRelease.map(r => r.release);
+  const activeSet = new Set(NEAR_TERM_RELEASES);
+  const perRelease = (_tiData?.overview?.per_release || []).filter(r => activeSet.has(r.release));
+  const trendComparison = (_tiData?.overview?.trend_comparison || []).filter(r => activeSet.has(r.release));
+
   const selectorHtml = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px" id="ti-rel-selector">
-    <button class="defect-view-btn active" onclick="_tiSelectRelease('__all__', this)">All Releases</button>
-    ${releases.map(r => `<button class="defect-view-btn" onclick="_tiSelectRelease('${r.replace(/'/g,"\\'")}', this)">${r}</button>`).join('')}
+    ${perRelease.map(r => `<button class="defect-view-btn" onclick="_tiSelectRelease('${r.release.replace(/'/g,"\\'")}', this)">${r.release}</button>`).join('')}
   </div>`;
 
-  // Cross-release comparison chart
-  const crossChart = `<div class="pi-card" style="margin-bottom:16px">
+  const crossChart = `<div class="pi-card" style="margin-bottom:20px">
     <div class="pi-card-title">CROSS-RELEASE DEFECT COMPARISON</div>
+    <div style="font-size:11px;color:var(--text-m);margin-bottom:10px">Open defect count per active release · trend direction shown after count</div>
     ${renderDefectChart('cross_release_bar', trendComparison)}
   </div>`;
 
   container.innerHTML = selectorHtml + crossChart + `<div id="ti-analytics-detail">
-    <div style="padding:24px;color:var(--pi-text-muted);text-align:center">Select a release above to view detailed analytics</div>
+    <div style="padding:24px;color:var(--text-m);text-align:center;font-size:13px">Select a release above to view detailed analytics</div>
   </div>`;
+
+  container.dataset.rendered = '1';
+
+  const firstBtn = container.querySelector('.defect-view-btn');
+  if (firstBtn) firstBtn.click();
 }
 
 async function _tiSelectRelease(release, btn) {
   document.querySelectorAll('#ti-rel-selector .defect-view-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  if (btn) btn.classList.add('active');
 
   const detail = document.getElementById('ti-analytics-detail');
-  if (release === '__all__') {
-    detail.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Select a specific release for detailed analytics</div>`;
-    return;
-  }
+  detail.innerHTML = `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:16px">
+    ${[1,2,3,4,5,6].map(() => `<div class="skeleton" style="height:220px;border-radius:var(--r)"></div>`).join('')}
+  </div>`;
 
-  detail.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Loading…</div>`;
   const v2 = await fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(release)}`).then(r => r.json()).catch(() => null);
-  detail.innerHTML = renderDefectAnalyticsGrid(v2);
+  detail.innerHTML = v2
+    ? `<div style="font-size:11px;color:var(--text-m);margin-bottom:12px;font-weight:600">${release} — ${v2.summary?.open ?? 0} open · ${v2.summary?.total ?? 0} total defects</div>` + renderDefectAnalyticsGrid(v2)
+    : `<div style="padding:24px;color:var(--text-m);text-align:center">Failed to load ${release} data</div>`;
 }
 
 async function _tiRenderTable() {
   const container = document.getElementById('ti-tab-table');
-  container.innerHTML = `<div style="padding:24px;color:var(--pi-text-muted);text-align:center">Loading all defects…</div>`;
+  if (container.dataset.rendered) return;
 
-  const perRelease = _tiData?.overview?.per_release || [];
+  container.innerHTML = `<div style="padding:24px;color:var(--text-m);text-align:center">Loading defects…</div>`;
+
+  const activeSet = new Set(NEAR_TERM_RELEASES);
+  const perRelease = (_tiData?.overview?.per_release || []).filter(r => activeSet.has(r.release));
   const allDefects = [];
 
   await Promise.all(perRelease.map(async r => {
     const v2 = await fetch(`/api/data/release-defects-v2?release=${encodeURIComponent(r.release)}`).then(res => res.json()).catch(() => null);
-    if (v2?.defects) {
-      v2.defects.forEach(d => { d.release = r.release; allDefects.push(d); });
-    }
+    if (v2?.defects) v2.defects.forEach(d => { d.release = r.release; allDefects.push(d); });
   }));
 
-  container.innerHTML = renderDefectTable(allDefects, {
+  allDefects.sort((a, b) => {
+    const po = ['critical','blocker','highest','p1 critical','p2 high','high','p3 medium','medium','p4 low','low'];
+    return (po.indexOf((a.priority||'').toLowerCase()) - po.indexOf((b.priority||'').toLowerCase())) || (b.age_days - a.age_days);
+  });
+
+  const header = `<div style="font-size:11px;color:var(--text-m);margin-bottom:12px">${allDefects.filter(d=>d.status_class==='active'||d.status_class==='backlog').length} open defects across ${perRelease.length} active releases</div>`;
+
+  container.innerHTML = header + renderDefectTable(allDefects, {
     jiraBase: 'https://shw-agile.atlassian.net/browse/',
     showRelease: true,
   });
-}
 
+  container.dataset.rendered = '1';
+}
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 async function get(url) {
   const r = await fetch(url);
@@ -3718,10 +3978,15 @@ async function loadReleases() {
     applyStatusBadges(status);
   }
 
-  // narratives are only fetched inside the !state.qual block above, but loadIntelligence()
-  // also sets state.qual without fetching narratives — fill the gap here.
-  if (!state.narratives) {
-    state.narratives = (await get('/api/data/release-narratives')) || {};
+  // loadIntelligence() sets state.qual without fetching releases-specific data.
+  // Fill any gaps in parallel so the card grid always has complete data.
+  {
+    const backfill = [];
+    if (!state.narratives)             backfill.push(get('/api/data/release-narratives').then(v => { state.narratives  = v || {}; }));
+    if (state.relFunnel === undefined)  backfill.push(get('/api/data/funnel').then(v           => { state.relFunnel   = v || []; }));
+    if (!state.watch)                   backfill.push(get('/api/data/release-watch').then(v    => { state.watch        = v || {}; }));
+    if (!state.escalations)             backfill.push(get('/api/data/escalations').then(v      => { state.escalations  = v || []; }));
+    if (backfill.length) await Promise.all(backfill);
   }
 
   const pressureMap = {};
@@ -4540,11 +4805,11 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
     const bugLabel   = bugsCrit > 0
       ? `${bugsOpen} open · ${bugsCrit} critical`
       : `${bugsOpen} open`;
-    const bugColor   = bugsCrit > 0
-      ? 'var(--pi-amber, oklch(0.68 0.15 68))'
-      : 'oklch(0.55 0.08 222)';
+    // Keep white text — chip sits on the coloured verdict strip, not a light background.
+    // Use background tint to visually distinguish critical vs normal defects.
+    const chipBg = bugsCrit > 0 ? 'oklch(0 0 0 / 0.25)' : 'oklch(0 0 0 / 0.15)';
     defectChip = `<span class="rel-risk-chip"
-      style="border-color:${bugColor};color:${bugColor}">🐛 ${bugLabel}</span>`;
+      style="background:${chipBg};border:1px solid oklch(1 0 0 / 0.3);border-radius:3px;padding:1px 5px">🐛 ${bugLabel}</span>`;
   }
 
   const bullets = narrative.business_value_bullets || [];
@@ -4596,7 +4861,7 @@ function _renderReleaseCard(r, pressureMap, watchMap, hrefMap, opts) {
           <div class="rel-two-seg-done" style="width:${pct}%;background:${barColor}"></div>
         </div>
         <div style="font-size:11px;color:var(--text-m);margin-top:4px;display:flex;justify-content:space-between;align-items:center">
-          <span><b style="color:var(--text)">${pct}%</b> <span style="opacity:0.7">IPP complete</span>${trendHtml}</span>
+          <span><b style="color:var(--text)">${pct}%</b> <span style="color:var(--text-m)">IPP complete</span>${trendHtml}</span>
         </div>
       </div>
     </div>`;
@@ -4760,21 +5025,25 @@ function renderRelKPIs(releases) {
   const hlMap = _relHealthMap();
   const _health = r => hlMap[r.ipp_release] ||
     (r.signal === 'significant_gap' ? 'red' : (r.signal === 'aligned' || r.signal === 'ipp_ahead') ? 'green' : 'amber');
-  const atRisk  = releases.filter(r => _health(r) === 'red').length;
+
+  // Use only activeRels so avgIpp and atRisk match the cards shown, not ghost/retro releases.
+  const { activeRels } = _splitActiveFuture(releases);
+  const kpiBase = activeRels.length ? activeRels : releases;
+  const atRisk  = kpiBase.filter(r => _health(r) === 'red').length;
 
   // Avg completion — prefer apiRel.completion_pct, fall back to ipp_completion_pct
   const hlRefs = state.releaseHrefs || [];
   const relRefMap = {};
   for (const r of hlRefs) relRefMap[r.release] = r;
-  const avgIpp = releases.length
-    ? Math.round(releases.reduce((s, r) => {
+  const avgIpp = kpiBase.length
+    ? Math.round(kpiBase.reduce((s, r) => {
         const apiRel = relRefMap[r.ipp_release];
         return s + (apiRel?.completion_pct ?? r.ipp_completion_pct ?? 0);
-      }, 0) / releases.length)
+      }, 0) / kpiBase.length)
     : '--';
 
   // Avg delta — compute mean of numeric deltas from completion_delta_str (e.g. "+3pp" → +3)
-  const deltas = releases
+  const deltas = kpiBase
     .map(r => { const ref = relRefMap[r.ipp_release]; const s = ref?.completion_delta_str || ''; const m = s.match(/([+-]?\d+)/); return m ? parseInt(m[1]) : null; })
     .filter(d => d !== null);
   const avgDelta = deltas.length
@@ -6691,6 +6960,108 @@ function openReport(href, label) {
   document.body.appendChild(overlay);
 }
 
+// ── BIOS Executive Update ─────────────────────────────────────────────────────
+async function loadExecSlides() {
+  try {
+    const data = await get('/api/exec-slides/status');
+    state.execSlides = data;
+    renderExecSlides();
+  } catch(e) {
+    document.getElementById('es-empty').textContent = 'Failed to load executive update status.';
+  }
+}
+
+function renderExecSlides() {
+  const data = state.execSlides || {};
+  const slide = data.slide || null;
+  const generatedAt = data.generated_at || null;
+  const hasPptx = data.has_pptx || false;
+
+  const lbl = document.getElementById('es-status-label');
+  const dlBtn = document.getElementById('es-download-btn');
+  const previewWrap = document.getElementById('es-preview-wrap');
+  const empty = document.getElementById('es-empty');
+
+  if (generatedAt) {
+    lbl.textContent = `Last generated: ${generatedAt}`;
+  }
+  if (hasPptx) {
+    dlBtn.style.display = '';
+  }
+
+  if (!slide) {
+    empty.style.display = '';
+    previewWrap.style.display = 'none';
+    return;
+  }
+
+  empty.style.display = 'none';
+  previewWrap.style.display = '';
+
+  document.getElementById('es-slide-title').textContent = slide.slide_title || 'BIOS | Program Headlines';
+  document.getElementById('es-slide-subheader').textContent = slide.subheader || '';
+
+  // Progress bullets
+  const prog = document.getElementById('es-progress');
+  prog.innerHTML = (slide.progress || []).map(b => `
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <span style="color:#548135;flex-shrink:0">•</span>
+      <div><strong style="color:#548135">${b.bold_lead}:</strong> ${b.body}</div>
+    </div>`).join('');
+
+  // Watch area bullets
+  const watch = document.getElementById('es-watch');
+  watch.innerHTML = (slide.watch_areas || []).map(b => `
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <span style="color:#C55A11;flex-shrink:0">•</span>
+      <div><strong style="color:#C55A11">${b.bold_lead}:</strong> ${b.body}</div>
+    </div>`).join('');
+
+  // Focus area bullets
+  const focus = document.getElementById('es-focus');
+  focus.innerHTML = (slide.focus_areas || []).map(f =>
+    `<div style="margin-bottom:4px">• ${f.body}</div>`).join('');
+}
+
+async function esGenerate() {
+  const btn = document.getElementById('es-generate-btn');
+  const logWrap = document.getElementById('es-log-wrap');
+  const log = document.getElementById('es-log');
+  const lbl = document.getElementById('es-status-label');
+
+  btn.disabled = true;
+  btn.textContent = 'Generating…';
+  logWrap.style.display = '';
+  log.textContent = '';
+  lbl.textContent = 'Running Opus synthesis — this takes ~60s…';
+
+  try {
+    const resp = await fetch('/api/exec-slides/generate', { method: 'POST' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const text = dec.decode(value);
+      text.split('\n').forEach(line => {
+        if (line.startsWith('data: ')) {
+          try {
+            const ev = JSON.parse(line.slice(6));
+            if (ev.line) { log.textContent += ev.line + '\n'; log.scrollTop = log.scrollHeight; }
+            if (ev.done) { state.execSlides = null; loadExecSlides(); }
+          } catch {}
+        }
+      });
+    }
+  } catch(e) {
+    lbl.textContent = 'Generation failed: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generate New Slide';
+  }
+}
+
 // ── Issues view ───────────────────────────────────────────────────────────────
 async function loadIssues() {
   // Load meta for filter options
@@ -7106,6 +7477,7 @@ async function refreshRaidHygieneBadge() {
 // ── Meeting Minutes ────────────────────────────────────────────────────────────
 const minutesState = {
   tab: 'timeline',
+  view: 'table',
   typeFilter: '',
   themeFilter: '',
   searchQuery: '',
@@ -7185,7 +7557,8 @@ function updateTopbarContext(route) {
 function mmTypeBadge(type) {
   const colors = {
     'PI Planning': '#6366f1', 'Sprint Review': '#10b981',
-    'Stakeholder Sync': '#f59e0b', 'Delivery Sync': '#3b82f6', 'Ad Hoc': '#6b7280'
+    'Stakeholder Sync': '#f59e0b', 'Delivery Sync': '#3b82f6',
+    'Program Operations': '#8b5cf6', 'Ad Hoc': '#6b7280'
   };
   const c = colors[type] || '#6b7280';
   return `<span class="mm-type-badge" style="background:${c}18;color:${c}">${esc(type||'Ad Hoc')}</span>`;
@@ -7297,7 +7670,7 @@ function sortMinutesSessions(items) {
   const sorted = [...items];
   switch (minutesState.timelineSort) {
     case 'date_asc': sorted.sort((a, b) => mmCompareText(a.session_date, b.session_date)); break;
-    case 'title_asc': sorted.sort((a, b) => mmCompareText(a.session_title, b.session_title)); break;
+    case 'title_asc': sorted.sort((a, b) => mmCompareText(a.display_title || a.session_title, b.display_title || b.session_title)); break;
     case 'type_asc': sorted.sort((a, b) => mmCompareText(a.meeting_type, b.meeting_type)); break;
     case 'actions_desc': sorted.sort((a, b) => (b.action_count || 0) - (a.action_count || 0) || mmCompareText(b.session_date, a.session_date)); break;
     case 'attendees_desc': sorted.sort((a, b) => (b.attendee_count || 0) - (a.attendee_count || 0) || mmCompareText(b.session_date, a.session_date)); break;
@@ -7310,14 +7683,35 @@ function sortMinutesSessions(items) {
 function sortMinutesActions(items) {
   const sorted = [...items];
   switch (minutesState.actionSort) {
-    case 'first_seen_desc': sorted.sort((a, b) => mmCompareText(b.first_seen_date, a.first_seen_date)); break;
-    case 'owner_asc': sorted.sort((a, b) => mmCompareText(a.owner, b.owner) || mmCompareText(a.description, b.description)); break;
-    case 'priority_desc': sorted.sort((a, b) => mmPriorityRank(b.inferred_priority) - mmPriorityRank(a.inferred_priority) || (b.recurrence_count || 0) - (a.recurrence_count || 0)); break;
-    case 'recurrence_desc': sorted.sort((a, b) => (b.recurrence_count || 0) - (a.recurrence_count || 0) || mmPriorityRank(b.inferred_priority) - mmPriorityRank(a.inferred_priority)); break;
-    case 'session_date_desc': sorted.sort((a, b) => mmCompareText(b.session_date, a.session_date)); break;
-    default: sorted.sort((a, b) => mmCompareText(b.last_seen_date, a.last_seen_date)); break;
+    case 'owner_asc':         sorted.sort((a,b) => mmCompareText(a.owner,b.owner) || mmCompareText(a.description,b.description)); break;
+    case 'owner_desc':        sorted.sort((a,b) => mmCompareText(b.owner,a.owner)); break;
+    case 'description_asc':   sorted.sort((a,b) => mmCompareText(a.description,b.description)); break;
+    case 'description_desc':  sorted.sort((a,b) => mmCompareText(b.description,a.description)); break;
+    case 'session_asc':       sorted.sort((a,b) => mmCompareText(a.session_title,b.session_title)); break;
+    case 'session_desc':      sorted.sort((a,b) => mmCompareText(b.session_title,a.session_title)); break;
+    case 'first_seen_asc':    sorted.sort((a,b) => mmCompareText(a.first_seen_date,b.first_seen_date)); break;
+    case 'first_seen_desc':   sorted.sort((a,b) => mmCompareText(b.first_seen_date,a.first_seen_date)); break;
+    case 'due_date_asc':      sorted.sort((a,b) => mmCompareText(a.due_date||'9999-99-99',b.due_date||'9999-99-99')); break;
+    case 'due_date_desc':     sorted.sort((a,b) => mmCompareText(b.due_date||'',a.due_date||'')); break;
+    case 'priority_desc':     sorted.sort((a,b) => mmPriorityRank(b.inferred_priority)-mmPriorityRank(a.inferred_priority) || mmCompareText(b.first_seen_date,a.first_seen_date)); break;
+    case 'priority_asc':      sorted.sort((a,b) => mmPriorityRank(a.inferred_priority)-mmPriorityRank(b.inferred_priority)); break;
+    case 'session_date_asc':  sorted.sort((a,b) => mmCompareText(a.session_date,b.session_date)); break;
+    case 'session_date_desc': sorted.sort((a,b) => mmCompareText(b.session_date,a.session_date)); break;
+    default:                  sorted.sort((a,b) => mmCompareText(b.first_seen_date,a.first_seen_date)); break;
   }
   return sorted;
+}
+
+// Renders a sortable <th> for the action table.
+// base = sort base name (without _asc/_desc), defaultDir = 'asc'|'desc', label, optional width
+function mmActionTh(base, defaultDir, label, width) {
+  const ascKey = base + '_asc', descKey = base + '_desc';
+  const active = minutesState.actionSort === ascKey || minutesState.actionSort === descKey;
+  const isAsc  = minutesState.actionSort === ascKey;
+  const next   = active ? (isAsc ? descKey : ascKey) : (defaultDir === 'asc' ? ascKey : descKey);
+  const arrow  = active ? (isAsc ? ' ▲' : ' ▼') : '';
+  const wStyle = width ? `style="width:${width}"` : '';
+  return `<th class="${active?'sort-active':''}" ${wStyle} onclick="minutesState.actionSort='${next}';renderMinutes()">${label}<span class="sort-arrow">${arrow}</span></th>`;
 }
 
 function sortMinutesPatterns(items) {
@@ -7437,7 +7831,7 @@ function renderMinutes() {
   const THEME_LIMIT = 10;
   let t1 = `<div class="tab-panel ${minutesState.tab==='timeline'?'active':''}" id="mm-tab-timeline">`;
 
-  // Row 1: search + sort inline — search has card-style lift so it reads as an input, not a label
+  // Row 1: search + sort + view toggle
   t1 += `<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
     <input type="text" id="mm-search-input" placeholder="Search sessions, themes, summaries…"
       value="${esc(minutesState.searchQuery)}"
@@ -7454,6 +7848,10 @@ function renderMinutes() {
         <option value="series_desc" ${minutesState.timelineSort==='series_desc'?'selected':''}>Recurring series</option>
       </select>
     </label>
+    <div class="mm-view-toggle" title="Switch view">
+      <button class="${minutesState.view==='table'?'active':''}" onclick="minutesState.view='table';renderMinutes()" title="Table view">&#9776;</button>
+      <button class="${minutesState.view==='cards'?'active':''}" onclick="minutesState.view='cards';renderMinutes()" title="Card view">&#9707;</button>
+    </div>
   </div>`;
 
   // Row 2: type filters + series/theme toggles all inline — no separate rows, no spacer divs
@@ -7507,21 +7905,61 @@ function renderMinutes() {
   }
   if (!filtered.length) {
     t1 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No sessions found. Drop OneNote HTML exports into <code>meeting_minutes/inputs/</code> and run the pipeline.</div></div>`;
+  } else if (minutesState.view === 'table') {
+    // ── Table view ──
+    const colSort = (key, label, dir) => {
+      const active = minutesState.timelineSort === key || minutesState.timelineSort === (key + '_desc') || minutesState.timelineSort === (key + '_asc');
+      const arrow = active ? (minutesState.timelineSort.endsWith('_asc') ? ' ▲' : ' ▼') : '';
+      return `<th class="${active?'sort-active':''}" onclick="minutesState.timelineSort='${key}';renderMinutes()">${label}<span class="sort-arrow">${arrow}</span></th>`;
+    };
+    t1 += `<div class="card"><div class="card-body" style="padding:0;overflow-x:auto">
+      <table class="mm-table">
+        <thead><tr>
+          ${colSort('date_desc','Date','')}
+          <th>Type</th>
+          ${colSort('title_asc','Meeting','')}
+          ${colSort('series_desc','Series','')}
+          ${colSort('actions_desc','Act.','')}
+          ${colSort('attendees_desc','Att.','')}
+          <th>Themes</th>
+        </tr></thead>
+        <tbody>`;
+    for (const s of filtered) {
+      const displayTitle = s.display_title || s.session_title || '—';
+      const seriesCell = s.series_key && s.series_count > 1
+        ? `${esc(s.series_key)} <span style="color:var(--text-m);font-size:11px">(${s.series_count})</span>`
+        : `<span style="color:var(--text-m)">—</span>`;
+      const themeChips = (s.ai_themes||[]).slice(0,2).map(t =>
+        `<span class="mm-chip" style="font-size:10px">${esc(t)}</span>`).join('');
+      const excerpt = s.brief_excerpt
+        ? `<div style="font-size:11px;color:var(--text-m);margin-top:2px;white-space:normal;line-height:1.4">${esc(s.brief_excerpt.substring(0,90))}${s.brief_excerpt.length>90?'…':''}</div>`
+        : '';
+      t1 += `<tr onclick="openSessionDetail('${esc(s.id)}')">
+        <td class="col-date">${esc(s.session_date||'—')}</td>
+        <td class="col-type">${mmTypeBadge(s.meeting_type)}</td>
+        <td class="col-title">${esc(displayTitle)}${excerpt}</td>
+        <td class="col-series">${seriesCell}</td>
+        <td class="col-num">${s.action_count ?? 0}</td>
+        <td class="col-num">${s.attendee_count > 0 ? s.attendee_count : '—'}</td>
+        <td class="col-themes">${themeChips}</td>
+      </tr>`;
+    }
+    t1 += `</tbody></table></div></div>`;
   } else {
+    // ── Card view ──
     t1 += `<div class="card"><div class="card-body" style="padding:0">`;
     for (const s of filtered) {
       const previewTakeaway = (s.takeaway_preview && s.takeaway_preview.length) ? s.takeaway_preview[0] : '';
-      const previewAction = (s.action_preview && s.action_preview.length) ? s.action_preview[0] : '';
       const detailBits = [];
       if (previewTakeaway) detailBits.push(`<div class="mm-session-excerpt"><strong style="color:var(--text)">Takeaway:</strong> ${esc(previewTakeaway)}</div>`);
       else if (s.brief_excerpt) detailBits.push(`<div class="mm-session-excerpt">${esc(s.brief_excerpt)}</div>`);
-      if (previewAction) detailBits.push(`<div class="mm-session-preview-row"><span class="mm-session-preview-chip">Action: ${esc(previewAction)}</span></div>`);
       if (s.series_key && s.series_count > 1) detailBits.unshift(`<div class="mm-session-preview-row"><span class="mm-session-preview-chip">Series: ${esc(s.series_key)} (${s.series_count})</span></div>`);
+      const displayTitle = s.display_title || s.session_title || '';
       t1 += `<div class="mm-session-row" onclick="openSessionDetail('${esc(s.id)}')">
         <span class="mm-session-date">${esc(s.session_date||'—')}</span>
         ${mmTypeBadge(s.meeting_type)}
         <div class="mm-session-main">
-          <span class="mm-session-title" title="${esc(s.session_title||'')}">${esc(s.session_title || (s.session_date ? 'Meeting ' + s.session_date : 'Untitled'))}${(s.ai_themes && s.ai_themes.length) ? `<span class="mm-themes-preview">${s.ai_themes.slice(0,2).map(t => `<span class="mm-theme-chip${minutesState.themeFilter===t?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(t)}">${esc(t)}</span>`).join('')}</span>` : ''}</span>
+          <span class="mm-session-title" title="${esc(s.session_title||'')}">${esc(displayTitle || (s.session_date ? 'Meeting ' + s.session_date : 'Untitled'))}${(s.ai_themes && s.ai_themes.length) ? `<span class="mm-themes-preview">${s.ai_themes.slice(0,2).map(t => `<span class="mm-theme-chip${minutesState.themeFilter===t?' mm-theme-chip--active':''}" style="cursor:pointer" data-mm-theme="${esc(t)}">${esc(t)}</span>`).join('')}</span>` : ''}</span>
           ${detailBits.join('')}
         </div>
         <span class="mm-session-count" title="Attendees">${s.attendee_count ?? '—'} att.</span>
@@ -7535,69 +7973,84 @@ function renderMinutes() {
   // ── Tab 2: Action Item Tracker ──
   let t2 = `<div class="tab-panel ${minutesState.tab==='actions'?'active':''}" id="mm-tab-actions">`;
 
-  // Search + status filters + sort — all one row
-  t2 += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-    <input type="text" id="mm-actions-search-input" placeholder="Search owners, descriptions, Jira keys, or session titles…"
+  // Build owner list from all (unfiltered) open actions for the dropdown
+  const allOwners = [...new Set(mainActions.map(a => a.owner).filter(Boolean).filter(o => !/^\s*$/.test(o)))].sort();
+
+  // Controls row: search | owner dropdown | status pills  (sort via column headers)
+  t2 += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+    <input type="text" id="mm-actions-search-input" placeholder="Search action items, sessions, or Jira keys…"
       value="${esc(minutesState.actionSearchQuery)}"
       oninput="minutesState.actionSearchQuery=this.value;renderMinutes()"
-      style="flex:1 1 0;min-width:0;box-sizing:border-box;padding:9px 14px;border:1.5px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface-raised,var(--pi-surface));color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none;box-shadow:0 1px 4px rgba(0,0,0,.08)">
-    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">`;
-  for (const s of ['open','carried','closed','']) {
-    const label = s ? s.charAt(0).toUpperCase()+s.slice(1) : 'All';
-    const active = minutesState.statusFilter === s;
-    t2 += `<button class="btn ${active?'btn-primary':'btn-secondary'}" style="font-size:11px"
-      onclick="mmFilterStatus('${s}')">${esc(label)}</button>`;
+      style="flex:2 1 200px;min-width:0;box-sizing:border-box;padding:8px 14px;border:1.5px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface-raised,var(--pi-surface));color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+    <select onchange="minutesState.ownerFilter=this.value;renderMinutes()"
+      style="flex:1 1 120px;min-width:0;padding:8px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-size:12px">
+      <option value="">All owners</option>
+      ${allOwners.map(o => `<option value="${esc(o)}" ${minutesState.ownerFilter===o?'selected':''}>${esc(o)}</option>`).join('')}
+    </select>
+    <div style="display:flex;gap:5px;flex-shrink:0">`;
+  for (const s of ['open','closed','']) {
+    const label = s === 'open' ? 'Open' : s === 'closed' ? 'Closed' : 'All';
+    t2 += `<button class="btn ${minutesState.statusFilter===s?'btn-primary':'btn-secondary'}" style="font-size:11px"
+      onclick="mmFilterStatus('${s}')">${label}</button>`;
   }
-  t2 += `<span style="display:inline-block;width:1px;height:16px;background:var(--pi-border);margin:0 2px;align-self:center"></span>
-      <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:6px;white-space:nowrap">Sort
-        <select onchange="minutesState.actionSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
-          <option value="last_seen_desc" ${minutesState.actionSort==='last_seen_desc'?'selected':''}>Last seen</option>
-          <option value="first_seen_desc" ${minutesState.actionSort==='first_seen_desc'?'selected':''}>First seen</option>
-          <option value="priority_desc" ${minutesState.actionSort==='priority_desc'?'selected':''}>Priority</option>
-          <option value="recurrence_desc" ${minutesState.actionSort==='recurrence_desc'?'selected':''}>Recurrence</option>
-          <option value="owner_asc" ${minutesState.actionSort==='owner_asc'?'selected':''}>Owner</option>
-          <option value="session_date_desc" ${minutesState.actionSort==='session_date_desc'?'selected':''}>Session date</option>
-        </select>
-      </label>
-    </div>
-  </div>`;
+  t2 += `</div></div>`;
 
   const filteredActions = mainActions
     .filter(a => !minutesState.statusFilter || a.status === minutesState.statusFilter)
+    .filter(a => !minutesState.ownerFilter || a.owner === minutesState.ownerFilter)
     .filter(a => {
       if (!minutesState.actionSearchQuery) return true;
       const q = minutesState.actionSearchQuery.toLowerCase();
-      return [
-        a.owner,
-        a.description,
-        a.linked_jira_key,
-        a.session_title,
-        a.session_date,
-        a.inferred_priority,
-      ].some(v => (v || '').toLowerCase().includes(q));
+      return [a.description, a.linked_jira_key, a.display_session_title || a.session_title, a.session_date]
+        .some(v => (v || '').toLowerCase().includes(q));
     });
   const sortedActions = sortMinutesActions(filteredActions);
+
+  t2 += `<div style="font-size:11px;color:var(--text-m);margin-bottom:8px">${filteredActions.length} action item${filteredActions.length!==1?'s':''}</div>`;
+
   if (!filteredActions.length) {
     t2 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No action items found.</div></div>`;
   } else {
-    t2 += `<div class="card"><div class="card-body" style="padding:0">
-      <table class="issue-table">
+    t2 += `<div class="card"><div class="card-body" style="padding:0;overflow-x:auto">
+      <table class="mm-table" style="table-layout:fixed;width:100%">
+        <colgroup>
+          <col style="width:100px">
+          <col style="width:340px">
+          <col style="width:160px">
+          <col style="width:90px">
+          <col style="width:90px">
+          <col style="width:68px">
+          <col style="width:72px">
+          <col style="width:76px">
+        </colgroup>
         <thead><tr>
-          <th>Owner</th><th>Description</th><th>Priority</th>
-          <th>First Seen</th><th>Last Seen</th><th>Recurrence</th><th>JIRA</th>
-          <th>Closed by</th><th>Action</th>
+          ${mmActionTh('owner','asc','Owner')}
+          ${mmActionTh('description','asc','Action Item')}
+          ${mmActionTh('session','asc','Session')}
+          ${mmActionTh('first_seen','desc','Identified')}
+          ${mmActionTh('due_date','asc','Target Due')}
+          ${mmActionTh('priority','desc','Priority')}
+          <th style="cursor:default">JIRA</th>
+          <th style="cursor:default">Status</th>
         </tr></thead><tbody>`;
     for (const a of sortedActions) {
+      const sessionLabel = a.display_session_title || a.session_title || '—';
+      const sessionCell = a.session_id
+        ? `<button onclick="event.stopPropagation();openSessionDetail('${esc(a.session_id)}')"
+            style="background:none;border:none;padding:0;cursor:pointer;text-align:left;color:var(--pi-accent);font-size:11px;font-family:inherit;text-decoration:underline;text-underline-offset:2px;line-height:1.45;white-space:normal;overflow-wrap:anywhere"
+            title="Open session">${esc(sessionLabel)}</button>`
+        : `<span style="font-size:11px;color:var(--text-m)">${esc(sessionLabel)}</span>`;
       t2 += `<tr>
-        <td style="font-size:11px;white-space:nowrap">${mmOwnerDisplay(a.owner)}</td>
-        <td style="max-width:320px;white-space:normal;overflow-wrap:anywhere"><span class="mm-session-excerpt" style="display:block;-webkit-line-clamp:3">${esc(mmCleanDesc(a.description))}</span></td>
-        <td>${mmPrioBadge(a.inferred_priority)}</td>
-        <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.first_seen_date||'—')}</td>
-        <td style="font-size:11px;color:var(--text-m);white-space:nowrap">${esc(a.last_seen_date||'—')}</td>
-        <td>${mmRecurBadge(a.recurrence_count)}</td>
-        <td>${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}</td>
-        <td>${mmClosedByBadge(a.closed_by, a.closed_signal)}</td>
-        <td>${mmStatusToggle(a.id, a.status)}</td>
+        <td style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top;padding-top:9px">${mmOwnerDisplay(a.owner)}</td>
+        <td style="white-space:normal;overflow-wrap:anywhere;vertical-align:top;padding-top:9px">
+          <div style="font-size:12.5px;line-height:1.5;color:var(--text)">${esc(mmCleanDesc(a.description))}</div>
+        </td>
+        <td style="vertical-align:top;padding-top:9px">${sessionCell}</td>
+        <td style="font-size:11px;color:var(--text-m);white-space:nowrap;vertical-align:top;padding-top:9px">${esc(a.first_seen_date||'—')}</td>
+        <td style="font-size:11px;color:var(--text-m);white-space:nowrap;vertical-align:top;padding-top:9px">${esc(a.due_date||'—')}</td>
+        <td style="vertical-align:top;padding-top:9px">${mmPrioBadge(a.inferred_priority)}</td>
+        <td style="vertical-align:top;padding-top:9px">${a.linked_jira_key ? (jiraBase ? `<a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : `<span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : '<span style="color:var(--text-m)">—</span>'}</td>
+        <td style="vertical-align:top;padding-top:7px">${mmStatusToggle(a.id, a.status)}</td>
       </tr>`;
     }
     t2 += `</tbody></table></div></div>`;
@@ -7666,60 +8119,184 @@ function renderMinutes() {
   }
   t_review += `</div>`;
 
-  // ── Tab 3: Patterns & Intelligence ──
+  // ── Tab 3: Patterns & Intelligence (redesigned) ──
   let t3 = `<div class="tab-panel ${minutesState.tab==='patterns'?'active':''}" id="mm-tab-patterns">`;
-  t3 += `<div style="margin-bottom:14px">
-    <input type="text" id="mm-patterns-search-input" placeholder="Search patterns, owners, summaries, or session names…"
-      value="${esc(minutesState.patternSearchQuery)}"
-      oninput="minutesState.patternSearchQuery=this.value;renderMinutes()"
-      style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:var(--pi-font);font-size:13px;outline:none">
+
+  // ── Compute intelligence data ──
+  // Theme frequency from sessions
+  const _themeCounts = {};
+  sessions.forEach(s => (s.ai_themes||[]).forEach(t => { if(t) _themeCounts[t] = (_themeCounts[t]||0)+1; }));
+  const _topThemes = Object.entries(_themeCounts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const _maxTheme = _topThemes.length ? _topThemes[0][1] : 1;
+
+  // Owner action load (open items, exclude noise/unattributed)
+  const _ownerLoad = {};
+  mainActions.filter(a => a.owner && !/unattributed|higbee|confirm/i.test(a.owner))
+    .forEach(a => { _ownerLoad[a.owner] = (_ownerLoad[a.owner]||0)+1; });
+  const _topOwners = Object.entries(_ownerLoad).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const _maxOwner = _topOwners.length ? _topOwners[0][1] : 1;
+
+  // Actions by meeting type (from sessions)
+  const _typeLoad = {};
+  sessions.forEach(s => { if(s.meeting_type && s.action_count) _typeLoad[s.meeting_type] = (_typeLoad[s.meeting_type]||0)+(s.action_count||0); });
+  const _topTypes = Object.entries(_typeLoad).sort((a,b)=>b[1]-a[1]);
+  const _maxType = _topTypes.length ? _topTypes[0][1] : 1;
+
+  // Daily action counts for heatmap
+  const _dayMap = {};
+  actions.forEach(a => { if(a.first_seen_date) _dayMap[a.first_seen_date] = (_dayMap[a.first_seen_date]||0)+1; });
+  const _maxDay = Math.max(...Object.values(_dayMap), 1);
+  const _peakEntry = Object.entries(_dayMap).sort((a,b)=>b[1]-a[1])[0];
+
+  // ── KPI strip ──
+  const _themePatterns = patterns.filter(p=>(p.pattern_label||'').toLowerCase().includes('theme')||p.pattern_type==='recurring_theme');
+  const _ownerPatterns = patterns.filter(p=>(p.pattern_label||'').toLowerCase().includes('owner'));
+  t3 += `<div class="grid-4" style="margin-bottom:18px">
+    <div class="kpi-tile" style="border-left:3px solid var(--accent)">
+      <div class="kpi-label">Detected Patterns</div>
+      <div class="kpi-value">${patterns.length}</div>
+      <div class="kpi-sub">${_themePatterns.length} theme · ${_ownerPatterns.length} owner load</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--amber)">
+      <div class="kpi-label">Top Theme</div>
+      <div class="kpi-value" style="font-size:13px;font-weight:700;line-height:1.2">${_topThemes[0] ? esc(_topThemes[0][0]) : '—'}</div>
+      <div class="kpi-sub">${_topThemes[0] ? _topThemes[0][1]+' session(s)' : ''}</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--red)">
+      <div class="kpi-label">Peak Activity Day</div>
+      <div class="kpi-value" style="font-size:18px">${_peakEntry ? _peakEntry[1] : '—'}</div>
+      <div class="kpi-sub">${_peakEntry ? 'action items on '+_peakEntry[0] : 'No data'}</div>
+    </div>
+    <div class="kpi-tile" style="border-left:3px solid var(--green)">
+      <div class="kpi-label">Owners w/ Open Items</div>
+      <div class="kpi-value">${_topOwners.length}</div>
+      <div class="kpi-sub">attributed action owners</div>
+    </div>
   </div>`;
-  const filteredPatterns = patterns.filter(p => {
-    if (!minutesState.patternSearchQuery) return true;
-    const q = minutesState.patternSearchQuery.toLowerCase();
-    const sessionsText = (p.affected_session_details || []).map(s => `${s.session_date || ''} ${s.session_title || ''}`).join(' ');
-    const ownersText = (p.affected_owners || []).join(' ');
-    return [
-      p.pattern_label,
-      p.pattern_type,
-      p.summary_text,
-      ownersText,
-      sessionsText,
-      p.severity,
-    ].some(v => (v || '').toLowerCase().includes(q));
-  });
-  const sortedPatterns = sortMinutesPatterns(filteredPatterns);
-  t3 += `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 14px;flex-wrap:wrap">
-    <label style="font-size:12px;color:var(--text-m);display:flex;align-items:center;gap:8px">Sort
-      <select onchange="minutesState.patternSort=this.value;renderMinutes()" style="padding:6px 10px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text)">
-        <option value="severity_desc" ${minutesState.patternSort==='severity_desc'?'selected':''}>Severity</option>
-        <option value="occurrences_desc" ${minutesState.patternSort==='occurrences_desc'?'selected':''}>Occurrences</option>
-        <option value="sessions_desc" ${minutesState.patternSort==='sessions_desc'?'selected':''}>Session count</option>
-        <option value="label_asc" ${minutesState.patternSort==='label_asc'?'selected':''}>Pattern label</option>
-        <option value="type_asc" ${minutesState.patternSort==='type_asc'?'selected':''}>Pattern type</option>
-      </select>
-    </label>
-  </div>`;
-  if (!sortedPatterns.length) {
-    t3 += `<div class="card"><div class="card-body" style="text-align:center;padding:40px;color:var(--text-m)">No patterns detected yet. Run the brief pipeline with at least 3 sessions ingested.</div></div>`;
-  } else {
-    for (const p of sortedPatterns) {
-      const owners = (p.affected_owners||[]).filter(Boolean).map(o => `<span class="mm-chip">${esc(o)}</span>`).join('');
-      const sessions = (p.affected_session_details||[]).filter(Boolean).map(s => `<span class="mm-chip">${esc((s.session_date ? s.session_date + ' · ' : '') + (s.session_title || 'Session'))}</span>`).join('');
-      t3 += `<div class="card" style="margin-bottom:12px">
-        <div class="card-hdr">
-          ${mmSevBadge(p.severity)}
-          <span class="card-title" style="margin-left:8px">${esc(p.pattern_label||p.pattern_type)}</span>
-          <span class="card-meta">${p.occurrence_count}× · ${(p.affected_sessions||[]).length} sessions</span>
-        </div>
-        <div class="card-body">
-          ${p.summary_text ? `<p style="font-size:13px;color:var(--text);margin:0 0 10px">${esc(p.summary_text)}</p>` : ''}
-          ${owners ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${owners}</div>` : ''}
-          ${sessions ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:${owners ? '8px' : '0'}">${sessions}</div>` : ''}
-        </div>
-      </div>`;
-    }
+
+  // ── Heatmap helper ──
+  function _heatCell(dateStr) {
+    const count = _dayMap[dateStr] || 0;
+    if (!count) return `<div class="intel-heatmap-cell" title="${dateStr}: 0 actions"></div>`;
+    const frac = count / _maxDay;
+    const lum  = 0.85 - frac * 0.45;
+    const chr  = 0.06 + frac * 0.18;
+    const bg   = `oklch(${lum.toFixed(2)} ${chr.toFixed(3)} 222)`;
+    const textColor = frac > 0.55 ? '#fff' : 'var(--text)';
+    return `<div class="intel-heatmap-cell" style="background:${bg}" title="${dateStr}: ${count} action${count!==1?'s':''}">`
+         + `<span style="color:${textColor}">${count}</span></div>`;
   }
+
+  function _renderMonthHeatmap(year, month) {
+    const firstDay = new Date(year, month-1, 1).getDay(); // 0=Sun
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const monthName = new Date(year, month-1, 1).toLocaleString('default',{month:'long'});
+    let html = `<div class="intel-month-label">${monthName} ${year}</div>`;
+    html += `<div class="intel-heatmap">`;
+    ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(d => { html += `<div class="intel-heatmap-daylabel">${d}</div>`; });
+    for (let i=0; i<firstDay; i++) html += `<div class="intel-heatmap-cell intel-heatmap-cell--out"></div>`;
+    for (let d=1; d<=daysInMonth; d++) {
+      const ds = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      html += _heatCell(ds);
+    }
+    html += `</div>`;
+    return html;
+  }
+
+  // ── Row 1: Heatmap + Theme bars ──
+  t3 += `<div class="intel-grid-2">`;
+
+  // Heatmap
+  t3 += `<div class="intel-card">
+    <div class="intel-card-label">Action Item Activity</div>
+    <div class="intel-heatmap-wrap">${_renderMonthHeatmap(2026,8)}</div>
+    <div class="intel-heatmap-wrap" style="margin-top:8px">${_renderMonthHeatmap(2026,9)}</div>
+    <div style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:10px;color:var(--text-m)">
+      <span>Low</span>
+      ${[0.1,0.3,0.5,0.7,0.9].map(f => { const l=0.85-f*0.45; const c=0.06+f*0.18; return `<div style="width:14px;height:14px;border-radius:3px;background:oklch(${l.toFixed(2)} ${c.toFixed(3)} 222)"></div>`; }).join('')}
+      <span>High</span>
+    </div>
+  </div>`;
+
+  // Theme frequency
+  t3 += `<div class="intel-card">
+    <div class="intel-card-label">Theme Frequency <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;color:var(--text-m)">— sessions per theme</span></div>
+    ${_topThemes.map(([theme, cnt]) => `
+      <div class="intel-bar-row">
+        <div class="intel-bar-label" title="${esc(theme)}">${esc(theme)}</div>
+        <div class="intel-bar-track"><div class="intel-bar-fill" style="width:${Math.round(cnt/_maxTheme*100)}%"></div></div>
+        <div class="intel-bar-val">${cnt}</div>
+      </div>`).join('')}
+    ${!_topThemes.length ? '<div style="color:var(--text-m);font-size:13px">No themes extracted yet.</div>' : ''}
+  </div>`;
+
+  t3 += `</div>`; // end row 1
+
+  // ── Row 2: Owner load + Type distribution ──
+  t3 += `<div class="intel-grid-2" style="margin-bottom:16px">`;
+
+  // Owner load
+  const _typeColors = {'Delivery Sync':'#3b82f6','Program Operations':'#8b5cf6','Stakeholder Sync':'#f59e0b','Ad Hoc':'#6b7280'};
+  t3 += `<div class="intel-card">
+    <div class="intel-card-label">Owner Action Load <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;color:var(--text-m)">— open items attributed</span></div>
+    ${_topOwners.map(([owner, cnt]) => `
+      <div class="intel-bar-row">
+        <div class="intel-bar-label" title="${esc(owner)}">${esc(owner)}</div>
+        <div class="intel-bar-track"><div class="intel-bar-fill" style="width:${Math.round(cnt/_maxOwner*100)}%;background:var(--pi-accent)"></div></div>
+        <div class="intel-bar-val">${cnt}</div>
+      </div>`).join('')}
+    ${!_topOwners.length ? '<div style="color:var(--text-m);font-size:13px">No attributed actions.</div>' : ''}
+  </div>`;
+
+  // Actions by meeting type
+  t3 += `<div class="intel-card">
+    <div class="intel-card-label">Actions by Meeting Type <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;color:var(--text-m)">— total action items sourced</span></div>
+    ${_topTypes.map(([mtype, cnt]) => {
+      const color = _typeColors[mtype] || '#6b7280';
+      return `<div class="intel-bar-row">
+        <div class="intel-bar-label" title="${esc(mtype)}">${esc(mtype)}</div>
+        <div class="intel-bar-track"><div class="intel-bar-fill" style="width:${Math.round(cnt/_maxType*100)}%;background:${color}"></div></div>
+        <div class="intel-bar-val">${cnt}</div>
+      </div>`;
+    }).join('')}
+    ${!_topTypes.length ? '<div style="color:var(--text-m);font-size:13px">No data.</div>' : ''}
+  </div>`;
+
+  t3 += `</div>`; // end row 2
+
+  // ── Detected Patterns (compact list) ──
+  const _sortedPatterns = sortMinutesPatterns(patterns);
+  const _sevColor = {HIGH:'var(--red)',MEDIUM:'var(--amber)',INFO:'var(--text-m)'};
+  const _maxOcc = _sortedPatterns.length ? Math.max(..._sortedPatterns.map(p=>p.occurrence_count||0), 1) : 1;
+
+  t3 += `<div class="intel-card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="intel-card-label" style="margin-bottom:0">Detected Patterns (${_sortedPatterns.length})</div>
+      <select onchange="minutesState.patternSort=this.value;renderMinutes()" style="padding:5px 8px;border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-size:11px">
+        <option value="severity_desc" ${minutesState.patternSort==='severity_desc'?'selected':''}>By severity</option>
+        <option value="occurrences_desc" ${minutesState.patternSort==='occurrences_desc'?'selected':''}>By frequency</option>
+        <option value="label_asc" ${minutesState.patternSort==='label_asc'?'selected':''}>A–Z</option>
+      </select>
+    </div>
+    ${_sortedPatterns.length ? _sortedPatterns.map(p => {
+      const sev = p.severity || 'INFO';
+      const color = _sevColor[sev] || 'var(--text-m)';
+      const barPct = Math.round((p.occurrence_count||0)/_maxOcc*100);
+      const sessCount = (p.affected_sessions||[]).length || p.occurrence_count || 0;
+      return `<div class="intel-pattern-row">
+        <div style="flex:0 0 6px;width:6px;height:6px;border-radius:50%;background:${color};flex-shrink:0;margin-top:1px"></div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.pattern_label||p.pattern_type)}</div>
+          ${p.summary_text ? `<div style="font-size:11px;color:var(--text-m);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.summary_text.substring(0,120))}</div>` : ''}
+        </div>
+        <div style="flex:0 0 120px;margin:0 10px">
+          <div class="intel-pattern-bar"><div class="intel-pattern-bar-fill" style="width:${barPct}%;background:${color}40;border:1px solid ${color}60"></div></div>
+        </div>
+        <div style="flex:0 0 60px;text-align:right;font-size:11px;color:var(--text-m);white-space:nowrap">${p.occurrence_count||0}× · ${sessCount}s</div>
+      </div>`;
+    }).join('') : '<div style="color:var(--text-m);font-size:13px;padding:20px 0;text-align:center">No patterns detected yet.</div>'}
+  </div>`;
+
   t3 += `</div>`;
 
   // ── Tab 4: Executive Recaps ──
@@ -7820,60 +8397,110 @@ async function openSessionDetail(sessionId) {
       return;
     }
     const jiraBase = ((state.minutesSummary || {}).jira_base_url || '').replace(/\/$/, '');
+    const SENTINELS = new Set(['ipp_detail_insufficient', '`ipp_detail_insufficient`']);
+    const isSentinel = v => !v || SENTINELS.has(v.trim()) || v.trim().startsWith('`ipp_');
+
+    const displayTitle = session.display_title || session.session_title || (session.session_date ? 'Meeting ' + session.session_date : 'Untitled');
     const themes = (session.ai_themes||[]).map(t => `<span class="mm-chip">${esc(t)}</span>`).join('');
-    const attendees = (session.attendees_normalized||[]).map(a => `<span class="mm-chip">${esc(a)}</span>`).join('');
-    const takeaways = (session.takeaways||[]).map(t => `<li style="font-size:12.5px;line-height:1.6">${esc(t)}</li>`).join('');
-    const decisions = (session.decisions||[]).map(d => `<li style="font-size:12.5px;line-height:1.6">${esc(d)}</li>`).join('');
-    const risks = (session.risks||[]).map(r => `<li style="font-size:12.5px;line-height:1.6;color:var(--red)">${esc(r)}</li>`).join('');
-    const actions = (session.action_items||[]).map(a => `
-      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">
-        <div>
-          ${a.owner ? `<span style="font-weight:700;color:var(--text-m)">${esc(a.owner)}: </span>` : ''}
-          <span>${esc(a.description||'')}</span>
+    const attendees = (session.attendees_normalized||[]);
+    const attendeeChips = attendees.map(a => `<span class="mm-chip">${esc(a)}</span>`).join('');
+    const decisions = (session.decisions||[]).filter(d => !isSentinel(d)).map(d => `<li style="font-size:12.5px;line-height:1.65;margin-bottom:4px">${esc(d)}</li>`).join('');
+    const risks = (session.risks||[]).filter(r => !isSentinel(r)).map(r => `<li style="font-size:12.5px;line-height:1.65;margin-bottom:4px;color:var(--red)">${esc(r)}</li>`).join('');
+    const cleanTakeaways = (session.takeaways||[]).filter(t => !isSentinel(t));
+    const hasBrief = session.brief_text && !isSentinel(session.brief_text);
+    // Show takeaways only when there is no usable brief (brief already encodes the same content)
+    const showTakeaways = !hasBrief && cleanTakeaways.length > 0;
+    const takeawayItems = cleanTakeaways.map(t => `<li style="font-size:13px;line-height:1.7;margin-bottom:6px">${esc(t)}</li>`).join('');
+
+    // Client-side noise guard (belt + suspenders over API filter)
+    const noisyVerbs = /^\s*(led|provided|participated|raised|identified|confirmed|attended|presented|facilitated|referenced|noted|reviewed|discussed|shared|served|managed|joined|summarized|reported|walked|described|highlighted|introduced|point of contact|assigned responsibility|responsible for)\b/i;
+    const cleanActions = (session.action_items||[]).filter(a => {
+      const desc = (a.description||'').trim();
+      if (!desc) return false;
+      if (/^action\s*item\s*[|:]/i.test(desc)) return false;
+      if (desc.includes(' | ')) {
+        const parts = desc.split(' | ');
+        const first = parts[0] || '';
+        const second = parts[1] || '';
+        if (/\(referenced/i.test(first)) return false;
+        if (/\b(building|room|floor|facilitator|presenter)\b/i.test(first)) return false;
+        if (noisyVerbs.test(second)) return false;
+      }
+      return true;
+    });
+    const actions = cleanActions.map(a => `
+      <div class="mm-action-row">
+        <div style="flex:1;min-width:0">
+          ${a.owner ? `<span style="font-weight:700;color:var(--text-m);display:block;font-size:11px;margin-bottom:2px">${esc(a.owner)}</span>` : ''}
+          <span style="color:var(--text)">${esc(mmCleanDesc(a.description||''))}</span>
           ${a.linked_jira_key ? (jiraBase ? ` <a href="${jiraBase}/browse/${esc(a.linked_jira_key)}" target="_blank" rel="noopener" class="mm-chip mm-jira-chip" style="text-decoration:none">${esc(a.linked_jira_key)}</a>` : ` <span class="mm-chip mm-jira-chip">${esc(a.linked_jira_key)}</span>`) : ''}
         </div>
-        <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;margin-left:8px">
+        <div style="display:flex;gap:6px;flex-shrink:0;align-items:flex-start;margin-top:2px">
           ${mmPrioBadge(a.inferred_priority)}
           ${mmRecurBadge(a.recurrence_count)}
         </div>
       </div>`).join('');
 
+    // Format brief into readable paragraphs — every ~2 sentences
+    function formatBrief(text) {
+      if (!text) return '';
+      const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+      const paras = [];
+      for (let i = 0; i < sentences.length; i += 2) {
+        paras.push(sentences.slice(i, i + 2).join(' ').trim());
+      }
+      return paras.filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
+    }
+
     panel.innerHTML = `
       <div class="mm-detail-header">
-        <div>
-          <div class="mm-detail-title">${esc(session.session_title || (session.session_date ? 'Meeting ' + session.session_date : 'Untitled'))}</div>
-          <div style="font-size:12px;color:var(--text-m);margin-top:4px">${esc(session.session_date||'')} · ${mmTypeBadge(session.meeting_type)}${session.series_key && session.series_count > 1 ? ` <span class="mm-chip">Series: ${esc(session.series_key)} (${session.series_count})</span>` : ''}</div>
+        <div style="flex:1;min-width:0;padding-right:12px">
+          <div class="mm-detail-title">${esc(displayTitle)}</div>
         </div>
         <button class="mm-detail-close" onclick="document.getElementById('mm-detail-overlay').remove()">✕</button>
       </div>
 
-      ${session.brief_text ? `
-        <div class="mm-section-label">Executive Brief</div>
-        <div class="mm-brief-box">${esc(session.brief_text)}</div>` : ''}
+      <div class="mm-detail-meta">
+        <span>${esc(session.session_date||'')}</span>
+        ${mmTypeBadge(session.meeting_type)}
+        ${session.series_key && session.series_count > 1 ? `<span class="mm-chip">Series: ${esc(session.series_key)} (${session.series_count})</span>` : ''}
+      </div>
 
-      ${themes ? `
-        <div class="mm-section-label">AI Themes</div>
-        <div>${themes}</div>` : ''}
+      <div class="mm-detail-signal-strip">
+        ${attendees.length ? `<span class="mm-detail-signal"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="5" r="3"/><path d="M1 14c0-3 2.2-5 5-5h4c2.8 0 5 2 5 5"/><circle cx="12" cy="5" r="2.2"/></svg>${attendees.length} attendee${attendees.length!==1?'s':''}</span>` : ''}
+        ${cleanActions.length ? `<span class="mm-detail-signal"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 4h12M2 8h8M2 12h6"/></svg>${cleanActions.length} action${cleanActions.length!==1?'s':''}</span>` : ''}
+        ${themes ? `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">${themes}</span>` : ''}
+      </div>
 
-      ${attendees ? `
-        <div class="mm-section-label">Attendees</div>
-        <div>${attendees}</div>` : ''}
+      ${hasBrief ? `
+        <div class="mm-so-what">
+          <div class="mm-so-what-label">So What</div>
+          <div class="mm-so-what-text">${formatBrief(session.brief_text)}</div>
+        </div>` : showTakeaways ? `
+        <div class="mm-so-what">
+          <div class="mm-so-what-label">Key Points</div>
+          <ul style="margin:0;padding-left:18px">${takeawayItems}</ul>
+        </div>` : ''}
 
-      ${takeaways ? `
-        <div class="mm-section-label">Key Takeaways${session.takeaways_source === 'derived_brief' ? ' (from session brief)' : ''}</div>
-        <ul style="margin:0;padding-left:18px">${takeaways}</ul>` : ''}
-
-      ${decisions ? `
-        <div class="mm-section-label">Decisions</div>
-        <ul style="margin:0;padding-left:18px">${decisions}</ul>` : ''}
-
-      ${risks ? `
-        <div class="mm-section-label">Risks</div>
-        <ul style="margin:0;padding-left:18px">${risks}</ul>` : ''}
+      ${(decisions || risks) ? `
+        <div class="mm-detail-grid-2">
+          ${decisions ? `<div>
+            <div class="mm-section-label" style="margin-top:0">Decisions</div>
+            <ul style="margin:0;padding-left:16px">${decisions}</ul>
+          </div>` : '<div></div>'}
+          ${risks ? `<div style="border-left:2px solid var(--red)">
+            <div class="mm-section-label" style="margin-top:0;color:var(--red)">Risks</div>
+            <ul style="margin:0;padding-left:16px">${risks}</ul>
+          </div>` : '<div></div>'}
+        </div>` : ''}
 
       ${actions ? `
-        <div class="mm-section-label">Action Items (${session.action_items.length})</div>
-        <div>${actions}</div>` : ''}
+        <div class="mm-section-label">Action Items (${cleanActions.length})</div>
+        <div style="margin-bottom:20px">${actions}</div>` : ''}
+
+      ${attendeeChips ? `
+        <div class="mm-section-label">Attendees</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px">${attendeeChips}</div>` : ''}
     `;
   } catch (e) {
     panel.innerHTML = `<div style="padding:32px;color:var(--text-m)">Error loading session: ${esc(String(e))}</div>`;
