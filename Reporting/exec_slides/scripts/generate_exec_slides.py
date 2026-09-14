@@ -288,10 +288,19 @@ def _load_overrides(root: Path) -> dict:
         return {"slides": {}}
 
 
-def _generate_slide(context: str, week_start: str, week_end: str) -> dict:
+def _generate_slide(context: str, week_start: str, week_end: str, themes: str = "") -> dict:
     """Single Opus call with extended thinking — reference examples in system prompt anchor style."""
+    themes_block = ""
+    if themes:
+        themes_block = (
+            f"\n\nEDITORIAL GUIDANCE FROM PROGRAM LEADERSHIP:\n"
+            f"{themes}\n"
+            f"Weight the narrative toward these themes where the data supports them. "
+            f"Do not fabricate facts to fit the themes — only surface what is in the data below.\n"
+        )
     user_msg = (
-        f"Week: {week_start} to {week_end}\n\n"
+        f"Week: {week_start} to {week_end}\n"
+        f"{themes_block}\n"
         f"Write the BIOS | Program Headlines slide from the facts below.\n"
         f"Use the stakeholder language from meeting notes directly where it is stronger than paraphrase.\n"
         f"Do not write anything not supported by the facts below.\n\n"
@@ -330,6 +339,7 @@ def main() -> int:
     parser.add_argument("--as-of", default=None)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--themes", default="", help="Editorial themes to emphasise in the narrative")
     args = parser.parse_args()
 
     root = Path(args.root).resolve() if args.root else Path(_ROOT_DIR).resolve()
@@ -370,9 +380,11 @@ def main() -> int:
         print(context[:1000])
         return 0
 
+    if args.themes:
+        print(f"[exec_slides] Editorial themes: {args.themes[:120]}", flush=True)
     print("[exec_slides] Generating slide (Opus, extended thinking)...", flush=True)
     try:
-        slide = _generate_slide(context, week_start, week_end)
+        slide = _generate_slide(context, week_start, week_end, themes=args.themes)
     except (AIUnavailableError, RuntimeError) as exc:
         print(f"[exec_slides] Generation failed: {exc}", flush=True)
         return 1

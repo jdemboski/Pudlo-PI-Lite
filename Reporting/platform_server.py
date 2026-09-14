@@ -6525,10 +6525,14 @@ def create_app(root: Path) -> FastAPI:
         )
 
     @app.post("/api/exec-slides/generate")
-    async def api_exec_slides_generate():
-        """Run the exec slides generator with SSE progress streaming."""
+    async def api_exec_slides_generate(payload: dict = None):
+        """Run the exec slides generator with SSE progress streaming.
+        Accepts optional { themes: str } in the request body.
+        """
         import asyncio, subprocess as _sp, sys as _sys
         from fastapi.responses import StreamingResponse
+
+        themes = ((payload or {}).get("themes") or "").strip()
 
         async def _stream():
             script = root / "exec_slides" / "scripts" / "generate_exec_slides.py"
@@ -6547,8 +6551,11 @@ def create_app(root: Path) -> FastAPI:
                     env["ANTHROPIC_API_KEY"] = key
             except Exception:
                 pass
+            cmd = [_sys.executable, str(script), "--force"]
+            if themes:
+                cmd += ["--themes", themes]
             proc = await asyncio.create_subprocess_exec(
-                _sys.executable, str(script), "--force",
+                *cmd,
                 stdout=_sp.PIPE, stderr=_sp.STDOUT,
                 env=env,
             )

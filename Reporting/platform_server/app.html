@@ -2560,6 +2560,15 @@ details[open] .ccb-details-sum::before { content:'▼'; }
     <div class="view" id="view-exec_slides">
       <div class="scroll-view" style="padding:var(--sp-6);max-width:1200px;margin:0 auto">
 
+        <!-- Themes input -->
+        <div style="margin-bottom:var(--sp-4)">
+          <label style="display:block;font-size:var(--pi-text-sm);font-weight:700;color:var(--pi-text-muted);margin-bottom:var(--sp-2)">
+            Themes to emphasize <span style="font-weight:400;opacity:.7">(optional — tell Opus what to prioritise in the narrative)</span>
+          </label>
+          <textarea id="es-themes" rows="2" placeholder="e.g. Highlight the governance concerns around gate readiness, surface the customer label feature risk as the top watch area, emphasise COIL UAT recovery progress"
+            style="width:100%;box-sizing:border-box;resize:vertical;padding:var(--sp-3);border:1px solid var(--pi-border);border-radius:var(--pi-r-md);background:var(--pi-surface);color:var(--pi-text);font-family:'DM Sans',sans-serif;font-size:var(--pi-text-sm);line-height:1.5"></textarea>
+        </div>
+
         <!-- Action bar -->
         <div style="display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-5)">
           <button class="pi-btn pi-btn-primary" id="es-generate-btn" onclick="esGenerate()">Generate New Slide</button>
@@ -7036,7 +7045,12 @@ async function esGenerate() {
   lbl.textContent = 'Running Opus synthesis — this takes ~60s…';
 
   try {
-    const resp = await fetch('/api/exec-slides/generate', { method: 'POST' });
+    const themes = (document.getElementById('es-themes').value || '').trim();
+    const resp = await fetch('/api/exec-slides/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ themes }),
+    });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
