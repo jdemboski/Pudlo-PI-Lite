@@ -5,7 +5,7 @@ Reference slide examples anchor the style; Opus authors from clean context.
 Usage:
   python generate_exec_slides.py [--root <Reporting/>] [--as-of YYYY-MM-DD] [--force] [--dry-run]
 """
-import argparse, json, os, sqlite3, sys
+import argparse, json, os, re as _re, sqlite3, sys
 from datetime import date
 from pathlib import Path
 
@@ -35,6 +35,7 @@ from assemble_slide_context import (
 from rationalization_engine import rationalize, format_for_context
 from slide_renderer_pptx import render_pptx
 from slide_renderer_html import render_html
+from _context_filters import strip_ipp_jira as _strip_ipp_jira, ktk_has_ipp_jira as _ktk_has_ipp_jira
 
 NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026"]
 
@@ -152,52 +153,23 @@ _FV_MAP = {
 
 def _clean(text: str) -> str:
     """Normalize casing and fix version names before sending to Opus."""
-    import re
     for fv, human in _FV_MAP.items():
         text = text.replace(fv, human)
     # Normalize all NOAM Coil variants → NOAM COIL
-    text = re.sub(r'\bNOAM\s+[Cc]oil\b', 'NOAM COIL', text)
-    text = re.sub(r'\bNoam\s+[Cc]oil\b', 'NOAM COIL', text)
+    text = _re.sub(r'\bNOAM\s+[Cc]oil\b', 'NOAM COIL', text)
+    text = _re.sub(r'\bNoam\s+[Cc]oil\b', 'NOAM COIL', text)
     # Normalize coil/Coil → COIL when followed by known program nouns or location codes
     _coil_contexts = r'(orgs|batch|batch manufacturing|UAT|Sample Website|operations|manufacturing|shipping|GAR|BG|KNK|GLA|subinventory|label|formula)'
-    text = re.sub(rf'\b[Cc]oil\s+{_coil_contexts}\b',
-                  lambda m: 'COIL ' + m.group(1), text, flags=re.IGNORECASE)
+    text = _re.sub(rf'\b[Cc]oil\s+{_coil_contexts}\b',
+                   lambda m: 'COIL ' + m.group(1), text, flags=_re.IGNORECASE)
     # Also catch Coil before slash-joined site codes: Coil GAR/BG/KNK
-    text = re.sub(r'\b[Cc]oil\b(?=\s+[A-Z]{2,})', 'COIL', text)
+    text = _re.sub(r'\b[Cc]oil\b(?=\s+[A-Z]{2,})', 'COIL', text)
     return text
 
 
-# Phrases that indicate IPP vs JIRA gap / qualification content.
-# Any KTK item or executive_brief sentence containing these is stripped before
-# reaching Opus — the prompt rule alone is insufficient because Opus reads the
-# framing from context and re-surfaces it as a "delivery risk."
-_IPP_JIRA_SIGNALS = (
-    "ipp", "jira completion", "jira done", "jira%", "ipp%",
-    "completion pct", "completion_pct", "delta_pct", "jira_done",
-    "ipp_completion", "gap between reported", "reported and verified",
-    "ipp ahead", "ipp_ahead", "significant_gap", "significant gap",
-    "no_ipp_data", "no ipp data", "completion rate",
-)
-
-
-def _strip_ipp_jira(text: str) -> str:
-    """Remove sentences containing IPP vs JIRA gap language from a text block."""
-    import re
-    sentences = re.split(r'(?<=[.!?])\s+', text)
-    clean = [s for s in sentences if not any(sig in s.lower() for sig in _IPP_JIRA_SIGNALS)]
-    return " ".join(clean).strip()
-
-
-def _ktk_has_ipp_jira(item: dict) -> bool:
-    """Return True if a KTK item contains IPP vs JIRA gap content."""
-    fields = (
-        item.get("conclusion", "") + " " +
-        item.get("body", "") + " " +
-        item.get("business_stakes", "") + " " +
-        item.get("causal_explanation", "") + " " +
-        item.get("title", "")
-    ).lower()
-    return any(sig in fields for sig in _IPP_JIRA_SIGNALS)
+# _strip_ipp_jira, _ktk_has_ipp_jira, _IPP_JIRA_RE, and _IPP_JIRA_SIGNALS are
+# imported from _context_filters (pure-stdlib, no heavy dependencies) so that
+# tests can import the filter logic without pulling in shared_lib / ai_client.
 
 
 def _build_context(
@@ -222,7 +194,7 @@ def _build_context(
     prior = load_prior_week(root, as_of=as_of)
 
     # Run cross-source rationalization BEFORE building context lines
-    rationalized = rationalize(db, meetings, ipp_completions, releases)
+    rationalized = rationalize(db, meetings, ipp_completions, releases, mapping_cfg=mapping_cfg)
     db.close()
 
     lines = [

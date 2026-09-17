@@ -6,11 +6,23 @@ before they reach Opus. Produces RationalizedSignal objects that Opus reads
 as pre-verified facts, replacing raw contradictory signals in context.
 """
 from __future__ import annotations
+import os
 import re
 import sqlite3
+import sys
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Optional
+
+# Ensure shared/scripts is importable regardless of how this module is loaded.
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+_EXEC_SLIDES_DIR = os.path.dirname(_SCRIPTS_DIR)
+_ROOT_DIR = os.path.dirname(_EXEC_SLIDES_DIR)
+_SHARED_SCRIPTS = os.path.join(_ROOT_DIR, "shared", "scripts")
+if _SHARED_SCRIPTS not in sys.path:
+    sys.path.insert(0, _SHARED_SCRIPTS)
+
+from release_normalizer import normalize_ipp_release
 
 
 _KEY_PATTERN = re.compile(r'\b(BDEV-\d{4,6})\b', re.IGNORECASE)
@@ -51,25 +63,25 @@ def _parse_annotation_keys(annotations: str) -> dict[str, str]:
     return result
 
 
-def _count_active_jira_features(db: sqlite3.Connection, release: str) -> int:
-    """Count active (not Done) Feature issues for a given IPP release name.
+def _count_active_jira_features(db: sqlite3.Connection, jira_fix_version: str) -> int:
+    """Count active (not Done) Feature issues for a specific JIRA fix version.
 
-    Uses a simple LIKE match on summary/issue context — a heuristic since we
-    don't have a release_mapping join available here. Falls back to 0 on error.
+    Joins issue_current against issue_fix_version so the count is scoped to
+    a single release rather than the global BIOS feature backlog.
+    Falls back to 0 on error (e.g. table missing in test DB).
     """
-    # Use a broad approach: count Feature issues where active_flag=1 and status is not done
-    _DONE = ("Done", "Done / Change Implemented", "Abandoned", "Resolved", "Closed")
-    placeholders = ",".join("?" * len(_DONE))
     try:
         row = db.execute(
-            f"""
-            SELECT COUNT(*) as n FROM issue_current
-            WHERE issue_type = 'Feature'
-              AND active_flag = 1
-              AND status NOT IN ({placeholders})
-              AND client = 'SW' AND account = 'BIOS'
+            """
+            SELECT COUNT(*) as n FROM issue_current ic
+            JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+            WHERE ic.issue_type = 'Feature'
+              AND ic.active_flag = 1
+              AND ic.status NOT IN ('Done', 'Done / Change Implemented', 'Abandoned', 'Resolved', 'Closed')
+              AND ifv.fix_version_name = ?
+              AND ic.client = 'SW' AND ic.account = 'BIOS'
             """,
-            _DONE,
+            (jira_fix_version,),
         ).fetchone()
         return row["n"] if row else 0
     except sqlite3.OperationalError:
@@ -126,9 +138,20 @@ def _r1_r2_signals(meetings: list[dict]) -> list[RationalizedSignal]:
 
 
 def _r3_signals(
-    db: sqlite3.Connection, ipp_completions: list[dict], releases: list[str]
+    db: sqlite3.Connection,
+    ipp_completions: list[dict],
+    releases: list[str],
+    mapping_cfg: dict = None,
 ) -> list[RationalizedSignal]:
-    """R3: IPP milestone marked Complete but JIRA shows many active features → partial completion."""
+    """R3: IPP milestone marked Complete but JIRA shows many active features → partial completion.
+
+    Uses release_normalizer to map the IPP release name to the corresponding JIRA
+    fix version, then counts only features linked to that fix version.  Skips
+    completions where the mapping is not found (no_match / unrecognized) so that
+    missing config never causes spurious signals.
+    """
+    if mapping_cfg is None:
+        mapping_cfg = {}
     signals: list[RationalizedSignal] = []
     seen_releases: set[str] = set()
 
@@ -140,7 +163,13 @@ def _r3_signals(
         activity = c.get("activity", "")
         milestone = c.get("milestone", "") or activity
 
-        active_count = _count_active_jira_features(db, release)
+        # Resolve the IPP release → JIRA fix version; skip if no mapping found.
+        norm = normalize_ipp_release(release, mapping_cfg)
+        jira_fix_version = norm.get("jira_fix_version")
+        if not jira_fix_version:
+            continue
+
+        active_count = _count_active_jira_features(db, jira_fix_version)
         if active_count <= _ACTIVE_FEATURE_THRESHOLD:
             continue
 
@@ -237,15 +266,21 @@ def rationalize(
     meetings: list[dict],
     ipp_completions: list[dict],
     releases: list[str],
+    mapping_cfg: dict = None,
 ) -> list[RationalizedSignal]:
     """Run all four rationalization scenarios and return de-duplicated signals.
 
     Call order: R1/R2 first (establishes which keys are already handled),
-    then R3, then R4 (skips keys resolved by R1/R2).
+    then R3 (scoped to each release's JIRA fix version via mapping_cfg),
+    then R4 (skips keys resolved by R1/R2).
+
+    Args:
+        mapping_cfg: release_mapping.json config dict (from load_release_mapping_config).
+                     Required for R3 signals; if None, R3 is skipped gracefully.
     """
     r1_r2 = _r1_r2_signals(meetings)
     r1_r2_keys = {s.jira_key for s in r1_r2 if s.jira_key}
-    r3 = _r3_signals(db, ipp_completions, releases)
+    r3 = _r3_signals(db, ipp_completions, releases, mapping_cfg=mapping_cfg)
     r4 = _r4_signals(db, meetings, r1_r2_keys)
     return r1_r2 + r3 + r4
 

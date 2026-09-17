@@ -2,6 +2,7 @@
 import sqlite3
 import pytest
 from datetime import date, timedelta
+from unittest.mock import patch
 
 # Add exec_slides/scripts to path
 import sys, os
@@ -20,6 +21,19 @@ def _make_db():
             summary TEXT, updated_at TEXT, active_flag INTEGER DEFAULT 1,
             route_bucket TEXT, client TEXT DEFAULT 'SW', account TEXT DEFAULT 'BIOS',
             extras_json TEXT DEFAULT '{}'
+        );
+        CREATE TABLE issue_fix_version (
+            issue_key TEXT NOT NULL,
+            fix_version_name TEXT NOT NULL
+        );
+        CREATE TABLE release_mapping (
+            ipp_release TEXT PRIMARY KEY,
+            jira_fix_version TEXT,
+            match_type TEXT NOT NULL,
+            notes TEXT,
+            rule_applied TEXT,
+            first_seen_utc TEXT NOT NULL,
+            last_verified_utc TEXT NOT NULL
         );
     """)
     return db
@@ -78,20 +92,35 @@ def test_still_open_r2():
 
 
 def test_partial_completion_r3():
-    """R3: IPP milestone Complete but release has >10 active JIRA features → PARTIAL_COMPLETION."""
+    """R3: IPP milestone Complete but release has >10 active JIRA features → PARTIAL_COMPLETION.
+
+    Uses a scoped fix-version count (via issue_fix_version join) rather than the
+    old global count.  normalize_ipp_release is mocked so the test does not
+    depend on release_mapping.json being present on disk.
+    """
     db = _make_db()
-    # Insert 15 active features for November 2026
+    # Insert 15 active Features linked to fix version "2026.Nov"
     for i in range(15):
         db.execute(
             "INSERT INTO issue_current VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (f"BDEV-F{i:04d}", "Feature", "UAT Testing", "P2 High",
              f"Feature {i}", "2026-09-17", 1, "agile", "SW", "BIOS", "{}"),
         )
+        db.execute(
+            "INSERT INTO issue_fix_version (issue_key, fix_version_name) VALUES (?, ?)",
+            (f"BDEV-F{i:04d}", "2026.Nov"),
+        )
+
     ipp_completions = [
         {"activity": "UAT Execution", "release": "November 2026",
          "milestone": "UAT: Execution & Defect Resolution", "team": "Deployment"}
     ]
-    signals = rationalize(db, [], ipp_completions, ["November 2026"])
+
+    # Mock normalize_ipp_release so the test is not filesystem-dependent
+    mock_norm = {"jira_fix_version": "2026.Nov", "match_type": "auto", "notes": "", "rule_applied": "monthly"}
+    with patch("rationalization_engine.normalize_ipp_release", return_value=mock_norm):
+        signals = rationalize(db, [], ipp_completions, ["November 2026"], mapping_cfg={})
+
     partial = [s for s in signals if s.signal_type == "PARTIAL_COMPLETION"]
     assert len(partial) == 1
     assert partial[0].release == "November 2026"
