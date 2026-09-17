@@ -472,6 +472,86 @@ def query_jira_features(
 
 
 # ---------------------------------------------------------------------------
+# Source 5b-2: CR-to-feature count enrichment
+# ---------------------------------------------------------------------------
+
+def query_cr_feature_impact(
+    db: sqlite3.Connection,
+    days: list[date],
+    releases: list[str],
+    mapping_cfg: dict,
+) -> list[dict]:
+    """For each CR implemented this week, return linked feature count and in-flight count.
+
+    Finds CRs marked Done/Change Implemented, updated during the biz-day window,
+    for tracked releases. For each CR, counts Features in the same fix version
+    as a proxy for linked features (direct issue-link table not available).
+
+    Return schema per item:
+        {cr_key, cr_summary, release, jira_fix_version, feature_count, in_flight_count}
+    """
+    window_start_str = min(days).isoformat()
+    _NOT_IN_FLIGHT = {"Done", "Done / Change Implemented", "Abandoned"}
+    results: list[dict] = []
+
+    for ipp_release in releases:
+        norm = normalize_ipp_release(ipp_release, mapping_cfg)
+        jira_fv = norm.get("jira_fix_version")
+        if not jira_fv:
+            continue
+        try:
+            cr_rows = db.execute(
+                """
+                SELECT ic.issue_key, ic.summary, ic.updated_at
+                FROM issue_current ic
+                JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+                WHERE ic.issue_type = 'Change Request'
+                  AND ic.status IN ('Done / Change Implemented', 'Done')
+                  AND ic.updated_at >= ?
+                  AND ifv.fix_version_name = ?
+                  AND ic.client = 'SW' AND ic.account = 'BIOS'
+                ORDER BY ic.updated_at DESC
+                LIMIT 10
+                """,
+                (window_start_str, jira_fv),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            continue
+
+        for cr in cr_rows:
+            cr_key = cr["issue_key"]
+            try:
+                feat_rows = db.execute(
+                    """
+                    SELECT ic.issue_key, ic.status
+                    FROM issue_current ic
+                    JOIN issue_fix_version ifv ON ic.issue_key = ifv.issue_key
+                    WHERE ic.issue_type = 'Feature'
+                      AND ifv.fix_version_name = ?
+                      AND ic.client = 'SW' AND ic.account = 'BIOS'
+                    """,
+                    (jira_fv,),
+                ).fetchall()
+            except sqlite3.OperationalError:
+                feat_rows = []
+
+            feature_count = len(feat_rows)
+            in_flight_count = sum(
+                1 for r in feat_rows if r["status"] not in _NOT_IN_FLIGHT
+            )
+            results.append({
+                "cr_key": cr_key,
+                "cr_summary": cr["summary"] or "",
+                "release": ipp_release,
+                "jira_fix_version": jira_fv,
+                "feature_count": feature_count,
+                "in_flight_count": in_flight_count,
+            })
+
+    return results
+
+
+# ---------------------------------------------------------------------------
 # Source 5c: IPP milestone completions this week (Progress fodder)
 # ---------------------------------------------------------------------------
 
@@ -530,48 +610,77 @@ def query_ipp_completions(
 # Source 5d: RAID recurring themes (Watch Area context)
 # ---------------------------------------------------------------------------
 
-def query_raid_themes(db: sqlite3.Connection) -> list[dict]:
-    """Return recurring/critical RAID theme clusters for tracked releases.
+_RAID_DONE = {"Done", "Abandoned", "Done / Change Implemented", "Approved"}
+_RAID_OPEN_PRIORITIES = ("P0 - To be prioritized", "P1 Critical")
 
-    Joins raid_hygiene_finding with issue_fix_version to scope to relevant releases,
-    then groups by theme to surface patterns (e.g. printer readiness, deployment gaps).
+
+def query_raid_themes(db: sqlite3.Connection) -> list[dict]:
+    """Return active P1 Critical RAID issues with description for exec slide Watch Areas.
+
+    Includes description/extras so Opus writes about business risk, not JIRA field values.
     """
     try:
         rows = db.execute(
             """
-            SELECT DISTINCT rhf.issue_key, rhf.issue_type, rhf.theme, rhf.summary,
-                   rhf.severity, rhf.action_priority, rhf.status,
-                   rhf.age_business_days, rhf.pov_text, rhf.last_seen_date
-            FROM raid_hygiene_finding rhf
-            WHERE rhf.status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented')
-              AND rhf.action_priority IN ('CRITICAL', 'HIGH')
-            ORDER BY rhf.action_priority, rhf.age_business_days DESC
-            LIMIT 50
+            SELECT DISTINCT issue_key, issue_type, summary, status, priority,
+                   assignee, updated_at, extras_json
+            FROM issue_current
+            WHERE route_bucket = 'raid'
+              AND active_flag = 1
+              AND status NOT IN ('Done', 'Abandoned', 'Done / Change Implemented', 'Approved')
+              AND priority = 'P1 Critical'
+            ORDER BY issue_key
+            LIMIT 20
             """,
         ).fetchall()
     except sqlite3.OperationalError:
         return []
 
-    # Group by theme to surface patterns
-    themes: dict[str, list] = {}
+    seen: set[str] = set()
+    items = []
     for row in rows:
-        theme = row["theme"] or "Unthemed"
-        if theme not in themes:
-            themes[theme] = []
-        if len(themes[theme]) < 4:
-            themes[theme].append({
-                "issue_key": row["issue_key"],
-                "issue_type": row["issue_type"],
-                "summary": row["summary"],
-                "severity": row["severity"],
-                "age_business_days": row["age_business_days"],
-                "pov_text": (row["pov_text"] or "")[:200] if row["pov_text"] else "",
-            })
+        if row["issue_key"] in seen:
+            continue
+        seen.add(row["issue_key"])
 
-    return [
-        {"theme": theme, "items": items, "count": len(items)}
-        for theme, items in themes.items()
-    ]
+        # Extract description from extras_json for business risk context
+        description = ""
+        try:
+            extras = json.loads(row["extras_json"] or "{}")
+            desc_raw = extras.get("description") or extras.get("jira_field::Description") or ""
+            if isinstance(desc_raw, str) and desc_raw.strip():
+                description = desc_raw[:300]
+            elif isinstance(desc_raw, dict):
+                def _extract_text(node):
+                    if isinstance(node, str):
+                        return node
+                    if isinstance(node, dict):
+                        if node.get("type") == "text":
+                            return node.get("text", "")
+                        return "".join(_extract_text(c) for c in node.get("content", []))
+                    if isinstance(node, list):
+                        return "".join(_extract_text(c) for c in node)
+                    return ""
+                description = _extract_text(desc_raw)[:300]
+        except Exception:
+            pass
+
+        items.append({
+            "issue_key": row["issue_key"],
+            "issue_type": row["issue_type"],
+            "summary": row["summary"],
+            "status": row["status"],
+            "priority": row["priority"],
+            "assignee": row["assignee"] or "",
+            "updated_at": (row["updated_at"] or "")[:10],
+            "description": description.strip(),
+            "pov_text": "",
+        })
+
+    if not items:
+        return []
+
+    return [{"theme": "Critical Open RAIDs", "items": items, "count": len(items)}]
 
 
 # ---------------------------------------------------------------------------
@@ -625,6 +734,66 @@ def query_meeting_minutes(db: sqlite3.Connection, as_of: date) -> list[dict]:
         })
     # Only return sessions with substantive content
     return [r for r in results if r["brief_text"]]
+
+
+def annotate_meetings_with_jira(
+    sessions: list[dict], db: sqlite3.Connection, client: str = "SW", account: str = "BIOS"
+) -> list[dict]:
+    """Cross-reference JIRA keys mentioned in meeting sessions against issue_current.
+
+    For each session, extracts any BDEV-NNNNN keys from brief_text/decisions/risks,
+    looks them up in issue_current, and appends a JIRA STATUS ANNOTATIONS block.
+    This gives Opus current state alongside meeting context so it can reason about
+    what was said vs what actually happened — without conflating stale meeting language
+    with current delivery reality.
+    """
+    import re
+    _KEY_PATTERN = re.compile(r'\b(BDEV-\d{4,6})\b', re.IGNORECASE)
+
+    result = []
+    for session in sessions:
+        text_pool = " ".join([
+            session.get("brief_text", ""),
+            session.get("decisions", ""),
+            session.get("risks", ""),
+            session.get("takeaways", ""),
+        ])
+        keys = list(dict.fromkeys(k.upper() for k in _KEY_PATTERN.findall(text_pool)))
+
+        annotations = []
+        if keys:
+            try:
+                ph = ",".join("?" * len(keys))
+                rows = db.execute(
+                    f"""
+                    SELECT issue_key, issue_type, status, priority, summary, updated_at
+                    FROM issue_current
+                    WHERE client=? AND account=? AND issue_key IN ({ph})
+                    """,
+                    [client, account] + keys,
+                ).fetchall()
+                for row in rows:
+                    status = row["status"] or "Unknown"
+                    updated = (row["updated_at"] or "")[:10]
+                    is_closed = any(s in status.lower() for s in
+                                    ("done", "approved", "abandoned", "resolved", "implemented", "closed"))
+                    resolved_marker = " [RESOLVED]" if is_closed else " [STILL OPEN]"
+                    annotations.append(
+                        f"  {row['issue_key']} ({row['issue_type']}) — "
+                        f"current status: {status}{resolved_marker} "
+                        f"(last updated {updated}) | {(row['summary'] or '')[:70]}"
+                    )
+            except sqlite3.OperationalError:
+                pass
+
+        session = dict(session)
+        if annotations:
+            session["jira_annotations"] = (
+                "JIRA STATUS AS OF TODAY (cross-reference against meeting content above):\n"
+                + "\n".join(annotations)
+            )
+        result.append(session)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -720,15 +889,28 @@ def query_release_restructuring(root: Path, days: list[date]) -> list[dict]:
 # Source 9: Prior week slide JSON
 # ---------------------------------------------------------------------------
 
-def load_prior_week(root: Path) -> Optional[dict]:
-    """Return last week's slide JSON, or None if not present."""
+def load_prior_week(root: Path, as_of: Optional[date] = None) -> Optional[dict]:
+    """Return last week's slide JSON, or None if not present or from the same calendar week.
+
+    Same-week slides (e.g. a regeneration earlier today) are excluded — they anchor
+    Opus to content we just produced rather than providing genuine prior-week context.
+    """
     p = root / "exec_slides" / "outputs" / "prior_week_slide.json"
     if not p.exists():
         return None
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
+    # Guard: skip if the file was written during the same ISO calendar week as as_of
+    if as_of is not None:
+        try:
+            mtime = date.fromtimestamp(p.stat().st_mtime)
+            if mtime.isocalendar()[:2] == as_of.isocalendar()[:2]:
+                return None
+        except (OSError, ValueError):
+            pass
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -763,7 +945,7 @@ def _format_brief(
     releases: list[str],
     jira_features_all: list[dict],
     defects_all: list[dict],
-    qualification_all: list[dict],
+    qualification_all: list[dict],  # intentionally unused — IPP vs JIRA excluded from exec slides
     scope_churn_all: list[dict],
     meeting_minutes_all: list[dict],
     prior_week: Optional[dict],
@@ -883,40 +1065,10 @@ def _format_brief(
                 lines.append(f"    - {s[:100]}")
         lines.append("")
 
-    # ── Qualification delta (directional only — no raw percentages) ───────────
-    for q in qualification_all:
-        rel = q["release"]
-        sig = q.get("latest_signal", "")
-        sig_chg = q.get("signal_changed")
-        week_change = q.get("ipp_week_change")
-        ipp_pct = q.get("ipp_completion_pct") or 0
-        jira_pct = q.get("jira_done_pct") or 0
-        delta = q.get("delta_pct") or 0
-
-        # Direction language — no raw percentages (prevents Opus copying them into bullets)
-        if week_change is not None:
-            if week_change > 2:
-                direction = "moved meaningfully forward"
-            elif week_change > 0:
-                direction = "moved slightly forward"
-            elif week_change < -2:
-                direction = "slipped"
-            else:
-                direction = "held flat"
-        else:
-            direction = "no week-over-week data"
-
-        gap_desc = "wide gap between reported and verified" if delta > 20 else \
-                   "moderate gap between reported and verified" if delta > 10 else \
-                   "reported and verified tracking closely"
-
-        lines.append(f"QUALIFICATION — {rel}:")
-        lines.append(f"  Signal: {sig} | IPP {direction} this week | {gap_desc}")
-        if sig_chg:
-            lines.append(f"  Signal changed this week: {sig_chg['from']} to {sig_chg['to']}")
-        if ipp_pct >= 100 and jira_pct < 50:
-            lines.append(f"  NOTE: IPP shows complete but JIRA verified is well below — readiness is not confirmed")
-        lines.append("")
+    # IPP vs JIRA qualification delta is intentionally excluded from the exec
+    # slide context. These are internal data-quality signals for operational
+    # dashboards (release_dashboard, exec_report). They must not appear on
+    # VP-level executive slides. Do not re-add this block.
 
     # ── Scope churn ────────────────────────────────────────────────────────
     if scope_churn_all:

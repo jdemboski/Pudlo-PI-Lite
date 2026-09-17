@@ -26,6 +26,7 @@ from assemble_slide_context import (
     query_meeting_minutes,
     annotate_meetings_with_jira,
     query_jira_features,
+    query_cr_feature_impact,
     query_ipp_completions,
     query_defects,
     query_raid_themes,
@@ -214,6 +215,7 @@ def _build_context(
         query_meeting_minutes(db, as_of), db
     )
     jira = query_jira_features(db, days, releases, mapping_cfg)
+    cr_impacts = query_cr_feature_impact(db, days, releases, mapping_cfg)
     ipp_completions = query_ipp_completions(db, days, releases)
     defects = query_defects(db, days, releases, mapping_cfg)
     raid_themes = query_raid_themes(db)
@@ -305,7 +307,14 @@ def _build_context(
         if completed_crs:
             lines.append(f"  {rel} — change requests implemented this week:")
             for cr in completed_crs[:8]:
-                lines.append(f"    DONE: {cr['summary']}")
+                impact = next((c for c in cr_impacts if c["cr_key"] == cr["key"]), None)
+                impact_str = ""
+                if impact and impact["feature_count"] > 0:
+                    impact_str = (
+                        f" [{impact['feature_count']} features in release scope; "
+                        f"{impact['in_flight_count']} still in-flight]"
+                    )
+                lines.append(f"    DONE: {cr['summary']}{impact_str}")
     lines.append("")
 
     # ── IPP milestone completions this week (Progress fodder) ─────────────
