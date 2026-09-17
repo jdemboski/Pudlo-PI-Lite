@@ -71,6 +71,32 @@ body { margin: 0; padding: 24px; background: #f0f2f5; font-family: "DM Sans", sa
   .slide-wrapper { margin: 0; page-break-after: always; }
   .slide-container { box-shadow: none; width: 100%; height: 100vh; }
 }
+.reference-panel {
+  width: 1280px; margin: 8px 0 32px;
+  font-family: "DM Sans", sans-serif; font-size: 11px;
+}
+.reference-panel summary {
+  cursor: pointer; padding: 6px 12px;
+  background: #f0f2f5; border: 1px solid #dde1e7; border-radius: 4px;
+  color: #4a5568; font-weight: 600; letter-spacing: 0.3px;
+  list-style: none; display: flex; align-items: center; gap: 6px;
+}
+.reference-panel summary::-webkit-details-marker { display: none; }
+.reference-panel summary::before { content: "▶"; font-size: 9px; }
+details[open] summary::before { content: "▼"; }
+.reference-panel-body {
+  padding: 12px 16px; border: 1px solid #dde1e7; border-top: none;
+  border-radius: 0 0 4px 4px; background: #fafbfc;
+}
+.ref-section { margin-bottom: 10px; }
+.ref-section-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+  color: #718096; margin-bottom: 4px; text-transform: uppercase;
+}
+.ref-bullet { margin-bottom: 6px; }
+.ref-bullet-lead { font-weight: 600; color: #2d3748; }
+.ref-source { color: #4a5568; margin-left: 12px; }
+.ref-source::before { content: "→ "; color: #a0aec0; }
 """
 
 
@@ -80,6 +106,55 @@ def _bullet_html(bold_lead: str, body: str, lead_class: str) -> str:
         f'<div class="bullet">'
         f'<span class="bullet-dot">&#8226;</span>'
         f'<span>{lead}{body}</span>'
+        f'</div>'
+    )
+
+
+def _build_reference_panel(slide_data: dict) -> str:
+    """Build collapsible reference panel HTML for a slide.
+
+    Returns empty string if no bullets have sources.
+    """
+    sections = [
+        ("PROGRESS", slide_data.get("progress", []), "green"),
+        ("WATCH AREAS", slide_data.get("watch_areas", []), "orange"),
+        ("FOCUS AREAS", slide_data.get("focus_areas", []), "blue"),
+    ]
+    section_htmls = []
+    for label, bullets, _ in sections:
+        bullet_htmls = []
+        for b in bullets:
+            sources = b.get("sources") or []
+            if not sources:
+                continue
+            lead = b.get("bold_lead") or b.get("body", "")[:60]
+            src_lines = "".join(
+                f'<div class="ref-source">{s}</div>' for s in sources
+            )
+            bullet_htmls.append(
+                f'<div class="ref-bullet">'
+                f'<div class="ref-bullet-lead">{lead}</div>'
+                f'{src_lines}'
+                f'</div>'
+            )
+        if bullet_htmls:
+            section_htmls.append(
+                f'<div class="ref-section">'
+                f'<div class="ref-section-label">{label}</div>'
+                + "".join(bullet_htmls)
+                + '</div>'
+            )
+
+    if not section_htmls:
+        return ""
+
+    body = "\n".join(section_htmls)
+    return (
+        f'<div class="reference-panel">'
+        f'<details>'
+        f'<summary>Sources &amp; Citations</summary>'
+        f'<div class="reference-panel-body">{body}</div>'
+        f'</details>'
         f'</div>'
     )
 
@@ -99,6 +174,7 @@ def _slide_html(slide_data: dict, slide_num: int, total: int, week_start: str, w
         f'<div class="focus-bullet">&#8226; {b.get("body", "")}</div>'
         for b in slide_data.get("focus_areas", [])
     )
+    panel = _build_reference_panel(slide_data)
     return f"""
 <div class="slide-wrapper">
   <div class="slide-container">
@@ -125,6 +201,7 @@ def _slide_html(slide_data: dict, slide_num: int, total: int, week_start: str, w
       <span>{slide_num} of {total}</span>
     </div>
   </div>
+{panel}
 </div>"""
 
 
