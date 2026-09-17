@@ -24,11 +24,14 @@ from _biz_days import biz_days
 from release_normalizer import load_release_mapping_config
 from assemble_slide_context import (
     query_meeting_minutes,
+    annotate_meetings_with_jira,
     query_jira_features,
     query_ipp_completions,
+    query_defects,
     query_raid_themes,
     load_prior_week,
 )
+from rationalization_engine import rationalize, format_for_context
 from slide_renderer_pptx import render_pptx
 from slide_renderer_html import render_html
 
@@ -78,28 +81,46 @@ WATCH AREA EXAMPLES (what is on fire or newly threatening):
 • bold_lead: "Q1 FY27 Scheduling Risk"
   body: "February 2027 Q1 carries a scheduling risk from holiday-period and Hypercare overlap, with a UAT start shift from Dec 28 to Jan 4 under review."
 
-FOCUS AREA EXAMPLES (near-term, what is happening and how):
-• "Ongoing through Sept 17: close the NOAM COIL UAT gap and resolve key open defect categories before the bug-resolution phase begins."
-• "Sept 5 Oracle fix: determines future deployment placement for the STP Approved Supplier List feature pulled from November Q4 scope."
-• "Near term: formalize the PVFG change request and finalize the release-governance and SAS capacity-allocation model."
+FOCUS AREA EXAMPLES (the week AHEAD — what must happen next week and who owns it):
+• "Week of Sept 22: drive November P1/P2 defect closure to UAT exit criteria before the go/no-go gate — Oracle-dependent items carried as known risk."
+• "Week of Sept 22: Q4 SIT body must clear Redwood UX and OM/OTM features before the SIT exit window closes — confirm capacity with the SIT lead Monday."
+• "Week of Sept 22: submit the Q1 UAT date-shift change request for approval and align stakeholders on the revised end-user training timeline."
 
 ━━━ WHAT MAKES THESE EXAMPLES WORK ━━━
 
-Progress bullets describe a specific event from this week — a decision confirmed, a root cause closed, a feature entering test, a scope change taken. They answer "what happened" and "why it matters now." They never describe what a release is designed to do.
+Progress bullets open with the VERDICT or the EVENT — never "The." Compare:
+  WRONG: "The November UAT execution milestone was marked complete with most P1 defects closed..."
+  RIGHT: "November UAT Execution Milestone Closed — most P1 defects cleared, but 16 open P1/P2 items including four late-breaking COIL manufacturing and logistics defects stand between the team and a clean UAT exit."
+The right version opens with the event name as the bold_lead, states the achievement and the remaining risk in one breath, names the defect categories so the reader knows what kind of problem this is.
 
-Watch area bullets name the specific thing at risk — the capability, the workflow, the governance failure — and state what it blocks. They come from stakeholder language in meeting notes or from specific named defects and features. They never compare metrics.
+Watch area bullets name what is at risk and what it blocks — not a JIRA status recap. Compare:
+  WRONG: "Label printer readiness (BDEV-64531) remains In Progress and formula conversion data quality (BDEV-65509) is in Mitigate, while..."
+  RIGHT: "NOAM COIL Cutover Readiness Gaps: Label printers at Kankakee are not validated and formula conversion data quality remains unresolved — both must clear before go-live, and neither has a confirmed completion date."
+The right version states the business consequence (cutover blocked), not the JIRA field values.
 
-Focus areas are near-term and action-oriented. They name the action, the timeline, and who owns it.
+Focus areas are crisp action statements with a named owner and a deadline. Compare:
+  WRONG: "Focus on resolving open items across multiple workstreams."
+  RIGHT: "Week of Sept 22: [named person] to confirm [specific decision] before the Sept 24 go/no-go gate."
 
 NOAM COIL is always all-caps. COIL is always all-caps.
 
 ━━━ RULES ━━━
 1. Write only from facts present in the input. Do not invent.
 2. Every Progress bullet must describe something that happened this week — not a standing condition.
-3. Every Watch Area must name what is at risk and what it blocks.
-4. No metric comparisons (reported vs verified, arrivals vs closures, etc.) anywhere in the slide.
+3. Every Watch Area must name what is at risk and what it blocks — never restate JIRA field values.
+4. NEVER mention IPP completion percentage, JIRA completion percentage, or any comparison between them. These are internal data-quality signals. Treat them as if they do not exist.
 5. Be concise — each bullet body is 1–2 sentences. Cut any word that doesn't add meaning.
-6. Aim for 4–5 Progress bullets and 4 Watch Areas. Use all the JIRA events, IPP completions, and RAID themes in the input — do not leave significant events out.
+6. NEVER open any bullet body with the word "The." Open with a name, a number, a verdict, or an action word. "The" as a sentence opener is prohibited throughout.
+7. NEVER use "not X — it is Y" framing anywhere on the slide.
+8. TOPIC EXCLUSIVITY — if a topic appears in Progress, it cannot appear in Watch Areas. Pick the section where it belongs and place it there once. The November UAT defect load is a Watch Area; if UAT milestones also appear in Progress, they must acknowledge the defect risk inline rather than presenting a clean win.
+9. SO WHAT IS MANDATORY — every bullet body must state the business consequence or gate being affected. "16 open P1/P2 defects" is a fact. "16 open P1/P2 defects stand between the team and UAT exit" is the so-what. Always include the consequence.
+10. NAME WHAT IS AT RISK — for scope changes, state the release and business process affected. For defects, state the capability or workflow at risk. For RAID items, state what delivery event they block — not the JIRA status.
+11. RAID FRAMING — when surfacing a RAID item as a Watch Area, lead with the business risk name, state the consequence, then reference the JIRA key as supporting evidence. Never lead with the JIRA key or the status field.
+12. THIS WEEK'S MEETING INTELLIGENCE is your primary source — drive bullets from stakeholder language in those sessions first, then supplement with JIRA events and RAID items.
+13. COHERENCE — if an IPP milestone is marked complete but meeting intelligence signals active work remains, the Progress bullet must state the remaining risk inline. Do not present a clean win when the data says otherwise.
+14. RECENCY — if this-week meeting sessions contradict prior-week signals, the this-week session wins.
+15. RATIONALIZED CROSS-SOURCE SIGNALS at the top of the context are pre-verified facts where meeting intelligence, JIRA, and IPP data have been cross-referenced. They are more reliable than individual raw signals below them. Assign them directly to the section their [→ tag] specifies. A PROGRESS_WITH_QUALIFIER signal goes in Progress but the body must include the qualifying condition inline.
+16. FOCUS AREAS must name: the action, the named owner or team, and the deadline within the week of Sept 21–25. Vague focus areas ("resolve open items") are not acceptable.
 """
 
 
@@ -138,6 +159,39 @@ def _clean(text: str) -> str:
     return text
 
 
+# Phrases that indicate IPP vs JIRA gap / qualification content.
+# Any KTK item or executive_brief sentence containing these is stripped before
+# reaching Opus — the prompt rule alone is insufficient because Opus reads the
+# framing from context and re-surfaces it as a "delivery risk."
+_IPP_JIRA_SIGNALS = (
+    "ipp", "jira completion", "jira done", "jira%", "ipp%",
+    "completion pct", "completion_pct", "delta_pct", "jira_done",
+    "ipp_completion", "gap between reported", "reported and verified",
+    "ipp ahead", "ipp_ahead", "significant_gap", "significant gap",
+    "no_ipp_data", "no ipp data", "completion rate",
+)
+
+
+def _strip_ipp_jira(text: str) -> str:
+    """Remove sentences containing IPP vs JIRA gap language from a text block."""
+    import re
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    clean = [s for s in sentences if not any(sig in s.lower() for sig in _IPP_JIRA_SIGNALS)]
+    return " ".join(clean).strip()
+
+
+def _ktk_has_ipp_jira(item: dict) -> bool:
+    """Return True if a KTK item contains IPP vs JIRA gap content."""
+    fields = (
+        item.get("conclusion", "") + " " +
+        item.get("body", "") + " " +
+        item.get("business_stakes", "") + " " +
+        item.get("causal_explanation", "") + " " +
+        item.get("title", "")
+    ).lower()
+    return any(sig in fields for sig in _IPP_JIRA_SIGNALS)
+
+
 def _build_context(
     root: Path, as_of: date, releases: list[str], week_start: date, week_end: date
 ) -> str:
@@ -149,11 +203,17 @@ def _build_context(
     days = biz_days(as_of, 5)
     mapping_cfg = load_release_mapping_config(str(root))
     intel = _load_intelligence(root)
-    meetings = query_meeting_minutes(db, as_of)
+    meetings = annotate_meetings_with_jira(
+        query_meeting_minutes(db, as_of), db
+    )
     jira = query_jira_features(db, days, releases, mapping_cfg)
     ipp_completions = query_ipp_completions(db, days, releases)
+    defects = query_defects(db, days, releases, mapping_cfg)
     raid_themes = query_raid_themes(db)
-    prior = load_prior_week(root)
+    prior = load_prior_week(root, as_of=as_of)
+
+    # Run cross-source rationalization BEFORE building context lines
+    rationalized = rationalize(db, meetings, ipp_completions, releases)
     db.close()
 
     lines = [
@@ -161,16 +221,25 @@ def _build_context(
         "",
     ]
 
+    rationalized_block = format_for_context(rationalized)
+    if rationalized_block:
+        lines.append(rationalized_block)
+
     # ── Synthesised program intelligence ──────────────────────────────────
     if intel:
         eb = intel.get("executive_brief", "")
         if eb:
-            lines += ["PROGRAM INTELLIGENCE (existing synthesis — use as context):", eb[:2000], ""]
+            eb_clean = _strip_ipp_jira(eb)
+            if eb_clean:
+                lines += ["PROGRAM INTELLIGENCE (existing synthesis — use as context):", eb_clean[:2000], ""]
 
         ktk = intel.get("key_things_to_know") or []
-        if ktk:
+        # Strip any KTK item that frames IPP vs JIRA gap as a finding — those
+        # are operational signals for dashboards, not executive slide material.
+        ktk_clean = [k for k in ktk if not _ktk_has_ipp_jira(k)]
+        if ktk_clean:
             lines.append("KEY FINDINGS:")
-            for k in ktk[:6]:
+            for k in ktk_clean[:6]:
                 lines.append(f"  [{(k.get('severity') or '').upper()}] {k.get('conclusion', '')}")
                 if k.get("business_stakes"):
                     lines.append(f"    Stakes: {k['business_stakes'][:200]}")
@@ -179,17 +248,42 @@ def _build_context(
             lines.append("")
 
     # ── Meeting intelligence ───────────────────────────────────────────────
+    # Sessions from the current week are PRIMARY sources — weight them first.
+    # Opus must reason about recency: this-week sessions supersede prior-week signals.
     substantive = [m for m in meetings if m.get("brief_text") and len(m["brief_text"]) > 100]
+    this_week_dates = {d.isoformat() for d in days}
+    this_week_sessions = [m for m in substantive if m.get("session_date", "") in this_week_dates]
+    prior_sessions = [m for m in substantive if m.get("session_date", "") not in this_week_dates]
+
     if substantive:
-        lines.append("MEETING INTELLIGENCE (stakeholder language — use directly where relevant):")
-        for m in substantive[:6]:
-            title = (m["session_title"] or "").encode("ascii", "replace").decode()
-            lines.append(f"[{m['session_date']}] {title}")
-            lines.append(m["brief_text"][:700])
-            risks = m.get("risks", "")
-            if risks and risks not in ("[]", "null", "") and len(risks) > 20:
-                lines.append(f"Context: {risks[:300]}")
-            lines.append("")
+        if this_week_sessions:
+            lines.append(f"THIS WEEK'S MEETING INTELLIGENCE ({week_start.strftime('%b %d')}–{week_end.strftime('%b %d')}) — PRIMARY SOURCE. Use these to drive Progress and Watch bullets. Reason about sequence: later sessions may update or supersede earlier ones.")
+            for m in this_week_sessions:
+                title = (m["session_title"] or "").encode("ascii", "replace").decode()
+                lines.append(f"[{m['session_date']} — THIS WEEK] {title}")
+                lines.append(m["brief_text"][:1200])
+                decisions = m.get("decisions", "")
+                if decisions and decisions not in ("[]", "null", "") and len(decisions) > 10:
+                    lines.append(f"Decisions: {decisions[:400]}")
+                risks = m.get("risks", "")
+                if risks and risks not in ("[]", "null", "") and len(risks) > 20:
+                    lines.append(f"Risks/Open items: {risks[:400]}")
+                if m.get("jira_annotations"):
+                    lines.append(m["jira_annotations"])
+                lines.append("")
+
+        if prior_sessions:
+            lines.append("PRIOR MEETING CONTEXT (background — superseded by this-week sessions on any overlapping topic):")
+            for m in prior_sessions[:4]:
+                title = (m["session_title"] or "").encode("ascii", "replace").decode()
+                lines.append(f"[{m['session_date']}] {title}")
+                lines.append(m["brief_text"][:600])
+                risks = m.get("risks", "")
+                if risks and risks not in ("[]", "null", "") and len(risks) > 20:
+                    lines.append(f"Context: {risks[:200]}")
+                if m.get("jira_annotations"):
+                    lines.append(m["jira_annotations"])
+                lines.append("")
 
     # ── Named JIRA events this week ────────────────────────────────────────
     lines.append("JIRA EVENTS THIS WEEK (name these specifically in bullets):")
@@ -216,15 +310,58 @@ def _build_context(
             lines.append(f"  COMPLETE{team}: {c['activity']}{milestone} ({c['release']})")
         lines.append("")
 
-    # ── RAID recurring themes (Watch Area context) ─────────────────────────
-    if raid_themes:
-        lines.append("RAID RECURRING THEMES (recurring risks and issues — surface where relevant to Watch Areas):")
-        for t in raid_themes[:6]:
-            lines.append(f"  Theme: {t['theme']} ({t['count']} open items)")
-            for item in t["items"][:3]:
-                pov = f" — {item['pov_text']}" if item["pov_text"] else ""
-                lines.append(f"    [{item['issue_type']}] {item['summary'][:100]}{pov}")
+    # ── Open P1/P2 defects — named, with late-breaking flag ───────────────
+    # Gives Opus actual defect names and categories so bullets say WHAT is broken
+    # not just a count. Late-breaking = opened this week (≥ window_start).
+    if defects:
+        window_start_str = min(days).isoformat()
+        lines.append("OPEN P1/P2 DEFECTS BY RELEASE (name defect categories in Watch Area bullets — do not write generic counts):")
+        for d in defects:
+            rel = d["release"]
+            open_crit = d.get("open_critical_count", 0)
+            if not open_crit:
+                continue
+            closed = d.get("closed_this_week", 0)
+            lines.append(f"  {rel}: {open_crit} open P1/P2 defects | {closed} closed this week")
+            summaries = d.get("sample_summaries") or []
+            if summaries:
+                lines.append(f"  Named defects (use these to describe WHAT is broken):")
+                for s in summaries[:8]:
+                    lines.append(f"    - {s[:100]}")
         lines.append("")
+
+    # ── RAID items — P1 Critical open, with description for business risk ──
+    if raid_themes:
+        lines.append("CRITICAL OPEN RAID ITEMS (P1 Critical — lead Watch Area bullets with business risk, reference key as evidence):")
+        window_start = min(days).isoformat()
+        for t in raid_themes[:1]:
+            for item in t["items"]:
+                key = item.get("issue_key", "")
+                itype = item.get("issue_type", "")
+                summary = item.get("summary", "")[:90]
+                status = item.get("status", "")
+                description = item.get("description", "")
+                updated = item.get("updated_at", "")
+                emerging = " [UPDATED THIS WEEK]" if updated >= window_start else ""
+                lines.append(f"  {key} [{itype}]{emerging}: {summary} (status: {status})")
+                if description:
+                    lines.append(f"    Business context: {description[:250]}")
+        lines.append("")
+
+    # ── Signal drift — releases that changed signal this week ─────────────
+    # These are emerging delivery risk signals — always surface if present
+    if intel:
+        drift = intel.get("signal_drift") or []
+        if drift:
+            lines.append("DELIVERY SIGNAL CHANGES THIS WEEK (emerging risks — always surface in Watch Areas):")
+            for d in drift[:4]:
+                rel = d.get("release", "")
+                frm = d.get("from_signal", "")
+                to = d.get("to_signal", "")
+                chg = d.get("change_pts", "")
+                severity = d.get("severity", "")
+                lines.append(f"  [{severity}] {rel}: {frm} → {to} ({chg:+.1f} pts)" if isinstance(chg, (int, float)) else f"  [{severity}] {rel}: {frm} → {to}")
+            lines.append("")
 
     # ── Prior week for open-loop continuity ────────────────────────────────
     if prior:
@@ -288,7 +425,10 @@ def _load_overrides(root: Path) -> dict:
         return {"slides": {}}
 
 
-def _generate_slide(context: str, week_start: str, week_end: str, themes: str = "") -> dict:
+def _generate_slide(
+    context: str, week_start: str, week_end: str,
+    themes: str = "", present_date: str = "", next_week_start: str = "", next_week_end: str = ""
+) -> dict:
     """Single Opus call with extended thinking — reference examples in system prompt anchor style."""
     themes_block = ""
     if themes:
@@ -298,8 +438,17 @@ def _generate_slide(context: str, week_start: str, week_end: str, themes: str = 
             f"Weight the narrative toward these themes where the data supports them. "
             f"Do not fabricate facts to fit the themes — only surface what is in the data below.\n"
         )
+    presentation_note = ""
+    if present_date and next_week_start and next_week_end:
+        presentation_note = (
+            f"\nPRESENTATION DATE: {present_date}. This slide is being presented tomorrow.\n"
+            f"FOCUS AREAS SCOPE: Write focus areas for the week of {next_week_start} to {next_week_end}. "
+            f"Do not write 'this week', 'later this week', 'by Wednesday', or any reference to the current week. "
+            f"Focus areas must be action items for the UPCOMING week.\n"
+        )
     user_msg = (
-        f"Week: {week_start} to {week_end}\n"
+        f"Week reported: {week_start} to {week_end}\n"
+        f"{presentation_note}"
         f"{themes_block}\n"
         f"Write the BIOS | Program Headlines slide from the facts below.\n"
         f"Use the stakeholder language from meeting notes directly where it is stronger than paraphrase.\n"
@@ -313,7 +462,6 @@ def _generate_slide(context: str, week_start: str, week_end: str, themes: str = 
             system=_SYSTEM,
             thinking={"type": "adaptive"},
             output_config={"effort": "high"},
-            max_tokens=8000,
         )
         raw = result.content.strip()
         start = raw.find("{")
@@ -366,7 +514,23 @@ def main() -> int:
     week_start = min(days).isoformat()
     week_end = max(days).isoformat()
 
+    # Presentation date is the next business day after as_of.
+    # Focus areas are scoped to the calendar week that begins after the presentation date.
+    from datetime import timedelta
+    def _next_biz_day(d: date) -> date:
+        nxt = d + timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += timedelta(days=1)
+        return nxt
+    present_date = _next_biz_day(as_of)
+    # Next week = Mon–Fri of the calendar week following present_date
+    days_until_monday = (7 - present_date.weekday()) % 7 or 7
+    next_monday = present_date + timedelta(days=days_until_monday)
+    next_week_start = next_monday.isoformat()
+    next_week_end = (next_monday + timedelta(days=4)).isoformat()
+
     print(f"[exec_slides] Building context for week ending {as_of.isoformat()}...", flush=True)
+    print(f"[exec_slides] Presentation date: {present_date.isoformat()} | Focus week: {next_week_start} – {next_week_end}", flush=True)
     try:
         context = _build_context(root, as_of, NEAR_TERM_RELEASES, min(days), max(days))
     except Exception as exc:
@@ -384,7 +548,12 @@ def main() -> int:
         print(f"[exec_slides] Editorial themes: {args.themes[:120]}", flush=True)
     print("[exec_slides] Generating slide (Opus, extended thinking)...", flush=True)
     try:
-        slide = _generate_slide(context, week_start, week_end, themes=args.themes)
+        slide = _generate_slide(
+            context, week_start, week_end, themes=args.themes,
+            present_date=present_date.isoformat(),
+            next_week_start=next_week_start,
+            next_week_end=next_week_end,
+        )
     except (AIUnavailableError, RuntimeError) as exc:
         print(f"[exec_slides] Generation failed: {exc}", flush=True)
         return 1

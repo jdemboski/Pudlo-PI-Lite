@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 
-from rationalization_engine import RationalizedSignal, rationalize
+from rationalization_engine import RationalizedSignal, rationalize, format_for_context
 
 
 def _make_db():
@@ -154,3 +154,25 @@ def test_no_duplicates_across_signals():
     # R1 wins; R4 must not add a second signal for the same key
     assert len(matched) == 1, f"Expected 1 signal for BDEV-99003, got {len(matched)}"
     assert matched[0].signal_type == "RESOLVED_SINCE_MEETING"
+
+
+def test_format_for_context_empty():
+    result = format_for_context([])
+    assert result == ""
+
+
+def test_format_for_context_progress():
+    sig = RationalizedSignal(
+        signal_type="RESOLVED_SINCE_MEETING",
+        jira_key="BDEV-99001",
+        release=None,
+        meeting_date="2026-09-17",
+        meeting_title="CCB Intake",
+        description="BDEV-99001 confirmed resolved.",
+        recommendation="progress",
+        sources=["Meeting: 2026-09-17 CCB Intake"],
+    )
+    result = format_for_context([sig])
+    assert "[→ PROGRESS]" in result
+    assert "BDEV-99001" in result
+    assert "RATIONALIZED CROSS-SOURCE SIGNALS" in result
