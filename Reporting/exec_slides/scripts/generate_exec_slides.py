@@ -43,7 +43,7 @@ NEAR_TERM_RELEASES = ["November 2026", "Q4 Nov 2026"]
 _SYSTEM = """You are writing the BIOS | Program Headlines weekly executive update slide for VP-level program leadership and senior stakeholders. They are not in the details day-to-day.
 
 Return ONLY valid JSON — no preamble, no markdown fences:
-{"slide_title": "BIOS | Program Headlines", "subheader": "...", "progress": [{"bold_lead": "...", "body": "..."}], "watch_areas": [{"bold_lead": "...", "body": "..."}], "focus_areas": [{"body": "..."}]}
+{"slide_title": "BIOS | Program Headlines", "subheader": "...", "progress": [{"bold_lead": "...", "body": "...", "sources": ["..."]}], "watch_areas": [{"bold_lead": "...", "body": "...", "sources": ["..."]}], "focus_areas": [{"body": "...", "sources": ["..."]}]}
 
 ━━━ WRITE IN THIS EXACT STYLE ━━━
 
@@ -120,7 +120,14 @@ NOAM COIL is always all-caps. COIL is always all-caps.
 13. COHERENCE — if an IPP milestone is marked complete but meeting intelligence signals active work remains, the Progress bullet must state the remaining risk inline. Do not present a clean win when the data says otherwise.
 14. RECENCY — if this-week meeting sessions contradict prior-week signals, the this-week session wins.
 15. RATIONALIZED CROSS-SOURCE SIGNALS at the top of the context are pre-verified facts where meeting intelligence, JIRA, and IPP data have been cross-referenced. They are more reliable than individual raw signals below them. Assign them directly to the section their [→ tag] specifies. A PROGRESS_WITH_QUALIFIER signal goes in Progress but the body must include the qualifying condition inline.
-16. FOCUS AREAS must name: the action, the named owner or team, and the deadline within the week of Sept 21–25. Vague focus areas ("resolve open items") are not acceptable.
+16. SOURCE CITATIONS — for every bullet in progress, watch_areas, and focus_areas, populate the `sources` array with 1–3 strings that identify what drove the bullet. Use these exact formats:
+    - Meeting sessions:  "Meeting: YYYY-MM-DD [Session Title]"
+    - JIRA items:        "JIRA: BDEV-NNNNN ([status])"
+    - RAID items:        "RAID: BDEV-NNNNN ([status])"
+    - IPP milestones:    "IPP: [milestone name] ([release])"
+    - Rationalized:      "RATIONALIZED: [signal_type] [key if any]"
+    Use the context labels exactly as they appear above — do not paraphrase. If a bullet draws from multiple sources, list all of them. A bullet with an empty sources array is not acceptable.
+17. FOCUS AREAS must name: the action, the named owner or team, and the deadline within the week of Sept 21–25. Vague focus areas ("resolve open items") are not acceptable.
 """
 
 
@@ -471,6 +478,11 @@ def _generate_slide(
         try:
             data = json.loads(raw)
             data["slide_title"] = "BIOS | Program Headlines"
+            # Ensure sources field exists on all bullets (Opus may omit on edge cases)
+            for section in ("progress", "watch_areas", "focus_areas"):
+                for bullet in data.get(section, []):
+                    if "sources" not in bullet:
+                        bullet["sources"] = []
             return data
         except json.JSONDecodeError as exc:
             if attempt == 0:
