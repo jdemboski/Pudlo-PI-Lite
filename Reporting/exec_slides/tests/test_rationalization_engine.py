@@ -123,24 +123,34 @@ def test_raid_corroborated_r4():
 
 
 def test_no_duplicates_across_signals():
-    """Same JIRA key resolved in meeting should not produce both R1 and R4."""
+    """R1 claim on BDEV-99003 must suppress R4 even when the row is R4-eligible.
+
+    The DB row satisfies every R4 filter (route_bucket='raid', priority='P1 Critical',
+    status='In Progress' i.e. not Done).  The meeting brief_text mentions the key so R4
+    would normally pick it up.  But jira_annotations carries [RESOLVED], so R1 claims
+    the key first.  Without the ``if key in r1_r2_keys`` guard in _r4_signals the key
+    would appear twice; the guard makes it appear exactly once.
+    """
     db = _make_db()
     db.execute(
         "INSERT INTO issue_current VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        ("BDEV-99003", "Change Request", "Done / Change Implemented", "P2 High",
-         "Done CR", "2026-09-17", 1, "change", "SW", "BIOS", "{}"),
+        ("BDEV-99003", "RAID: Risk", "In Progress", "P1 Critical",
+         "Active RAID risk", "2026-09-17", 1, "raid", "SW", "BIOS", "{}"),
     )
     meeting = {
         "session_date": "2026-09-17",
         "session_title": "CCB Intake",
-        "brief_text": "BDEV-99003 resolved.",
+        # brief_text mentions the key → R4 regex would match
+        "brief_text": "BDEV-99003 was discussed but already resolved.",
         "decisions": "", "risks": "",
+        # jira_annotations carries [RESOLVED] → R1 claims the key
         "jira_annotations": (
             "JIRA STATUS AS OF TODAY:\n"
-            "  BDEV-99003 (Change Request) — current status: Done / Change Implemented [RESOLVED]"
+            "  BDEV-99003 (RAID: Risk) — current status: In Progress [RESOLVED]"
         ),
     }
     signals = rationalize(db, [meeting], [], ["November 2026"])
-    keys = [s.jira_key for s in signals if s.jira_key == "BDEV-99003"]
-    # Should appear once (R1), not twice (R1 + R4)
-    assert len(keys) == 1
+    matched = [s for s in signals if s.jira_key == "BDEV-99003"]
+    # R1 wins; R4 must not add a second signal for the same key
+    assert len(matched) == 1, f"Expected 1 signal for BDEV-99003, got {len(matched)}"
+    assert matched[0].signal_type == "RESOLVED_SINCE_MEETING"

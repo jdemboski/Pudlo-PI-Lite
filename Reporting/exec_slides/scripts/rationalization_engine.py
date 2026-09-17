@@ -13,10 +13,6 @@ from datetime import date, timedelta
 from typing import Optional
 
 
-_RESOLVED_STATUSES = {
-    "Done", "Done / Change Implemented", "Approved",
-    "Abandoned", "Resolved", "Closed",
-}
 _KEY_PATTERN = re.compile(r'\b(BDEV-\d{4,6})\b', re.IGNORECASE)
 _RESOLVED_MARKER = "[RESOLVED]"
 _STILL_OPEN_MARKER = "[STILL OPEN]"
