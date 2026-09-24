@@ -1,0 +1,15 @@
+{
+  "max_tool_calls": 20,
+  "week_window_days": 7,
+  "item_count_min": 7,
+  "item_count_max": 12,
+  "opus_model": "claude-opus-4-8",
+  "outputs_dir": "hot_topics/outputs",
+  "release_section_map": {
+    "NOAM Coil": "NOAM Coil",
+    "November Q4": "November Q4",
+    "August Q3": "August Releases",
+    "August Retro": "August Releases",
+    "February 2027 Q1": "Program Pulse"
+  }
+}
