@@ -308,10 +308,15 @@ def _load_releases(root: Path, payload: dict) -> list:
             if hits:
                 href = _href(root, hits[0])
         yr = next((int(t) for t in name.split() if t.isdigit() and len(t) == 4), 0)
+        # For no_ipp_data releases, fall back to JIRA done% so the sidebar
+        # shows meaningful progress instead of 0% for completed releases.
+        raw_pct = r.get("completion_pct", 0) or 0
+        if raw_pct == 0 and r.get("gap_signal") == "no_ipp_data":
+            raw_pct = r.get("jira_done_pct", 0) or 0
         result.append({
             "release":        name,
             "health":         r.get("health", "grey"),
-            "completion_pct": round(r.get("completion_pct", 0), 1),
+            "completion_pct": round(raw_pct, 1),
             "overdue_count":  r.get("overdue_count", 0),
             "near_term":      r.get("near_term", False),
             "release_year":   yr,
@@ -993,7 +998,7 @@ def _load_release_raid(root: Path, release: str) -> dict:
             LEFT JOIN raid_hygiene_finding hf
               ON hf.issue_key = ic.issue_key
               AND hf.client = 'SW' AND hf.account = 'BIOS'
-            WHERE ic.issue_type LIKE 'RAID - %'
+            WHERE ic.route_bucket = 'raid'
               AND rm.ipp_release = ?
               AND ifv.client = 'SW' AND ifv.account = 'BIOS'
               AND (
@@ -1142,6 +1147,7 @@ def _load_funnel_data(root: Path, releases: Optional[list] = None) -> list:
             JOIN release_mapping rm ON rm.jira_fix_version = ifv.fix_version_name
             WHERE ifv.issue_type = 'Feature'
               AND ifv.client = 'SW' AND ifv.account = 'BIOS'
+              AND COALESCE(ifv.canonical_release_flag, 1) = 1
               {rel_filter}
             GROUP BY rm.ipp_release, ifv.status
         """, params).fetchall()
@@ -2657,9 +2663,14 @@ def _derive_takeaways_from_brief(brief_text: str, limit: int = 3) -> list[str]:
 
 
 # Matches calendar-week / planner subheaders that aren't meeting records,
-# e.g. "9-8 Week Sep 7 to 11" or "Week of Aug 26"
+# e.g. "9-8 Week Sep 7 to 11" or "Week of Aug 26" or "Week 8-31 - 9-4".
+# Deliberately excludes meeting names like "Week Kick-off" or "Program Ops - Week Review".
 _NON_MEETING_TITLE_RE = re.compile(
-    r"(?:^\d{1,2}[-/]\d{1,2}\s+)?Week\s+(?:of\s+|[A-Za-z]|\d)",
+    r"(?:^\d{1,2}[-/]\d{1,2}\s+)?Week\s+(?:"
+    r"of\s+"
+    r"|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d"
+    r"|\d"
+    r")",
     re.IGNORECASE,
 )
 
@@ -3142,10 +3153,9 @@ def _load_minutes_sessions(root: Path, meeting_type: str = "") -> list:
             # First sentence as excerpt; suppress if brief is a sentinel
             excerpt = (brief.split(".")[0].strip() + "." if "." in brief else brief[:120]) if brief else ""
             takeaways = _sanitize_minutes_list(_safe_json(r["takeaways"]))
-            # Strip sentinel values from takeaway list
+            # Strip sentinel values from takeaway list; do NOT derive from brief here —
+            # derived sentences are just brief prose and mislead when shown as "Takeaway:" bullets.
             takeaways = [t for t in takeaways if _is_valid_brief(t)]
-            if not takeaways and brief:
-                takeaways = _derive_takeaways_from_brief(brief)
             session_date = _coerce_minutes_date(
                 r["session_date"],
                 session_title=raw_title,
@@ -3240,11 +3250,19 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
             meeting_type = _derive_type_from_series(series_key) or meeting_type
         raw_brief = row["brief_text"] or ""
         brief_text = _sanitize_minutes_text(raw_brief, collapse=False) if _is_valid_brief(raw_brief) else ""
-        takeaways = _sanitize_minutes_list(_safe_json(row["takeaways"]))
-        # Strip sentinel values from takeaways list
-        takeaways = [t for t in takeaways if _is_valid_brief(t)]
-        if not takeaways and brief_text:
+        raw_takeaways = _sanitize_minutes_list(_safe_json(row["takeaways"]))
+        real_takeaways = [t for t in raw_takeaways if _is_valid_brief(t)]
+        # Only fall back to brief-derived sentences when there are truly no extracted notes.
+        # Mark the source so the frontend can distinguish real notes from AI prose.
+        if real_takeaways:
+            takeaways = real_takeaways
+            takeaways_source = "extracted"
+        elif brief_text:
             takeaways = _derive_takeaways_from_brief(brief_text)
+            takeaways_source = "derived_brief"
+        else:
+            takeaways = []
+            takeaways_source = "none"
         return {
             "id": row["id"],
             "source_ref": row["source_ref"],
@@ -3257,6 +3275,7 @@ def _load_minutes_session(root: Path, session_id: str) -> dict:
             "series_count": series_count,
             "attendees_normalized": _sanitize_minutes_list(_safe_json(row["attendees_normalized"])),
             "takeaways": takeaways,
+            "takeaways_source": takeaways_source,
             "brief_text": brief_text,
             "decisions": _sanitize_minutes_list(_safe_json(row["decisions"])),
             "risks": _sanitize_minutes_list(_safe_json(row["risks"])),
@@ -6396,6 +6415,126 @@ def create_app(root: Path) -> FastAPI:
         content = _PO_PRESENT_HTML.read_text(encoding="utf-8") if _PO_PRESENT_HTML.exists() else "<h1>Presenter page not found — create program_ops_present.html first.</h1>"
         return HTMLResponse(content=content)
 
+    # ── /api/hot-topics ────────────────────────────────────────────────────────
+
+    _HT_SCRIPTS = root / "hot_topics" / "scripts"
+    _HT_OUTPUTS = root / "hot_topics" / "outputs"
+
+    @app.post("/api/hot-topics/generate")
+    async def api_ht_generate():
+        assemble = _HT_SCRIPTS / "hot_topics_assemble.py"
+        synthesize = _HT_SCRIPTS / "hot_topics_synthesize.py"
+        for script in (assemble, synthesize):
+            if not script.exists():
+                return {"status": "error", "message": f"{script.name} not found"}
+        import subprocess
+        r1 = subprocess.run(
+            [sys.executable, str(assemble), "--root", str(root)],
+            capture_output=True, text=True, timeout=60,
+        )
+        if r1.returncode != 0:
+            return {"status": "error", "stage": "assemble",
+                    "message": r1.stdout[-2000:] + r1.stderr[-500:]}
+        r2 = subprocess.run(
+            [sys.executable, str(synthesize), "--root", str(root)],
+            capture_output=True, text=True, timeout=300,
+        )
+        qc, excluded = {}, []
+        qc_path = _HT_OUTPUTS / "hot_topics_qc.json"
+        exc_path = _HT_OUTPUTS / "hot_topics_excluded.json"
+        if qc_path.exists():
+            qc = json.loads(qc_path.read_text())
+        if exc_path.exists():
+            excluded = json.loads(exc_path.read_text())
+        return {"status": "ok" if r2.returncode == 0 else "error",
+                "returncode": r2.returncode,
+                "stdout": r2.stdout[-2000:],
+                "qc": qc, "excluded": excluded}
+
+    @app.post("/api/hot-topics/refine")
+    async def api_ht_refine(request: Request):
+        body = await request.json()
+        feedback = body.get("feedback", "").strip()
+        if not feedback:
+            return {"status": "error", "message": "feedback is required"}
+        synthesize = _HT_SCRIPTS / "hot_topics_synthesize.py"
+        if not synthesize.exists():
+            return {"status": "error", "message": "hot_topics_synthesize.py not found"}
+        ctx_path = _HT_OUTPUTS / "hot_topics_context.json"
+        if not ctx_path.exists():
+            return {"status": "error", "message": "No context found - run generate first"}
+        import subprocess
+        r = subprocess.run(
+            [sys.executable, str(synthesize), "--root", str(root), "--feedback", feedback],
+            capture_output=True, text=True, timeout=300,
+        )
+        qc, excluded = {}, []
+        qc_path = _HT_OUTPUTS / "hot_topics_qc.json"
+        exc_path = _HT_OUTPUTS / "hot_topics_excluded.json"
+        if qc_path.exists():
+            qc = json.loads(qc_path.read_text())
+        if exc_path.exists():
+            excluded = json.loads(exc_path.read_text())
+        return {"status": "ok" if r.returncode == 0 else "error",
+                "returncode": r.returncode, "stdout": r.stdout[-2000:],
+                "qc": qc, "excluded": excluded}
+
+    @app.post("/api/hot-topics/issue")
+    async def api_ht_issue(request: Request):
+        body = await request.json()
+        issue_date = body.get("issue_date", "").strip()
+        if not issue_date:
+            from datetime import date as _date
+            issue_date = _date.today().isoformat()
+        qc_path = _HT_OUTPUTS / "hot_topics_qc.json"
+        if qc_path.exists():
+            qc = json.loads(qc_path.read_text())
+            hard_fail_ids = {
+                "item_count", "section_order", "august_conditional", "feb27_in_pulse",
+                "no_relative_time", "amber_symbol_only", "footer_verbatim",
+                "inline_styles_only", "no_div_in_td", "no_border_radius",
+            }
+            failed = [c["id"] for c in qc.get("checks", [])
+                      if c["result"] == "fail" and c["id"] in hard_fail_ids]
+            if failed:
+                return JSONResponse(
+                    status_code=409,
+                    content={"status": "qc_blocked", "failed_checks": failed}
+                )
+        latest = _HT_OUTPUTS / "hot_topics_latest.html"
+        if not latest.exists():
+            return {"status": "error", "message": "No draft to issue - run generate first"}
+        archive = _HT_OUTPUTS / f"hot_topics_{issue_date}.html"
+        archive.write_bytes(latest.read_bytes())
+        return {"status": "ok", "archived_as": archive.name, "issue_date": issue_date}
+
+    @app.get("/api/hot-topics/latest")
+    async def api_ht_latest():
+        latest = _HT_OUTPUTS / "hot_topics_latest.html"
+        qc_path = _HT_OUTPUTS / "hot_topics_qc.json"
+        exc_path = _HT_OUTPUTS / "hot_topics_excluded.json"
+        import re as _re
+        archives = sorted(
+            [p.name for p in _HT_OUTPUTS.glob("hot_topics_20*.html")
+             if _re.match(r"hot_topics_\d{4}-\d{2}-\d{2}\.html$", p.name)],
+            reverse=True
+        )
+        return {
+            "has_draft": latest.exists(),
+            "qc": json.loads(qc_path.read_text()) if qc_path.exists() else None,
+            "excluded": json.loads(exc_path.read_text()) if exc_path.exists() else [],
+            "last_issued": archives[0].replace("hot_topics_", "").replace(".html", "")
+                           if archives else None,
+            "archives": archives[:10],
+        }
+
+    @app.get("/api/hot-topics/preview")
+    async def api_ht_preview():
+        latest = _HT_OUTPUTS / "hot_topics_latest.html"
+        if not latest.exists():
+            return HTMLResponse("<p style='font-family:sans-serif;padding:20px'>No draft generated yet. Click Generate to create the first issue.</p>")
+        return HTMLResponse(latest.read_text(encoding="utf-8"))
+
     # ── /api/health-report ─────────────────────────────────────────────────────
 
     @app.get("/api/health-report/config")
@@ -6568,6 +6707,182 @@ def create_app(root: Path) -> FastAPI:
 
         return StreamingResponse(_stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # ── /api/ccb/slide-items — checklist of items available for slide gen ─────
+
+    @app.get("/api/ccb/slide-items")
+    async def api_ccb_slide_items(run: str = ""):
+        if not run:
+            return JSONResponse({"error": "run parameter required"}, status_code=400)
+        run_dir   = root / _CCB_RUNS_DIR / run
+        resp_dir  = run_dir / "responses"
+        if not run_dir.exists():
+            return JSONResponse({"error": "Run not found"}, status_code=404)
+        items = []
+        if resp_dir.exists():
+            for f in sorted(resp_dir.iterdir()):
+                if not f.name.endswith("_record.json"):
+                    continue
+                key = f.name.replace("_record.json", "")
+                title = ""
+                mode = "cr"
+                suggested_category = "decision_required"
+                try:
+                    rec = json.loads(f.read_text(encoding="utf-8"))
+                    inner = rec.get("record", rec)
+                    mode = "raid" if (inner.get("raid_type") or inner.get("recommended_posture")) else "cr"
+                    posture = (inner.get("recommended_posture") or "").lower()
+                    decision = (inner.get("recommended_decision") or "").lower()
+                    if posture in ("information_only", "monitor_only") or decision in ("approve", "information_only"):
+                        suggested_category = "for_awareness"
+                    title = (inner.get("change_intent") or inner.get("situation_summary") or "")[:60]
+                except Exception:
+                    pass
+                slide_f = resp_dir / f"{key}_slide.json"
+                if slide_f.exists():
+                    try:
+                        sd = json.loads(slide_f.read_text(encoding="utf-8"))
+                        slide_inner = sd.get("slide", sd)
+                        title = slide_inner.get("title", "") or title
+                        suggested_category = slide_inner.get("ccb_category", suggested_category)
+                    except Exception:
+                        pass
+                items.append({
+                    "issue_key": key,
+                    "title": title,
+                    "mode": mode,
+                    "suggested_category": suggested_category,
+                    "has_slide": slide_f.exists(),
+                    "checked": True,
+                })
+        return items
+
+    # ── /api/ccb/slides/generate — SSE-streamed slide generation ─────────────
+
+    @app.post("/api/ccb/slides/generate")
+    async def api_ccb_slides_generate(payload: dict):
+        run            = payload.get("run", "")
+        included_keys  = [_normalize_ccb_issue_key(k) for k in (payload.get("included_keys") or []) if k]
+        exception_keys = [_normalize_ccb_issue_key(k) for k in (payload.get("exception_keys") or []) if k]
+
+        run_dir      = root / _CCB_RUNS_DIR / run
+        jira_root    = root / "JIRA"
+        slide_runner = jira_root / "scripts" / "ccb_slide_runner.py"
+        assembler    = jira_root / "scripts" / "assemble_slide_input.py"
+
+        if not run or not run_dir.exists():
+            return JSONResponse({"error": "Run directory not found"}, status_code=404)
+        if not slide_runner.exists():
+            return JSONResponse({"error": "ccb_slide_runner.py not found"}, status_code=500)
+
+        # Write selection so the runner can filter
+        selection_path = run_dir / "slide_selection.json"
+        try:
+            selection_path.write_text(json.dumps({
+                "included_keys": included_keys,
+                "exception_keys": exception_keys,
+                "generated_utc": __import__("datetime").datetime.utcnow().isoformat(),
+            }), encoding="utf-8")
+        except Exception:
+            pass
+
+        # Delete existing slide JSONs for items being regenerated so runner doesn't skip them
+        resp_dir = run_dir / "responses"
+        regen_keys = set(included_keys + exception_keys)
+        if resp_dir.exists() and regen_keys:
+            for key in regen_keys:
+                slide_f = resp_dir / f"{key}_slide.json"
+                if slide_f.exists():
+                    try:
+                        slide_f.unlink()
+                    except Exception:
+                        pass
+
+        async def event_stream():
+            yield f'data: {{"type":"start","label":"Generating slide content"}}\n\n'
+            try:
+                # Step 1: slide runner — only for selected/exception keys
+                all_keys = list(dict.fromkeys(included_keys + exception_keys))
+                max_items = max(len(all_keys), 1)
+                argv = [
+                    "python", str(slide_runner),
+                    "--root", str(jira_root),
+                    "--run-dir", str(run_dir),
+                    "--max", str(max_items),
+                ]
+                if all_keys:
+                    # Pass --issues to limit processing to selected items only
+                    # (slide_runner reads from _record.json files; we pre-deleted the ones to regen)
+                    pass  # runner skips items with existing slide.json; we already deleted those above
+                proc = await asyncio.create_subprocess_exec(
+                    *argv, cwd=str(root),
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                )
+                async for raw in proc.stdout:
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                    safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                    yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                code = await proc.wait()
+
+                # Step 2: assembler (always regenerates from current slide JSONs)
+                if code == 0 and assembler.exists():
+                    yield 'data: {"type":"line","text":"[slides] Assembling document (HTML + PPTX)…"}\n\n'
+                    asm = await asyncio.create_subprocess_exec(
+                        "python", str(assembler),
+                        "--root", str(jira_root),
+                        "--run-dir", str(run_dir),
+                        cwd=str(root),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                    )
+                    async for raw in asm.stdout:
+                        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                        safe = line.replace("\\", "\\\\").replace('"', '\\"')
+                        yield f'data: {{"type":"line","text":"{safe}"}}\n\n'
+                    code = await asm.wait()
+
+                # Resolve output paths for the done event
+                html_path = ""
+                pptx_path = ""
+                htmls = sorted(run_dir.glob("CCB_Slide_Input_*.html"), reverse=True)
+                pptxs = sorted(run_dir.glob("CCB_Slide_Input_*.pptx"), reverse=True)
+                if htmls:
+                    html_path = _href(root, htmls[0])
+                if pptxs:
+                    pptx_path = _href(root, pptxs[0])
+
+                yield (f'data: {{"type":"done","exit":{code},'
+                       f'"html_path":"{html_path}","pptx_path":"{pptx_path}"}}\n\n')
+            except Exception as exc:
+                msg = str(exc).replace('"', '\\"').replace("\\", "\\\\")
+                yield f'data: {{"type":"error","text":"{msg}"}}\n\n'
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    # ── /api/ccb/slides/outputs — check for slide HTML + PPTX ────────────────
+
+    @app.get("/api/ccb/slides/outputs")
+    async def api_ccb_slides_outputs(run: str = ""):
+        if not run:
+            return JSONResponse({"error": "run parameter required"}, status_code=400)
+        run_dir = root / _CCB_RUNS_DIR / run
+        if not run_dir.exists():
+            return JSONResponse({"error": "Run not found"}, status_code=404)
+        htmls = sorted(run_dir.glob("CCB_Slide_Input_*.html"), reverse=True)
+        pptxs = sorted(run_dir.glob("CCB_Slide_Input_*.pptx"), reverse=True)
+        return {
+            "html_path": _href(root, htmls[0]) if htmls else None,
+            "pptx_path": _href(root, pptxs[0]) if pptxs else None,
+            "html_name": htmls[0].name if htmls else None,
+            "pptx_name": pptxs[0].name if pptxs else None,
+        }
 
     return app
 
