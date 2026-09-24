@@ -6,10 +6,22 @@
   "opus_model": "claude-opus-4-8",
   "outputs_dir": "hot_topics/outputs",
   "release_section_map": {
-    "NOAM Coil": "NOAM Coil",
-    "November Q4": "November Q4",
-    "August Q3": "August Releases",
-    "August Retro": "August Releases",
-    "February 2027 Q1": "Program Pulse"
-  }
+    "November 2026": "NOAM Coil",
+    "Q4 Nov 2026": "November Q4",
+    "Q3 Aug 2026": "August Releases",
+    "August Retro 2026": "August Releases",
+    "Aug 2026 Retro": "August Releases",
+    "Q1 Feb 2027": "Program Pulse",
+    "Q2 May 2027": "Program Pulse"
+  },
+  "jira_fix_version_map": {
+    "November 2026": "2026.Nov",
+    "Q4 Nov 2026": "2026.Q4.Nov",
+    "Q3 Aug 2026": "2026.Q3.Aug",
+    "August Retro 2026": "2026.Aug",
+    "Aug 2026 Retro": "2026.Aug",
+    "Q1 Feb 2027": "2027.Q1.Feb",
+    "Q2 May 2027": "2027.Q2.May"
+  },
+  "db_path": "shared/db/reporting.db"
 }
