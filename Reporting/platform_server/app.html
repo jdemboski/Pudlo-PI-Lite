@@ -157,6 +157,8 @@ a { color: var(--accent); }
 .sidebar.collapsed .nav-section { display: none; }
 .sidebar.collapsed .nav-item { display: none; }
 .sidebar.collapsed .nav-sub-list { display: none; }
+.sidebar.collapsed .nav-group-header { display: none; }
+.sidebar.collapsed .nav-group { display: none; }
 .sidebar.collapsed .sidebar-footer { display: none; }
 .sidebar.collapsed .sidebar-logo { justify-content: center; padding: 0 12px; cursor: pointer; }
 .sidebar.collapsed .sidebar-collapse-btn { margin-left: 0; }
@@ -796,6 +798,18 @@ a { color: var(--accent); }
 .nav-sub-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-sub-pct  { font-size: 10px; color: var(--chrome-dim); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .nav-chevron { margin-left: auto; font-size: 10px; color: var(--chrome-dim); transition: transform 200ms ease; padding: 0 3px; line-height: 1; cursor: pointer; }
+/* Sidebar collapsible nav groups */
+.nav-group-header {
+  display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 14px;
+  margin: 3px 6px 1px; border-radius: 6px; cursor: pointer; color: var(--chrome-dim);
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  user-select: none; transition: background 80ms, color 80ms;
+}
+.nav-group-header:hover { background: var(--chrome-hover); color: var(--chrome-text); }
+.nav-group { overflow: hidden; }
+.nav-group.hidden { display: none; }
+.nav-item.nav-item-l2 { padding-left: 22px; }
+.nav-item.nav-item-l3 { padding-left: 32px; }
 /* ── Releases tab active/future pill toggle ──────────────────────────── */
 .rel-scope-toggle { display:flex; gap:4px; margin-bottom:14px; }
 .rel-scope-btn {
@@ -1202,6 +1216,51 @@ details[open] .ccb-details-sum::before { content:'▼'; }
 .iframe-bar-right { margin-left: auto; }
 .report-frame { flex: 1; border: none; width: 100%; }
 
+/* ══ CCB Hub — unified tabbed container ═════════════════════════════════════ */
+.ccb-hub-hdr {
+  display: flex; align-items: center; gap: 24px; padding: 10px 20px;
+  border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0;
+}
+.ccb-workflow-steps { display: flex; align-items: center; gap: 0; }
+.ccb-step {
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px;
+  font-size: 11px; font-weight: 600; color: var(--text-m); cursor: pointer;
+  transition: color 120ms;
+}
+.ccb-step:hover { color: var(--text); }
+.ccb-step.active { color: var(--accent); }
+.ccb-step.done   { color: var(--green); }
+.ccb-step-num {
+  width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.ccb-step.active .ccb-step-num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ccb-step.done   .ccb-step-num { background: oklch(0.92 0.04 142); border-color: var(--green); color: var(--green); }
+.ccb-step-connector { width: 20px; height: 1px; background: var(--border); margin: 0 2px; }
+.ccb-shared-session { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ccb-shared-session-label { font-size: 9px; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; color: var(--text-m); white-space: nowrap; }
+.ccb-shared-sel {
+  min-width: 200px; max-width: 360px; padding: 5px 28px 5px 10px; font-size: 12px;
+  font-family: var(--sans); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); color: var(--text); appearance: none;
+}
+.ccb-shared-sel:focus { outline: none; border-color: var(--accent); }
+.ccb-tab-bar {
+  display: flex; padding: 0 20px; border-bottom: 1px solid var(--border);
+  background: var(--surface); flex-shrink: 0;
+}
+.ccb-tab {
+  padding: 9px 20px; font-size: 13px; font-weight: 500; border: none;
+  background: none; cursor: pointer; color: var(--text-m); font-family: var(--sans);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: color 120ms, border-color 120ms;
+}
+.ccb-tab:hover { color: var(--text); }
+.ccb-tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.ccb-panel { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.ccb-panel.active { display: flex; }
+
 /* ══ CCB SESSION — live facilitation view ═══════════════════════════════════ */
 .ccbs-app { display: flex; flex-direction: column; height: 100%; width: 100%; background: var(--bg); }
 .ccbs-topbar {
@@ -1564,9 +1623,39 @@ details[open] .ccb-details-sum::before { content:'▼'; }
     <span class="nav-icon">◷</span> Meeting Insights
     <span class="nav-badge" id="nb-minutes" style="display:none">0</span>
   </button>
-  <button class="nav-item" data-route="program_ops" onclick="nav('program_ops')">
-    <span class="nav-icon">⊕</span> Program Ops
-  </button>
+
+  <div class="nav-group-header" onclick="toggleNavGroup('ccb-grp', event)">
+    <span class="nav-icon">⊳</span> CCB
+    <span class="nav-chevron" id="ccb-grp-chevron">▾</span>
+  </div>
+  <div class="nav-group" id="ccb-grp">
+    <button class="nav-item nav-item-l2" data-route="ccb" onclick="nav('ccb')">
+      <span class="nav-icon">⊳</span> CCB Content
+      <span class="nav-badge" id="nb-esc" style="display:none">0</span>
+    </button>
+    <button class="nav-item nav-item-l2" data-route="ccb_session" onclick="nav('ccb_session')">
+      <span class="nav-icon">▣</span> CCB Session
+    </button>
+  </div>
+
+  <div class="nav-group-header" onclick="toggleNavGroup('standing-grp', event)">
+    <span class="nav-icon">▦</span> Standing Reports
+    <span class="nav-chevron" id="standing-grp-chevron">▾</span>
+  </div>
+  <div class="nav-group" id="standing-grp">
+    <button class="nav-item nav-item-l2" data-route="exec_slides" onclick="nav('exec_slides')">
+      <span class="nav-icon">▦</span> BIOS Executive Update
+    </button>
+    <button class="nav-item nav-item-l2" data-route="health_report" onclick="nav('health_report')">
+      <span class="nav-icon">▤</span> Health Report
+    </button>
+    <button class="nav-item nav-item-l2" data-route="program_ops" onclick="nav('program_ops')">
+      <span class="nav-icon">⊕</span> Program Ops
+    </button>
+    <button class="nav-item nav-item-l2" data-route="hot_topics" onclick="nav('hot_topics')">
+      <span class="nav-icon">📋</span> Hot Topics
+    </button>
+  </div>
 
   <div class="nav-section">Delivery Data</div>
   <button class="nav-item" data-route="issues" onclick="nav('issues')">
@@ -1584,21 +1673,6 @@ details[open] .ccb-details-sum::before { content:'▼'; }
   <button class="nav-item" data-route="raid_hygiene" onclick="nav('raid_hygiene')">
     <span class="nav-icon">◫</span> RAID Hygiene
     <span class="nav-badge" id="nb-raid-hygiene" style="display:none">0</span>
-  </button>
-
-  <div class="nav-section">Operations</div>
-  <button class="nav-item" data-route="ccb" onclick="nav('ccb')">
-    <span class="nav-icon">⊳</span> CCB Pipeline
-    <span class="nav-badge" id="nb-esc" style="display:none">0</span>
-  </button>
-  <button class="nav-item" data-route="ccb_session" onclick="nav('ccb_session')">
-    <span class="nav-icon">▣</span> CCB Session
-  </button>
-  <button class="nav-item" data-route="health_report" onclick="nav('health_report')">
-    <span class="nav-icon">▤</span> Health Report
-  </button>
-  <button class="nav-item" data-route="exec_slides" onclick="nav('exec_slides')">
-    <span class="nav-icon">▦</span> BIOS Executive Update
   </button>
 
   <div class="nav-section">Platform</div>
@@ -2297,19 +2371,30 @@ details[open] .ccb-details-sum::before { content:'▼'; }
     }
     </script>
 
-    <!-- ── CCB ── -->
+    <!-- ── CCB HUB (unified: Brief / Session / Slides) ── -->
     <div class="view" id="view-ccb">
-      <div class="scroll-view">
 
-        <!-- Session selector -->
-        <div class="ccb-view-hdr">
-          <div class="ccb-session-info">
-            <span class="ccb-session-eyebrow">CCB Session</span>
-            <select id="ccb-run-select" class="ccb-run-sel" onchange="onCCBRunChange()">
-              <option value="">Loading…</option>
-            </select>
-          </div>
+      <!-- Shared hub header: session selector -->
+      <div class="ccb-hub-hdr">
+        <div class="ccb-shared-session">
+          <span class="ccb-shared-session-label">Session</span>
+          <select id="ccb-shared-run-select" class="ccb-shared-sel" onchange="ccbSharedRunChange()">
+            <option value="">Loading…</option>
+          </select>
         </div>
+      </div>
+
+      <!-- Tab bar -->
+      <div class="ccb-tab-bar">
+        <button class="ccb-tab active" onclick="nav('ccb')">Brief</button>
+        <button class="ccb-tab" onclick="nav('ccb_slides')">Slides</button>
+      </div>
+
+      <!-- ── Panel 0: Brief ── -->
+      <div class="ccb-panel active" id="ccb-panel-0">
+        <!-- Hidden selector used by existing JS -->
+        <select id="ccb-run-select" style="display:none" onchange="onCCBRunChange()"><option value="">Loading…</option></select>
+        <div class="scroll-view">
 
         <!-- Document hero (shown when brief assembled) -->
         <div id="ccb-doc-hero" class="ccb-hero" style="display:none">
@@ -2422,10 +2507,83 @@ details[open] .ccb-details-sum::before { content:'▼'; }
           <div id="ccb-hist-list" style="padding:8px 16px"></div>
         </details>
 
-      </div>
-    </div>
+        </div><!-- /scroll-view -->
+      </div><!-- /ccb-panel-0 Brief -->
 
-    <!-- ── CCB SESSION (live facilitation) ── -->
+      <!-- ── Panel 1: Slides ── -->
+      <div class="ccb-panel" id="ccb-panel-1">
+        <!-- Hidden selector used by existing JS — shared selector drives it -->
+        <select id="slides-run-select" style="display:none" onchange="slidesOnRunChange()"><option value="">Loading…</option></select>
+        <div class="scroll-view" style="padding:24px;max-width:900px;margin:0 auto">
+
+          <!-- Item checklist -->
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-hdr">
+              <span class="card-title">Items in this session</span>
+              <span class="card-meta" id="slides-items-meta"></span>
+            </div>
+            <div class="card-body" style="padding:0">
+              <div id="slides-item-list" style="padding:8px 0">
+                <div style="padding:12px 16px;color:var(--pi-text-muted);font-size:13px">Select a session above</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Exception entry -->
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-hdr"><span class="card-title">Add additional items</span></div>
+            <div class="card-body" style="padding:12px 16px;display:flex;gap:10px;align-items:center">
+              <input id="slides-exception-input" type="text"
+                     placeholder="BDEV-XXXXX, BDEV-YYYYY"
+                     style="flex:1;max-width:360px;font-size:12px"
+                     onkeydown="if(event.key==='Enter')slidesAddException()">
+              <button class="btn btn-secondary" style="font-size:12px" onclick="slidesAddException()">Add</button>
+              <span id="slides-exception-status" style="font-size:12px;color:var(--pi-text-muted)"></span>
+            </div>
+            <div id="slides-exception-list" style="padding:0 16px 10px;display:flex;flex-wrap:wrap;gap:6px"></div>
+          </div>
+
+          <!-- Generate button -->
+          <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
+            <button class="btn btn-primary" id="slides-generate-btn" onclick="slidesGenerate()" disabled>
+              Generate Slides
+            </button>
+            <span style="font-size:12px;color:var(--pi-text-muted)" id="slides-generate-hint">Select items to enable</span>
+          </div>
+
+          <!-- Progress log -->
+          <div id="slides-log-wrap" style="display:none;margin-bottom:16px">
+            <div class="card">
+              <div class="card-hdr"><span class="card-title">Progress</span></div>
+              <div class="card-body" style="padding:0">
+                <div id="slides-log" style="font-family:var(--pi-font-mono);font-size:11px;background:var(--pi-surface-2);
+                     padding:12px 16px;max-height:240px;overflow-y:auto;white-space:pre-wrap;
+                     border-radius:0 0 var(--pi-r-md) var(--pi-r-md)"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Output links -->
+          <div id="slides-output-wrap" style="display:none">
+            <div class="card">
+              <div class="card-hdr"><span class="card-title">Output</span></div>
+              <div class="card-body" style="padding:14px 16px;display:flex;gap:12px;align-items:center">
+                <a id="slides-html-link" href="#" target="_blank" class="btn btn-primary" style="display:none">
+                  Open HTML →
+                </a>
+                <a id="slides-pptx-link" href="#" class="btn btn-secondary" download style="display:none">
+                  ⬇ Download PPTX
+                </a>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /scroll-view -->
+      </div><!-- /ccb-panel-1 Slides -->
+
+    </div><!-- /view-ccb CCB Content -->
+
+    <!-- ── CCB SESSION (live facilitation) — standalone view ── -->
     <div class="view" id="view-ccb_session">
       <div class="ccbs-app" id="ccbs-app">
         <div class="ccbs-topbar">
@@ -2475,6 +2633,67 @@ details[open] .ccb-details-sum::before { content:'▼'; }
         </div>
       </div>
       <iframe class="report-frame" id="frame-orch" src="" title="Orchestrator"></iframe>
+    </div>
+
+    <!-- ── HOT TOPICS ── -->
+    <div class="view" id="view-hot_topics" style="display:none;">
+      <div class="scroll-view">
+        <div style="padding:20px 24px 0;">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+            <h2 style="margin:0;font-size:1.1rem;font-weight:700;">Hot Topics</h2>
+            <span style="font-size:12px;color:var(--text-m);">BIOS Weekly Update | Key Things to Know</span>
+            <span id="ht-last-issued" style="font-size:11px;color:var(--text-m);margin-left:auto;"></span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+            <button id="ht-generate-btn" onclick="htGenerate()"
+              style="padding:7px 18px;background:var(--accent);color:#fff;border:none;border-radius:var(--r-sm);font-weight:600;font-size:13px;cursor:pointer;">
+              Generate
+            </button>
+            <span id="ht-status" style="font-size:12px;color:var(--text-m);align-self:center;"></span>
+          </div>
+        </div>
+        <div style="padding:0 24px 16px;">
+          <div style="border:1px solid var(--border);border-radius:var(--r-sm);overflow:hidden;min-height:200px;background:#eef1f5;">
+            <iframe id="ht-preview-frame" src="about:blank" sandbox="allow-same-origin"
+              style="width:100%;border:none;min-height:600px;"
+              title="Hot Topics preview"></iframe>
+          </div>
+        </div>
+        <div style="padding:0 24px 16px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m);margin-bottom:10px;">Quality Checklist</div>
+            <div id="ht-qc-list" style="font-size:12px;line-height:1.7;"></div>
+          </div>
+          <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m);margin-bottom:10px;">Excluded Items</div>
+            <div id="ht-excluded-list" style="font-size:12px;line-height:1.7;"></div>
+          </div>
+        </div>
+        <div style="padding:0 24px 16px;">
+          <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;">
+            <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-m);margin-bottom:8px;">Refinement</div>
+            <textarea id="ht-feedback-input" rows="3" placeholder="Enter revision instructions..."
+              style="width:100%;box-sizing:border-box;font-size:12.5px;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);font-family:inherit;resize:vertical;background:var(--surface);color:var(--text);"></textarea>
+            <div style="margin-top:8px;">
+              <button onclick="htRefine()"
+                style="padding:6px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);font-size:12px;font-weight:600;cursor:pointer;color:var(--text);">
+                Refine
+              </button>
+            </div>
+          </div>
+        </div>
+        <div style="padding:0 24px 32px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <button id="ht-issue-btn" onclick="htIssue()" disabled
+              style="padding:7px 18px;background:var(--accent);color:#fff;border:none;border-radius:var(--r-sm);font-weight:600;font-size:13px;cursor:pointer;opacity:0.5;">
+              Mark as Issued
+            </button>
+            <input type="date" id="ht-issue-date"
+              style="font-size:12px;padding:6px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--text);" />
+            <span id="ht-issue-status" style="font-size:12px;color:var(--text-m);"></span>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- ── PROGRAM CONFIG ── -->
@@ -2679,13 +2898,115 @@ function toggleSidebarReleases(event) {
   if (chevron) chevron.classList.toggle('collapsed', !_sidebarRelExpanded);
 }
 
+function toggleNavGroup(groupId, event) {
+  if (event) event.stopPropagation();
+  const group   = document.getElementById(groupId);
+  const chevron = document.getElementById(groupId + '-chevron');
+  if (!group) return;
+  const hidden = group.classList.toggle('hidden');
+  if (chevron) chevron.classList.toggle('collapsed', hidden);
+}
+
+// ── CCB Hub ───────────────────────────────────────────────────────────────────
+let _ccbHubLoaded = false;
+const CCB_HUB_ROUTES = ['ccb', 'ccb_slides'];
+
+function switchCCBTab(tabIndex) {
+  document.querySelectorAll('.ccb-tab').forEach((t, i)   => t.classList.toggle('active', i === tabIndex));
+  document.querySelectorAll('.ccb-panel').forEach((p, i) => p.classList.toggle('active', i === tabIndex));
+}
+
+async function loadCCBHub(route) {
+  const tabIndex = CCB_HUB_ROUTES.indexOf(route);
+  switchCCBTab(tabIndex < 0 ? 0 : tabIndex);
+
+  // Populate shared selector once, reusing the same run cache as loadCCB
+  const shared = document.getElementById('ccb-shared-run-select');
+  if (shared && !_ccbHubLoaded) {
+    _ccbHubLoaded = true;
+    if (!state.ccbRuns) state.ccbRuns = await get('/api/ccb-runs');
+    const runs = state.ccbRuns || [];
+    shared.innerHTML = runs.length
+      ? runs.map(r => {
+          const tag = r.brief_href ? '  ·  brief ready' : '';
+          return `<option value="${esc(r.name)}">${esc(r.display_date)}  ·  ${r.response_count} items${tag}</option>`;
+        }).join('')
+      : '<option value="">No sessions found</option>';
+    // Seed sub-state so each loader auto-selects the correct session
+    if (runs.length && !ccb.selectedRun) {
+      ccb.selectedRun = runs[0].name;
+      ccbs.run        = runs[0].name;
+      slidesState.run = runs[0].name;
+    }
+  }
+
+  // Sync hidden sub-selectors from shared value (or from pre-seeded state)
+  const val = (shared && shared.value) || ccb.selectedRun || '';
+  if (shared && !shared.value && val) shared.value = val;
+  const briefSel  = document.getElementById('ccb-run-select');
+  const sessSel   = document.getElementById('ccbs-run-select');
+  const slidesSel = document.getElementById('slides-run-select');
+  if (briefSel  && val) briefSel.value  = val;
+  if (sessSel   && val) sessSel.value   = val;
+  if (slidesSel && val) slidesSel.value = val;
+  if (val) { ccb.selectedRun = val; ccbs.run = val; slidesState.run = val; }
+
+  // Load the active panel (0 = Brief, 1 = Slides)
+  if (tabIndex <= 0) await loadCCB();
+  else               await slidesInit();
+
+  // After Brief loads, sync shared from ccb.selectedRun in case loadCCB auto-selected
+  if (tabIndex <= 0 && shared && ccb.selectedRun) shared.value = ccb.selectedRun;
+}
+
+async function ccbSharedRunChange() {
+  const shared = document.getElementById('ccb-shared-run-select');
+  const val = shared ? shared.value : '';
+  if (!val) return;
+  ccb.selectedRun = val;
+  ccbs.run        = val;
+  slidesState.run = val;
+  const briefSel  = document.getElementById('ccb-run-select');
+  const sessSel   = document.getElementById('ccbs-run-select');
+  const slidesSel = document.getElementById('slides-run-select');
+  if (briefSel)  briefSel.value  = val;
+  if (sessSel)   sessSel.value   = val;
+  if (slidesSel) slidesSel.value = val;
+  // Reload the active panel's data directly (avoids reading hidden selectors)
+  const panels = [...document.querySelectorAll('.ccb-panel')];
+  const activeIdx = panels.findIndex(p => p.classList.contains('active'));
+  if (activeIdx === 0) {
+    ccb.agenda = null; ccb.scopeLoaded = false; ccb.scopeData = null;
+    if (ccb.editOpen) {
+      ccb.editOpen = false;
+      const ep  = document.getElementById('ccb-edit-panel');
+      const tog = document.getElementById('ccb-edit-toggle');
+      if (ep)  ep.style.display = 'none';
+      if (tog) tog.textContent  = '✏ Edit Source';
+    }
+    await ccbLoadAgenda(val);
+  } else {
+    slidesState.exceptions = [];
+    const exList  = document.getElementById('slides-exception-list');
+    const exInput = document.getElementById('slides-exception-input');
+    const outWrap = document.getElementById('slides-output-wrap');
+    const logWrap = document.getElementById('slides-log-wrap');
+    if (exList)  exList.innerHTML      = '';
+    if (exInput) exInput.value         = '';
+    if (outWrap) outWrap.style.display = 'none';
+    if (logWrap) logWrap.style.display = 'none';
+    await slidesLoadItems();
+    await slidesCheckOutputs();
+  }
+}
+
 // ── Routing ───────────────────────────────────────────────────────────────────
 const TITLES = {
   intelligence:'Delivery Intelligence', 'testing-intel':'Testing Intelligence', releases:'Releases', issues:'Issues',
   owners:'Owners', hygiene:'IPP Hygiene', raid_hygiene:'RAID Hygiene', provenance:'Data Provenance',
   minutes:'Meeting Insights',
-  program_ops:'Program Ops',
-  ccb:'CCB Pipeline', ccb_session:'CCB Session', run:'Run Pipeline', orch:'Orchestrator',
+  program_ops:'Program Ops', hot_topics:'Hot Topics',
+  ccb:'CCB Content', ccb_session:'CCB Session', ccb_slides:'CCB Content', run:'Run Pipeline', orch:'Orchestrator',
   program_config:'Program Configuration',
   health_report:'Health Report',
   exec_slides:'BIOS Executive Update',
@@ -2694,10 +3015,12 @@ const TITLES = {
 async function nav(route, releaseTarget) {
   if (!TITLES[route]) return;
   state.current = route;
+  const navRoute = route === 'ccb_slides' ? 'ccb' : route;
   document.querySelectorAll('.nav-item').forEach(el =>
-    el.classList.toggle('active', el.dataset.route === route));
+    el.classList.toggle('active', el.dataset.route === navRoute));
   document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
-  const v = document.getElementById('view-' + route);
+  const viewId = ['ccb','ccb_slides'].includes(route) ? 'ccb' : route;
+  const v = document.getElementById('view-' + viewId);
   if (v) v.classList.add('active');
   document.getElementById('page-title').textContent = TITLES[route];
   updateTopbarContext(route);
@@ -2718,7 +3041,9 @@ async function loadView(route) {
     case 'provenance':   await loadProvenance(); break;
     case 'minutes':      await loadMinutes(); break;
     case 'program_ops':  await loadProgramOps(); break;
-    case 'ccb':          await loadCCB(); break;
+    case 'hot_topics':   await loadHotTopics(); break;
+    case 'ccb':          await loadCCBHub('ccb'); break;
+    case 'ccb_slides':   await loadCCBHub('ccb_slides'); break;
     case 'ccb_session':  await loadCCBSession(); break;
     case 'orch':          loadOrch(); break;
     case 'program_config': await loadProgramConfig(); break;
@@ -5059,9 +5384,9 @@ function renderRelKPIs(releases) {
     ? Math.round(deltas.reduce((s, d) => s + d, 0) / deltas.length)
     : null;
   const deltaStr = avgDelta === null ? '' : avgDelta > 0
-    ? ' <span class="pi-delta-up" style="font-size:12px;font-weight:700">↑ +' + avgDelta + 'pp</span>'
+    ? ' <span class="pi-delta-up" style="font-size:12px;font-weight:700">↑ +' + avgDelta + 'pts</span>'
     : avgDelta < 0
-      ? ' <span class="pi-delta-down" style="font-size:12px;font-weight:700">↓ ' + avgDelta + 'pp</span>'
+      ? ' <span class="pi-delta-down" style="font-size:12px;font-weight:700">↓ ' + avgDelta + 'pts</span>'
       : '';
 
   const tile = (val, lbl, color, extra) =>
@@ -6061,7 +6386,7 @@ function showReleaseDetail(name) {
           <span class="rel-health-lbl">Overdue Milestones</span>
         </div>
         <div class="rel-health-kpi">
-          <span class="rel-health-val ${trendColor}">${trendPts}${trendPts !== '—' ? 'pp' : ''}</span>
+          <span class="rel-health-val ${trendColor}">${trendPts}${trendPts !== '—' ? 'pts' : ''}</span>
           <span class="rel-health-lbl">Completion Trend</span>
         </div>
       </div>
@@ -6134,7 +6459,7 @@ function _loadTrendsTab(name) {
         <div style="font-size:13px;color:var(--text-m);padding:8px 0">
           IPP: <b style="color:var(--text)">${esc(String(ippPct))}%</b> &nbsp;·&nbsp;
           JIRA Done: <b style="color:var(--text)">${esc(String(jiraPct))}%</b> &nbsp;·&nbsp;
-          Since last run: <b style="color:${trendPts.startsWith('+')?'var(--green)':'var(--red)'}">${esc(String(trendPts))}pp</b>
+          Since last run: <b style="color:${trendPts.startsWith('+')?'var(--green)':'var(--red)'}">${esc(String(trendPts))}pts</b>
         </div>
        </div>`
     : '';
@@ -6720,8 +7045,8 @@ function _renderDetailHealth(name) {
   const barColor = health === 'red' ? 'var(--red)' : health === 'green' ? 'var(--green)' : 'var(--amber)';
 
   const deltaLabel = deltaInt === null ? '—'
-    : deltaInt > 0 ? `+${deltaInt}pp / week`
-    : deltaInt < 0 ? `${deltaInt}pp / week` : 'flat';
+    : deltaInt > 0 ? `+${deltaInt}pts / week`
+    : deltaInt < 0 ? `${deltaInt}pts / week` : 'flat';
 
   // Projection
   let projHtml = '';
@@ -7470,7 +7795,8 @@ async function refreshHygieneBadge() {
 
 // ── RAID Hygiene view ──────────────────────────────────────────────────────────
 const raidHygiene = {
-  actionPriorityFilter: '', queueFilter: '', typeFilter: '', tab: 'findings',
+  actionPriorityFilter: '', queueFilter: '', typeFilter: '', whyFlaggedFilter: '', tab: 'findings',
+  upcomingSection: 'overdue',
   searchQuery: '', sortBy: '', sortDir: 'asc', kpiCollapsed: false,
   col: { issue_key: '', issue_type: '', product_line: '', assignee: '', reporter: '', queue: '', status: '' },
 };
@@ -7963,9 +8289,10 @@ function renderMinutes() {
     // ── Card view ──
     t1 += `<div class="card"><div class="card-body" style="padding:0">`;
     for (const s of filtered) {
-      const previewTakeaway = (s.takeaway_preview && s.takeaway_preview.length) ? s.takeaway_preview[0] : '';
       const detailBits = [];
-      if (previewTakeaway) detailBits.push(`<div class="mm-session-excerpt"><strong style="color:var(--text)">Takeaway:</strong> ${esc(previewTakeaway)}</div>`);
+      // takeaway_preview only populated for real extracted notes; brief_excerpt is always available
+      const previewTakeaway = (s.takeaway_preview && s.takeaway_preview.length) ? s.takeaway_preview[0] : '';
+      if (previewTakeaway) detailBits.push(`<div class="mm-session-excerpt"><strong style="color:var(--text)">Key Point:</strong> ${esc(previewTakeaway)}</div>`);
       else if (s.brief_excerpt) detailBits.push(`<div class="mm-session-excerpt">${esc(s.brief_excerpt)}</div>`);
       if (s.series_key && s.series_count > 1) detailBits.unshift(`<div class="mm-session-preview-row"><span class="mm-session-preview-chip">Series: ${esc(s.series_key)} (${s.series_count})</span></div>`);
       const displayTitle = s.display_title || s.session_title || '';
@@ -8138,9 +8465,9 @@ function renderMinutes() {
 
   // ── Compute intelligence data ──
   // Theme frequency from sessions
-  const _themeCounts = {};
-  sessions.forEach(s => (s.ai_themes||[]).forEach(t => { if(t) _themeCounts[t] = (_themeCounts[t]||0)+1; }));
-  const _topThemes = Object.entries(_themeCounts).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const _themeCountsPat = {};
+  sessions.forEach(s => (s.ai_themes||[]).forEach(t => { if(t) _themeCountsPat[t] = (_themeCountsPat[t]||0)+1; }));
+  const _topThemes = Object.entries(_themeCountsPat).sort((a,b)=>b[1]-a[1]).slice(0,8);
   const _maxTheme = _topThemes.length ? _topThemes[0][1] : 1;
 
   // Owner action load (open items, exclude noise/unattributed)
@@ -8422,8 +8749,8 @@ async function openSessionDetail(sessionId) {
     const risks = (session.risks||[]).filter(r => !isSentinel(r)).map(r => `<li style="font-size:12.5px;line-height:1.65;margin-bottom:4px;color:var(--red)">${esc(r)}</li>`).join('');
     const cleanTakeaways = (session.takeaways||[]).filter(t => !isSentinel(t));
     const hasBrief = session.brief_text && !isSentinel(session.brief_text);
-    // Show takeaways only when there is no usable brief (brief already encodes the same content)
-    const showTakeaways = !hasBrief && cleanTakeaways.length > 0;
+    // Only show Key Points when takeaways are real extracted meeting notes, not AI-derived prose
+    const hasRealTakeaways = session.takeaways_source === 'extracted' && cleanTakeaways.length > 0;
     const takeawayItems = cleanTakeaways.map(t => `<li style="font-size:13px;line-height:1.7;margin-bottom:6px">${esc(t)}</li>`).join('');
 
     // Client-side noise guard (belt + suspenders over API filter)
@@ -8455,10 +8782,23 @@ async function openSessionDetail(sessionId) {
         </div>
       </div>`).join('');
 
-    // Format brief into readable paragraphs — every ~2 sentences
+    // Stale patterns the AI brief writes that are wrong after action items are processed
+    const _stalePatterns = [
+      /with zero (open )?action items?\b/i,
+      /\bzero (open )?action items?\b/i,
+      /no (open |formal )?action items? (were |have been )?(logged|recorded|captured|raised|noted|identified)\b/i,
+      /\b\d+ (open )?action items? (were |have been )?(logged|recorded|captured|identified)\b/i,
+      /it (is |remains? |remained? )(unclear|unknown) whether (outstanding concerns|issues|items) were resolved\b/i,
+    ];
+    function _isStaleSentence(s) {
+      return _stalePatterns.some(re => re.test(s));
+    }
+
+    // Format brief into readable paragraphs — every ~2 sentences, filtering stale count claims
     function formatBrief(text) {
       if (!text) return '';
-      const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+      const sentences = (text.match(/[^.!?]+[.!?]+/g) || [text]).filter(s => !_isStaleSentence(s));
+      if (!sentences.length) return '';
       const paras = [];
       for (let i = 0; i < sentences.length; i += 2) {
         paras.push(sentences.slice(i, i + 2).join(' ').trim());
@@ -8486,15 +8826,20 @@ async function openSessionDetail(sessionId) {
         ${themes ? `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">${themes}</span>` : ''}
       </div>
 
-      ${hasBrief ? `
-        <div class="mm-so-what">
-          <div class="mm-so-what-label">So What</div>
-          <div class="mm-so-what-text">${formatBrief(session.brief_text)}</div>
-        </div>` : showTakeaways ? `
+      ${hasRealTakeaways ? `
         <div class="mm-so-what">
           <div class="mm-so-what-label">Key Points</div>
           <ul style="margin:0;padding-left:18px">${takeawayItems}</ul>
         </div>` : ''}
+
+      ${hasBrief ? (() => { const briefHtml = formatBrief(session.brief_text); return briefHtml ? `
+        <div class="mm-so-what" style="border-left-color:var(--pi-border);background:var(--surface-2)">
+          <div class="mm-so-what-label" style="display:flex;align-items:center;gap:6px">
+            Session Summary
+            <span style="font-size:8px;font-weight:700;padding:1px 5px;border-radius:999px;background:var(--pi-accent);color:#fff;letter-spacing:.05em;text-transform:uppercase">AI</span>
+          </div>
+          <div class="mm-so-what-text" style="font-size:13px">${briefHtml}</div>
+        </div>` : ''; })() : ''}
 
       ${(decisions || risks) ? `
         <div class="mm-detail-grid-2">
@@ -8786,6 +9131,16 @@ function raidWhyFlagged(f) {
   return parts.join(' · ') || '—';
 }
 
+// Returns a Set of discrete category strings for filter matching
+function raidWhyFlaggedCats(f) {
+  const cats = new Set();
+  if (f.overdue_flag) cats.add('Overdue Due Date');
+  if (f.staleness_business_days != null) cats.add('Stale / No Update');
+  if (f.due_date && !f.overdue_flag) cats.add('Due Date Upcoming');
+  if (f.check_type === 'missing_required_fields') cats.add('Missing Fields');
+  return cats;
+}
+
 function renderRaidHygiene() {
   const container = document.getElementById('raid-hygiene-content');
   if (!container) return;
@@ -8859,7 +9214,15 @@ function renderRaidHygiene() {
   const selStyle = `style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);cursor:pointer"`;
   const colActive = Object.values(raidHygiene.col).some(v => v);
   const anyFilterActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
-                        || raidHygiene.typeFilter || raidHygiene.searchQuery || colActive;
+                        || raidHygiene.typeFilter || raidHygiene.whyFlaggedFilter
+                        || raidHygiene.searchQuery || colActive;
+
+  // Derive available Why Flagged categories from the full finding set
+  const whyFlaggedCatSet = new Set();
+  for (const f of all) { for (const c of raidWhyFlaggedCats(f)) whyFlaggedCatSet.add(c); }
+  const whyFlaggedCatOrder = ['Overdue Due Date', 'Due Date Upcoming', 'Stale / No Update', 'Missing Fields'];
+  const whyFlaggedCats = whyFlaggedCatOrder.filter(c => whyFlaggedCatSet.has(c));
+
   html += `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px">
     <input type="search" placeholder="Search item, summary, owner, reporter, product…"
       value="${esc(raidHygiene.searchQuery)}"
@@ -8877,6 +9240,10 @@ function renderRaidHygiene() {
       <option value="">All Types</option>
       ${types.map(t => `<option value="${esc(t)}" ${raidHygiene.typeFilter===t?'selected':''}>${esc(t)}</option>`).join('')}
     </select>` : ''}
+    ${whyFlaggedCats.length ? `<select ${selStyle} onchange="raidHygieneFilterWhyFlagged(this.value)">
+      <option value="">All Why Flagged</option>
+      ${whyFlaggedCats.map(c => `<option value="${esc(c)}" ${raidHygiene.whyFlaggedFilter===c?'selected':''}>${esc(c)}</option>`).join('')}
+    </select>` : ''}
     ${anyFilterActive ? `<a href="#" onclick="raidHygieneClearFilters();return false;" style="font-size:11px;color:var(--text-m)">Clear</a>` : ''}
   </div>`;
 
@@ -8887,6 +9254,7 @@ function renderRaidHygiene() {
     (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
     (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
     (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
+    (!raidHygiene.whyFlaggedFilter || raidWhyFlaggedCats(f).has(raidHygiene.whyFlaggedFilter)) &&
     (!q || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
               .some(v => (v||'').toLowerCase().includes(q))) &&
     (!col.issue_key    || (f.issue_key    ||'').toLowerCase().includes(col.issue_key.toLowerCase())) &&
@@ -8901,7 +9269,7 @@ function renderRaidHygiene() {
   // ── Dynamic KPI strip (collapsible, reflects current filtered set) ──
   {
     const anyActive = raidHygiene.actionPriorityFilter || raidHygiene.queueFilter
-                    || raidHygiene.typeFilter || q
+                    || raidHygiene.typeFilter || raidHygiene.whyFlaggedFilter || q
                     || Object.values(col).some(v => v);
     const issueKeys = [...new Set(filtered.map(f => f.issue_key))];
     const byKey = {};
@@ -8969,8 +9337,18 @@ function renderRaidHygiene() {
   }
 
   // ── Tab bar ──
+  // Build upcoming badge count (items with JIRA due_date within 14 calendar days, incl. overdue)
+  const _upcomingNow = new Date(); _upcomingNow.setHours(0,0,0,0);
+  const _upcomingCutoff = new Date(_upcomingNow); _upcomingCutoff.setDate(_upcomingCutoff.getDate() + 14);
+  const _upcomingCount = all.filter(f => {
+    if (!f.due_date) return false;
+    const d = new Date(f.due_date);
+    return d <= _upcomingCutoff;
+  }).length;
+
   const tabs = [
     { id: 'findings', label: 'Findings' },
+    { id: 'upcoming', label: `Upcoming${_upcomingCount > 0 ? ` (${_upcomingCount})` : ''}` },
     { id: 'packages', label: 'Owner Outreach' },
     { id: 'trend',    label: 'Log Activity Trend' },
   ];
@@ -9080,6 +9458,98 @@ function renderRaidHygiene() {
     html += `</tbody></table></div></div>`;
   }
 
+  // ── Tab: Upcoming Due Dates ──
+  if (raidHygiene.tab === 'upcoming') {
+    const nowU = new Date(); nowU.setHours(0,0,0,0);
+    const cutoffU = new Date(nowU); cutoffU.setDate(cutoffU.getDate() + 14);
+
+    // Apply same global filters (search, urgency, queue, type) but not whyFlagged
+    const upcoming = all.filter(f => {
+      if (!f.due_date) return false;
+      const d = new Date(f.due_date);
+      if (d > cutoffU) return false;
+      if (raidHygiene.actionPriorityFilter && f.action_priority !== raidHygiene.actionPriorityFilter) return false;
+      if (raidHygiene.queueFilter && f.queue !== raidHygiene.queueFilter) return false;
+      if (raidHygiene.typeFilter && f.issue_type !== raidHygiene.typeFilter) return false;
+      if (q && ![f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
+                  .some(v => (v||'').toLowerCase().includes(q))) return false;
+      return true;
+    }).sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+
+    const overdueU   = upcoming.filter(f => new Date(f.due_date) < nowU);
+    const remainingU = upcoming.filter(f => new Date(f.due_date) >= nowU);
+
+    const dueBadge = (f) => {
+      const daysNum = Math.round((new Date(f.due_date) - nowU) / 86400000);
+      if (daysNum < 0) {
+        const n = Math.abs(daysNum);
+        return `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:oklch(0.94 0.06 22);color:var(--red)">${n} day${n===1?'':'s'} overdue</span>`;
+      }
+      if (daysNum === 0) return `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:oklch(0.94 0.06 22);color:var(--red)">Due today</span>`;
+      if (daysNum <= 3)  return `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:oklch(0.96 0.06 68);color:var(--amber)">${daysNum} day${daysNum===1?'':'s'}</span>`;
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--surface-2);color:var(--text-m)">${daysNum} days</span>`;
+    };
+
+    const upcomingRow = (f) => {
+      const sc = statusClass(f.status || '');
+      return `<tr>
+        <td>${jiraLink(f.issue_key)}<div style="font-size:10.5px;color:var(--text-m);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.summary||'')}">${esc(f.summary||'')}</div></td>
+        <td style="white-space:nowrap;font-size:12px">${esc(f.issue_type || '—')}</td>
+        <td style="font-size:12px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.product_line||'')}">${esc(f.product_line || '—')}</td>
+        <td style="white-space:nowrap;font-size:12px">${esc(f.assignee || '—')}</td>
+        <td><span class="status-pill ${sc}">${esc(f.status || '—')}</span></td>
+        <td style="white-space:nowrap;font-size:12px">${esc(raidQueueLabel(f.queue))}</td>
+        <td>${raidActionPriorityBadge(f.action_priority)}</td>
+        <td style="font-family:var(--mono);font-size:12px;white-space:nowrap">${esc(f.due_date)}</td>
+        <td style="white-space:nowrap">${dueBadge(f)}</td>
+      </tr>`;
+    };
+
+    html += `<div class="card">
+      <div class="card-hdr">
+        <span class="card-title">Upcoming Due Dates</span>
+        <span class="card-meta">${upcoming.length} item${upcoming.length===1?'':'s'} due within 2 business weeks</span>
+      </div>
+      <div class="card-body" style="padding:0 0 12px">
+        <div style="padding:10px 16px 14px;font-size:12px;color:var(--text-m);border-bottom:1px solid var(--border)">
+          Items with a due date on or before <strong>${cutoffU.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</strong> — sorted earliest first.
+          Overdue items appear first. Use this view to get ahead of hygiene concerns before they breach.
+        </div>`;
+
+    if (!upcoming.length) {
+      html += `<div class="empty" style="padding:28px 0"><div class="empty-text">No items with a due date in the next two weeks. Good standing!</div></div>`;
+    } else {
+      // Auto-select a valid section (if no overdue items, default to upcoming)
+      if (raidHygiene.upcomingSection === 'overdue' && !overdueU.length) raidHygiene.upcomingSection = 'upcoming';
+      if (raidHygiene.upcomingSection === 'upcoming' && !remainingU.length) raidHygiene.upcomingSection = 'overdue';
+
+      const segBtn = (id, label, count, color) => {
+        const active = raidHygiene.upcomingSection === id;
+        const bg     = active ? (color === 'red' ? 'oklch(0.94 0.06 22)' : 'var(--surface-2)') : 'transparent';
+        const fg     = active ? (color === 'red' ? 'var(--red)' : 'var(--text)') : 'var(--text-m)';
+        const border = active ? (color === 'red' ? '1px solid oklch(0.85 0.08 22)' : '1px solid var(--border)') : '1px solid transparent';
+        return `<button onclick="raidHygiene.upcomingSection='${id}';renderRaidHygiene()"
+          style="padding:5px 14px;border-radius:99px;border:${border};background:${bg};color:${fg};font-size:12px;font-weight:${active?'700':'400'};cursor:pointer;white-space:nowrap">
+          ${label} <span style="font-size:11px;opacity:0.8">(${count})</span>
+        </button>`;
+      };
+
+      html += `<div style="display:flex;align-items:center;gap:6px;padding:10px 16px 12px;border-bottom:1px solid var(--border)">
+        ${overdueU.length   ? segBtn('overdue',  'Already Overdue',    overdueU.length,   'red')     : ''}
+        ${remainingU.length ? segBtn('upcoming', 'Due Within 2 Weeks', remainingU.length, 'neutral') : ''}
+      </div>`;
+
+      const tableHead = `<table class="issue-table"><thead><tr>
+        <th>Item</th><th>Type</th><th>Product</th><th>Owner</th>
+        <th>Status</th><th>Action Owner</th><th>Urgency</th><th>Due Date</th><th>Time Remaining</th>
+      </tr></thead><tbody>`;
+
+      const activeRows = raidHygiene.upcomingSection === 'overdue' ? overdueU : remainingU;
+      html += `<div style="overflow-x:auto">${tableHead}${activeRows.map(upcomingRow).join('')}</tbody></table></div>`;
+    }
+    html += `</div></div>`;
+  }
+
   // ── Tab: Owner Outreach ──
   if (raidHygiene.tab === 'packages') {
     html += `<div class="card">
@@ -9173,10 +9643,16 @@ function raidHygieneFilterType(type) {
   renderRaidHygiene();
 }
 
+function raidHygieneFilterWhyFlagged(cat) {
+  raidHygiene.whyFlaggedFilter = raidHygiene.whyFlaggedFilter === cat ? '' : cat;
+  renderRaidHygiene();
+}
+
 function raidHygieneClearFilters() {
   raidHygiene.actionPriorityFilter = '';
   raidHygiene.queueFilter = '';
   raidHygiene.typeFilter = '';
+  raidHygiene.whyFlaggedFilter = '';
   raidHygiene.searchQuery = '';
   raidHygiene.sortBy = '';
   raidHygiene.sortDir = 'asc';
@@ -9208,6 +9684,7 @@ function raidHygieneExportCSV() {
     (!raidHygiene.actionPriorityFilter || f.action_priority === raidHygiene.actionPriorityFilter) &&
     (!raidHygiene.queueFilter || f.queue === raidHygiene.queueFilter) &&
     (!raidHygiene.typeFilter || f.issue_type === raidHygiene.typeFilter) &&
+    (!raidHygiene.whyFlaggedFilter || raidWhyFlaggedCats(f).has(raidHygiene.whyFlaggedFilter)) &&
     (!sq || [f.issue_key, f.summary, f.assignee, f.reporter, f.product_line, f.issue_type]
               .some(v => (v||'').toLowerCase().includes(sq))) &&
     (!(exportCol.issue_key||'')    || (f.issue_key    ||'').toLowerCase().includes((exportCol.issue_key||'').toLowerCase())) &&
@@ -10800,6 +11277,344 @@ async function checkPendingAckBanner() {
   // Check for pending provenance events on startup (banner + badge)
   checkPendingAckBanner();
 })();
+
+// ── CCB Slide Input ──────────────────────────────────────────────────────────
+const slidesState = {
+  run: '',
+  items: [],        // [{issue_key, title, mode, suggested_category, has_slide, checked}]
+  exceptions: [],   // additional BDEV keys entered manually
+};
+
+async function slidesInit() {
+  const sel = document.getElementById('slides-run-select');
+  if (!sel) return;
+  try {
+    const runs = await get('/api/ccb-runs');
+    sel.innerHTML = runs.length
+      ? runs.map(r => `<option value="${r.name}">${r.display_date} — ${r.name}</option>`).join('')
+      : '<option value="">No runs found</option>';
+    if (runs.length) {
+      if (!slidesState.run) slidesState.run = runs[0].name;
+      sel.value = slidesState.run;
+      await slidesLoadItems();
+      // Surface existing outputs if already generated
+      await slidesCheckOutputs();
+    }
+  } catch(e) {
+    sel.innerHTML = '<option value="">Error loading runs</option>';
+  }
+}
+
+async function slidesOnRunChange() {
+  const sel = document.getElementById('slides-run-select');
+  slidesState.run = sel ? sel.value : '';
+  slidesState.exceptions = [];
+  document.getElementById('slides-exception-list').innerHTML = '';
+  document.getElementById('slides-exception-input').value = '';
+  document.getElementById('slides-output-wrap').style.display = 'none';
+  document.getElementById('slides-log-wrap').style.display = 'none';
+  await slidesLoadItems();
+  await slidesCheckOutputs();
+}
+
+async function slidesLoadItems() {
+  const list = document.getElementById('slides-item-list');
+  const meta = document.getElementById('slides-items-meta');
+  if (!slidesState.run) { list.innerHTML = '<div style="padding:12px 16px;color:var(--pi-text-muted);font-size:13px">Select a session above</div>'; return; }
+  list.innerHTML = '<div style="padding:12px 16px;color:var(--pi-text-muted);font-size:13px">Loading…</div>';
+  try {
+    const items = await get(`/api/ccb/slide-items?run=${encodeURIComponent(slidesState.run)}`);
+    slidesState.items = items.map(i => ({...i, checked: true}));
+    slidesRenderChecklist();
+    meta.textContent = `${items.length} item${items.length !== 1 ? 's' : ''}`;
+  } catch(e) {
+    list.innerHTML = `<div style="padding:12px 16px;color:var(--amber);font-size:13px">Error: ${e.message}</div>`;
+  }
+  slidesUpdateGenerateBtn();
+}
+
+function slidesRenderChecklist() {
+  const list = document.getElementById('slides-item-list');
+  if (!slidesState.items.length) {
+    list.innerHTML = '<div style="padding:12px 16px;color:var(--pi-text-muted);font-size:13px">No items with records found in this session</div>';
+    return;
+  }
+  list.innerHTML = slidesState.items.map((item, idx) => {
+    const cat   = item.suggested_category === 'decision_required' ? 'Decision Required' : 'For Awareness';
+    const catCl = item.suggested_category === 'decision_required' ? 'color:#3a5dbf' : 'color:#2d7d4e';
+    const mode  = item.mode === 'raid' ? 'RAID' : 'CR';
+    const badge = item.has_slide ? '<span style="font-size:10px;color:var(--green);margin-left:6px">✓ slide ready</span>' : '<span style="font-size:10px;color:var(--pi-text-muted);margin-left:6px">pending</span>';
+    return `<label style="display:flex;align-items:flex-start;gap:10px;padding:10px 16px;border-bottom:1px solid var(--pi-border);cursor:pointer">
+      <input type="checkbox" ${item.checked ? 'checked' : ''} style="margin-top:3px" onchange="slidesToggleItem(${idx})">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600;color:var(--pi-text)">${item.title || item.issue_key}</div>
+        <div style="font-size:11px;color:var(--pi-text-muted);margin-top:2px">
+          <code style="font-size:10px">${item.issue_key}</code>
+          &nbsp;·&nbsp;<span style="${catCl}">${cat}</span>
+          &nbsp;·&nbsp;${mode}${badge}
+        </div>
+      </div>
+    </label>`;
+  }).join('');
+}
+
+function slidesToggleItem(idx) {
+  slidesState.items[idx].checked = !slidesState.items[idx].checked;
+  slidesUpdateGenerateBtn();
+}
+
+function slidesAddException() {
+  const inp = document.getElementById('slides-exception-input');
+  const status = document.getElementById('slides-exception-status');
+  const raw = (inp.value || '').trim();
+  if (!raw) return;
+  const keys = raw.split(/[\s,]+/).map(k => k.trim().toUpperCase()).filter(k => k.startsWith('BDEV-'));
+  if (!keys.length) { status.textContent = 'Enter valid BDEV keys'; return; }
+  keys.forEach(k => { if (!slidesState.exceptions.includes(k)) slidesState.exceptions.push(k); });
+  inp.value = '';
+  status.textContent = '';
+  slidesRenderExceptions();
+  slidesUpdateGenerateBtn();
+}
+
+function slidesRenderExceptions() {
+  const el = document.getElementById('slides-exception-list');
+  el.innerHTML = slidesState.exceptions.map((k, i) =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--pi-surface-2);
+      border:1px solid var(--pi-border);border-radius:6px;padding:3px 8px;font-size:12px">
+      <code>${k}</code>
+      <button onclick="slidesRemoveException(${i})" style="background:none;border:none;cursor:pointer;color:var(--pi-text-muted);font-size:11px;padding:0 2px">✕</button>
+    </span>`
+  ).join('');
+}
+
+function slidesRemoveException(idx) {
+  slidesState.exceptions.splice(idx, 1);
+  slidesRenderExceptions();
+  slidesUpdateGenerateBtn();
+}
+
+function slidesUpdateGenerateBtn() {
+  const btn  = document.getElementById('slides-generate-btn');
+  const hint = document.getElementById('slides-generate-hint');
+  const checked = slidesState.items.filter(i => i.checked).length;
+  const hasExc  = slidesState.exceptions.length > 0;
+  const canGen  = checked > 0 || hasExc;
+  btn.disabled  = !canGen;
+  hint.textContent = canGen
+    ? `${checked} item${checked !== 1 ? 's' : ''} selected${hasExc ? ` + ${slidesState.exceptions.length} added` : ''}`
+    : 'Select items to enable';
+}
+
+async function slidesGenerate() {
+  const btn = document.getElementById('slides-generate-btn');
+  btn.disabled = true;
+  btn.textContent = 'Generating…';
+
+  const logWrap = document.getElementById('slides-log-wrap');
+  const log     = document.getElementById('slides-log');
+  logWrap.style.display = 'block';
+  log.textContent = '';
+  document.getElementById('slides-output-wrap').style.display = 'none';
+
+  const included = slidesState.items.filter(i => i.checked).map(i => i.issue_key);
+  const payload  = {
+    run: slidesState.run,
+    included_keys: included,
+    exception_keys: slidesState.exceptions,
+  };
+
+  try {
+    const resp = await fetch('/api/ccb/slides/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const reader = resp.body.getReader();
+    const dec    = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const ev = JSON.parse(line.slice(6));
+          if (ev.type === 'line') {
+            log.textContent += ev.text + '\n';
+            log.scrollTop = log.scrollHeight;
+          } else if (ev.type === 'done') {
+            log.textContent += `\n[Done — exit ${ev.exit}]\n`;
+            log.scrollTop = log.scrollHeight;
+            if (ev.html_path || ev.pptx_path) {
+              const outWrap = document.getElementById('slides-output-wrap');
+              const htmlA   = document.getElementById('slides-html-link');
+              const pptxA   = document.getElementById('slides-pptx-link');
+              if (ev.html_path) { htmlA.href = ev.html_path; htmlA.style.display = ''; }
+              if (ev.pptx_path) { pptxA.href = ev.pptx_path; pptxA.style.display = ''; }
+              outWrap.style.display = 'block';
+            }
+          } else if (ev.type === 'error') {
+            log.textContent += `[Error] ${ev.text}\n`;
+            log.scrollTop = log.scrollHeight;
+          }
+        } catch(_) {}
+      }
+    }
+  } catch(e) {
+    log.textContent += `[Network error] ${e.message}\n`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Generate Slides';
+  await slidesLoadItems(); // refresh has_slide badges
+}
+
+async function slidesCheckOutputs() {
+  if (!slidesState.run) return;
+  try {
+    const out = await get(`/api/ccb/slides/outputs?run=${encodeURIComponent(slidesState.run)}`);
+    const outWrap = document.getElementById('slides-output-wrap');
+    const htmlA   = document.getElementById('slides-html-link');
+    const pptxA   = document.getElementById('slides-pptx-link');
+    let any = false;
+    if (out.html_path) { htmlA.href = out.html_path; htmlA.style.display = ''; any = true; }
+    else { htmlA.style.display = 'none'; }
+    if (out.pptx_path) { pptxA.href = out.pptx_path; pptxA.style.display = ''; any = true; }
+    else { pptxA.style.display = 'none'; }
+    outWrap.style.display = any ? 'block' : 'none';
+  } catch(_) {}
+}
+
+// Hook into nav routing
+const _origNavSlides = typeof nav === 'function' ? nav : null;
+document.addEventListener('slides-nav', () => slidesInit());
+// Patch: detect when ccb_slides view becomes active
+(function patchSlidesNav() {
+  const origShow = window._showView || function(){};
+  window._onNavCcbSlides = () => slidesInit();
+})();
+
+// ── HOT TOPICS ───────────────────────────────────────────────────────────────
+
+async function loadHotTopics() {
+  try {
+    const data = await fetch('/api/hot-topics/latest').then(r => r.json());
+    _htRenderQC(data.qc);
+    _htRenderExclusions(data.excluded || []);
+    if (data.has_draft) {
+      document.getElementById('ht-preview-frame').src = '/api/hot-topics/preview?' + Date.now();
+    }
+    if (data.last_issued) {
+      document.getElementById('ht-last-issued').textContent = 'Last issued: ' + data.last_issued;
+    }
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('ht-issue-date').value = today;
+    _htUpdateIssueBtn(data.qc);
+  } catch(e) { console.error('Hot Topics load error:', e); }
+}
+
+async function htGenerate() {
+  _htSetStatus('Generating...');
+  document.getElementById('ht-generate-btn').disabled = true;
+  try {
+    const data = await fetch('/api/hot-topics/generate', {method:'POST'}).then(r => r.json());
+    if (data.status === 'ok') {
+      document.getElementById('ht-preview-frame').src = '/api/hot-topics/preview?' + Date.now();
+      _htRenderQC(data.qc);
+      _htRenderExclusions(data.excluded || []);
+      _htUpdateIssueBtn(data.qc);
+      _htSetStatus('Generated.');
+    } else {
+      _htSetStatus('Error: ' + (data.message || data.stdout || 'unknown error'));
+    }
+  } catch(e) { _htSetStatus('Request failed: ' + e.message); }
+  document.getElementById('ht-generate-btn').disabled = false;
+}
+
+async function htRefine() {
+  const feedback = document.getElementById('ht-feedback-input').value.trim();
+  if (!feedback) return;
+  _htSetStatus('Refining...');
+  try {
+    const data = await fetch('/api/hot-topics/refine', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({feedback})
+    }).then(r => r.json());
+    if (data.status === 'ok') {
+      document.getElementById('ht-preview-frame').src = '/api/hot-topics/preview?' + Date.now();
+      _htRenderQC(data.qc);
+      _htRenderExclusions(data.excluded || []);
+      _htUpdateIssueBtn(data.qc);
+      _htSetStatus('Refined.');
+    } else {
+      _htSetStatus('Error: ' + (data.message || data.stdout || 'unknown error'));
+    }
+  } catch(e) { _htSetStatus('Request failed: ' + e.message); }
+}
+
+async function htIssue() {
+  const issueDate = document.getElementById('ht-issue-date').value;
+  document.getElementById('ht-issue-status').textContent = 'Issuing...';
+  try {
+    const resp = await fetch('/api/hot-topics/issue', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({issue_date: issueDate})
+    });
+    const data = await resp.json();
+    if (resp.status === 409) {
+      document.getElementById('ht-issue-status').textContent =
+        'Blocked — QC fails: ' + data.failed_checks.join(', ');
+    } else if (data.status === 'ok') {
+      document.getElementById('ht-issue-status').textContent = 'Issued as ' + data.archived_as;
+      document.getElementById('ht-last-issued').textContent = 'Last issued: ' + data.issue_date;
+    } else {
+      document.getElementById('ht-issue-status').textContent = 'Error: ' + (data.message || '');
+    }
+  } catch(e) { document.getElementById('ht-issue-status').textContent = 'Request failed.'; }
+}
+
+function _htSetStatus(msg) {
+  document.getElementById('ht-status').textContent = msg;
+}
+
+function _htUpdateIssueBtn(qc) {
+  const btn = document.getElementById('ht-issue-btn');
+  if (!qc) { btn.disabled = true; btn.style.opacity = '0.5'; return; }
+  const hardFailIds = new Set([
+    'item_count','section_order','august_conditional','feb27_in_pulse',
+    'no_relative_time','amber_symbol_only','footer_verbatim',
+    'inline_styles_only','no_div_in_td','no_border_radius'
+  ]);
+  const hasFail = (qc.checks || []).some(c => c.result === 'fail' && hardFailIds.has(c.id));
+  btn.disabled = hasFail;
+  btn.style.opacity = hasFail ? '0.5' : '1';
+}
+
+function _htRenderQC(qc) {
+  const el = document.getElementById('ht-qc-list');
+  if (!qc || !qc.checks) { el.textContent = 'No QC data yet.'; return; }
+  el.innerHTML = qc.checks.map(c => {
+    const icon = c.result === 'pass' ? '&#10003;' : c.result === 'warn' ? '&#9888;' : '&#10007;';
+    const color = c.result === 'pass' ? 'var(--accent)' : c.result === 'warn' ? '#D97706' : '#c0392b';
+    const detail = c.detail ? ' <span style="color:var(--text-m);font-size:11px;">' + c.detail + '</span>' : '';
+    return '<div><span style="color:' + color + ';font-weight:700;">' + icon + '</span> ' + c.label + detail + '</div>';
+  }).join('');
+}
+
+function _htRenderExclusions(excluded) {
+  const el = document.getElementById('ht-excluded-list');
+  if (!excluded.length) { el.textContent = 'No excluded items.'; return; }
+  el.innerHTML = excluded.map(e =>
+    '<div style="margin-bottom:8px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);">' +
+    '<div style="font-weight:600;font-size:12px;">' + (e.title || '') + '</div>' +
+    '<div style="color:var(--text-m);font-size:11px;">' + (e.routing_reason || '') + '</div>' +
+    '</div>'
+  ).join('');
+}
 </script>
 </body>
 </html>
