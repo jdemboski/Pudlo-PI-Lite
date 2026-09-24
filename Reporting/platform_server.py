@@ -6489,13 +6489,11 @@ def create_app(root: Path) -> FastAPI:
         qc_path = _HT_OUTPUTS / "hot_topics_qc.json"
         if qc_path.exists():
             qc = json.loads(qc_path.read_text())
-            hard_fail_ids = {
-                "item_count", "section_order", "august_conditional", "feb27_in_pulse",
-                "no_relative_time", "amber_symbol_only", "footer_verbatim",
-                "inline_styles_only", "no_div_in_td", "no_border_radius",
-            }
+            import sys as _sys
+            _sys.path.insert(0, str(_HT_SCRIPTS))
+            from hot_topics_qc import HARD_FAIL_IDS as _ht_hard_fail_ids
             failed = [c["id"] for c in qc.get("checks", [])
-                      if c["result"] == "fail" and c["id"] in hard_fail_ids]
+                      if c["result"] == "fail" and c["id"] in _ht_hard_fail_ids]
             if failed:
                 return JSONResponse(
                     status_code=409,

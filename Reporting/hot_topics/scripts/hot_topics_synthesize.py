@@ -201,7 +201,7 @@ def run_agentic_loop(ctx: dict, db_path: Path, api_key: str,
             text = next((b.text for b in resp.content if b.type == "text"), "")
             return _parse_draft(text)
 
-        if resp.stop_reason == "tool_use":
+        elif resp.stop_reason == "tool_use":
             messages.append({"role": "assistant", "content": resp.content})
             tool_results = []
             for block in resp.content:
@@ -216,6 +216,7 @@ def run_agentic_loop(ctx: dict, db_path: Path, api_key: str,
             messages.append({"role": "user", "content": tool_results})
 
             if call_count >= max_calls:
+
                 messages.append({
                     "role": "user",
                     "content": "Tool call limit reached. Draft the weekly issue now using the context you have gathered.",
@@ -228,6 +229,9 @@ def run_agentic_loop(ctx: dict, db_path: Path, api_key: str,
                 )
                 text = next((b.text for b in resp2.content if b.type == "text"), "")
                 return _parse_draft(text)
+
+        else:
+            raise ValueError(f"Unexpected Opus stop_reason: {resp.stop_reason!r}")
 
 
 def _resolve_api_key(root: Path) -> str:

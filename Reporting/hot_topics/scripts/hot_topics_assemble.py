@@ -87,6 +87,8 @@ def _meeting_sessions(conn: sqlite3.Connection,
 
 
 def _load_prior_issue(outputs_dir: Path) -> Optional[dict]:
+    if not outputs_dir.exists():
+        return None
     pattern = re.compile(r"hot_topics_(\d{4}-\d{2}-\d{2})\.html$")
     candidates = sorted(
         [p for p in outputs_dir.glob("hot_topics_*.html") if pattern.match(p.name)],
