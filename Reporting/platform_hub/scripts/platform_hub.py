@@ -213,6 +213,8 @@ def _scan_ccb_runs(root: Path) -> list:
             "ccb_brief":      None,
             "ccb_readiness":  None,
             "raid_readiness": None,
+            "slide_html":     None,
+            "slide_pptx":     None,
             "response_count": 0,
         }
         briefs = sorted(run_dir.glob("CCB_Readiness_Briefing_*.html"), reverse=True)
@@ -231,6 +233,12 @@ def _scan_ccb_runs(root: Path) -> list:
         raid_rep = run_dir / "raid_readiness_report.html"
         if raid_rep.exists():
             entry["raid_readiness"] = raid_rep
+        slide_htmls = sorted(run_dir.glob("CCB_Slide_Input_*.html"), reverse=True)
+        if slide_htmls:
+            entry["slide_html"] = slide_htmls[0]
+        slide_pptxs = sorted(run_dir.glob("CCB_Slide_Input_*.pptx"), reverse=True)
+        if slide_pptxs:
+            entry["slide_pptx"] = slide_pptxs[0]
         resp_dir = run_dir / "responses"
         if resp_dir.exists():
             entry["response_count"] = len(list(resp_dir.glob("*_brief.md")))
@@ -344,6 +352,12 @@ def _build_ccb_table(runs: list, hub_dir: Path, exec_generated_at: str = "") -> 
         if run["raid_readiness"]:
             links.append(f'<a href="{_rel(run["raid_readiness"], hub_dir)}" target="_blank" '
                          f'class="pi-btn pi-btn-secondary pi-btn-sm">RAID</a>')
+        if run.get("slide_html"):
+            links.append(f'<a href="{_rel(run["slide_html"], hub_dir)}" target="_blank" '
+                         f'class="pi-btn pi-btn-ghost pi-btn-sm">Slide Input →</a>')
+        if run.get("slide_pptx"):
+            links.append(f'<a href="{_rel(run["slide_pptx"], hub_dir)}" '
+                         f'class="pi-btn pi-btn-secondary pi-btn-sm" download>⬇ PPTX</a>')
         if not links:
             links = ['<span class="pi-badge pi-badge-neutral">No HTML yet</span>']
         rows.append(f"""
@@ -599,6 +613,25 @@ def _render_html(payload: dict, cfg: dict, ccb_runs: list,
         '<span class="pi-badge pi-badge-neutral">Run pipeline to generate</span>'
     )
 
+    # Hot Topics last-issued badge
+    import re as _re
+    _ht_outputs = root / "hot_topics" / "outputs"
+    _ht_archives = sorted(
+        [p for p in _ht_outputs.glob("hot_topics_20*.html")
+         if _re.match(r"hot_topics_\d{4}-\d{2}-\d{2}\.html$", p.name)],
+        key=lambda p: p.name, reverse=True
+    ) if _ht_outputs.exists() else []
+    ht_last_issued = (
+        _ht_archives[0].name.replace("hot_topics_", "").replace(".html", "")
+        if _ht_archives else None
+    )
+    if ht_last_issued:
+        ht_link = (
+            f'<span class="pi-badge pi-badge-neutral" style="color:var(--pi-success);">Last issued: {ht_last_issued}</span>'
+        )
+    else:
+        ht_link = '<span class="pi-badge pi-badge-neutral">No issue on record</span>'
+
     # Health report chip — shows age and links to the latest report
     if health_report:
         hr_href = _rel(health_report["path"], hub_dir) if health_report["path"].exists() else "#"
@@ -832,6 +865,15 @@ body { display:flex; flex-direction:column; height:100vh; overflow:hidden; }
     <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
       {meeting_ops_link}
       {health_report_link}
+    </div>
+  </div>
+
+  <!-- Hot Topics -->
+  <div class="pi-card pi-animate pi-animate-3" id="hot-topics-section">
+    <div class="pi-card-title"><span class="icon">📋</span>Hot Topics</div>
+    <p class="pi-text-muted" style="margin-bottom:var(--sp-4)">BIOS Weekly Update — on-demand Opus-generated HTML email digest with automated QC and governed archival.</p>
+    <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
+      {ht_link}
     </div>
   </div>
 
